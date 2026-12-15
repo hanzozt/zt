@@ -1,0 +1,98 @@
+# Release: the zt tarballs hanzo.sh and `hanzo link` install, built on Hanzo Git.
+#
+# A v* tag builds zt for five targets, tests the tree first, and uploads
+# zt-<os>-<arch>.tar.gz with a .sha256 sidecar each to the GitHub release of the
+# same tag. BUILD is Hanzo Git's; DISTRIBUTION is GitHub Releases, because
+# installers resolve github.com/hanzozt/zt/releases. The GitHub token is read
+# from Hanzo KMS (GH_PAT) at the step that crosses that boundary, nowhere else.
+#
+# The release is created as a DRAFT and published only after every asset is on
+# it, so an installer never sees a release with a target missing.
+#
+# Layout matches the releases before it: one file per tarball, `zt` (`zt.exe`
+# on windows), mode 0755, owner 0:0; sidecar is `<sha256>  <tarball>`.
+name: release
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+jobs:
+  release:
+    runs-on: [linux-amd64]
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Test
+        run: |
+          set -euo pipefail
+          go vet ./zt/...
+          go test -count=1 ./zt/tunnel/... ./tunnel/...
+      - name: Build
+        env:
+          TAG: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          v=${TAG#v}
+          mkdir -p dist
+          for t in linux-amd64 linux-arm64 darwin-amd64 darwin-arm64 windows-amd64; do
+            os=${t%-*}; arch=${t#*-}; bin=zt; [ "$os" = windows ] && bin=zt.exe
+            stage=$(mktemp -d)
+            CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -o "$stage/$bin" \
+              -ldflags "-s -w -X github.com/hanzozt/zt/v2/common/version.Version=v$v -X github.com/hanzozt/zt/v2/common/version.Revision=$SHA" \
+              ./zt
+            chmod 0755 "$stage/$bin"
+            tar --owner=0 --group=0 --numeric-owner -C "$stage" -czf "dist/zt-$t.tar.gz" "$bin"
+            (cd dist && sha256sum "zt-$t.tar.gz" > "zt-$t.tar.gz.sha256")
+            rm -rf "$stage"
+          done
+          cat dist/*.sha256
+          # The build reports what it built: a linux-amd64 zt that cannot name
+          # its own version is not shipped.
+          d=$(mktemp -d); tar -xzf dist/zt-linux-amd64.tar.gz -C "$d"
+          "$d/zt" version | grep -F "v$v"
+          "$d/zt" tunnel proxy --help | grep -F -- "--bind"
+      - name: Publish
+        env:
+          KMS_CLIENT_ID: ${{ secrets.KMS_CLIENT_ID }}
+          KMS_CLIENT_SECRET: ${{ secrets.KMS_CLIENT_SECRET }}
+          KMS_ENDPOINT: ${{ vars.KMS_ENDPOINT || 'https://kms.hanzo.ai' }}
+          TAG: ${{ github.ref_name }}
+          REPO: hanzozt/zt
+        run: |
+          set -euo pipefail
+          curl -fsSL https://raw.githubusercontent.com/hanzoai/ci/1983074a463e15d3c21efd7925babbddedd5daaf/bin/kms -o "$RUNNER_TEMP/kms"
+          TOKEN=$(bash "$RUNNER_TEMP/kms" GH_PAT prod)
+          [ -n "$TOKEN" ] || { echo "::error::KMS returned an empty GH_PAT"; exit 1; }
+          echo "::add-mask::$TOKEN"
+          api="https://api.github.com/repos/$REPO"
+          uploads="https://uploads.github.com/repos/$REPO"
+          auth=(-H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.github+json")
+          release_id() {
+            curl -s "${auth[@]}" "$api/releases?per_page=100" \
+              | jq -r --arg t "$TAG" 'first(.[] | select(.tag_name == $t) | .id) // empty'
+          }
+          id="$(release_id)"
+          if [ -z "$id" ]; then
+            id="$(curl -s -X POST "${auth[@]}" \
+              -d "$(jq -nc --arg t "$TAG" '{tag_name:$t,name:$t,draft:true,generate_release_notes:true}')" \
+              "$api/releases" | jq -r '.id // empty')"
+          fi
+          [ -n "$id" ] || id="$(release_id)"
+          [ -n "$id" ] || { echo "::error::could not create or find release $TAG"; exit 1; }
+          for f in dist/*; do
+            n=$(basename "$f")
+            old="$(curl -s "${auth[@]}" "$api/releases/$id/assets" | jq -r --arg n "$n" '.[] | select(.name==$n) | .id')"
+            [ -n "$old" ] && curl -s -X DELETE "${auth[@]}" "$api/releases/assets/$old" >/dev/null
+            code="$(curl -s -o /tmp/up.json -w '%{http_code}' -X POST "${auth[@]}" \
+              -H "Content-Type: application/octet-stream" --data-binary @"$f" "$uploads/releases/$id/assets?name=$n")"
+            [ "$code" = 201 ] || { echo "::error::upload $n failed ($code)"; cat /tmp/up.json; exit 1; }
+            echo "uploaded $n"
+          done
+          code="$(curl -s -o /tmp/pub.json -w '%{http_code}' -X PATCH "${auth[@]}" -d '{"draft":false,"make_latest":"true"}' "$api/releases/$id")"
+          [ "$code" = 200 ] || { echo "::error::publishing $TAG failed ($code)"; cat /tmp/pub.json; exit 1; }
+          echo "published $TAG"
