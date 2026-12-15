@@ -26,14 +26,27 @@ import (
 	"github.com/spf13/cobra"
 )
 
+const bindFlag = "bind"
+
 func NewProxyCmd() *cobra.Command {
-	return &cobra.Command{
+	cmd := &cobra.Command{
 		Use:     "proxy [service-name:port] [sevice-name:port]",
 		Short:   "Run in 'proxy' mode",
 		Long:    "The 'proxy' intercept mode creates a network listener for each service that is intercepted. Service:port pairs are optional - when none are provided, proxy listeners will be created dynamically for dialable services with proxy.v1 configurations.",
 		RunE:    runProxy,
 		PostRun: rootPostRun,
 	}
+	cmd.Flags().String(bindFlag, net.IPv4zero.String(), "IPv4 address the listeners bind to, e.g. 127.0.0.1 to keep a dial on this machine")
+	return cmd
+}
+
+// proxyBind parses --bind: an IPv4 address, since the listeners are tcp4/udp4.
+func proxyBind(s string) (net.IP, error) {
+	ip := net.ParseIP(s)
+	if ip == nil || ip.To4() == nil {
+		return nil, errors.Errorf("--%s %q is not an IPv4 address", bindFlag, s)
+	}
+	return ip.To4(), nil
 }
 
 func runProxy(cmd *cobra.Command, args []string) error {
@@ -44,8 +57,11 @@ func runProxy(cmd *cobra.Command, args []string) error {
 	if flag := cmd.Flag(resolverCfgFlag); !flag.Changed {
 		_ = flag.Value.Set("")
 	}
-	var err error
-	if interceptor, err = proxy.New(proxy.DefaultAlerter{}, net.IPv4zero, args); err != nil {
+	bind, err := proxyBind(cmd.Flag(bindFlag).Value.String())
+	if err != nil {
+		return err
+	}
+	if interceptor, err = proxy.New(proxy.DefaultAlerter{}, bind, args); err != nil {
 		return errors.Wrap(err, "failed to initialize proxy interceptor")
 	}
 	return nil
