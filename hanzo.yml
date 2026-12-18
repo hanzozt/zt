@@ -1,10 +1,10 @@
 # ZT: one image carrying both roles, `zt controller` and `zt router`.
-version: 1.7.6
+version: 1.7.7
 images:
   - name: zt
     context: .
     dockerfile: Dockerfile
-    repo: ghcr.io/hanzoai/zt
+    repo: oci.hanzo.ai/hanzozt/zt
     platforms: [linux/amd64, linux/arm64]
     args:
       VERSION: '${VERSION}'

@@ -272,6 +272,11 @@ func (a *TokenIssuerCache) pubKeyLookup(token *jwt.Token) (interface{}, error) {
 		}
 	}
 
+	if err := rejectP256PublicKey(key.PubKey); err != nil {
+		logger.WithError(err).Error("rejected external jwt signing key")
+		return nil, err
+	}
+
 	claims[InternalTokenIssuerClaim] = tokenIssuer
 
 	return key.PubKey, nil
@@ -284,7 +289,7 @@ func (a *TokenIssuerCache) VerifyTokenByInspection(candidateToken string) (*Toke
 
 	claims := jwt.MapClaims{}
 
-	token, err := jwt.ParseWithClaims(candidateToken, claims, a.pubKeyLookup)
+	token, err := jwt.ParseWithClaims(candidateToken, claims, a.pubKeyLookup, jwt.WithValidMethods(extJwtValidMethods))
 
 	if err != nil {
 		return nil, fmt.Errorf("could not parse token: %w", err)
@@ -463,7 +468,7 @@ func (r *TokenIssuerExtJwt) VerifyToken(token string) (*TokenVerificationResult,
 	pfxlog.Logger().WithError(err).Warn("error during routine resolve of external jwt signer cert/jwks, attempting to verify the token with any cached keys")
 
 	claims := jwt.MapClaims{}
-	resultToken, err := jwt.ParseWithClaims(token, claims, r.keyFunc)
+	resultToken, err := jwt.ParseWithClaims(token, claims, r.keyFunc, jwt.WithValidMethods(extJwtValidMethods))
 
 	if err != nil {
 		return nil, err
@@ -643,6 +648,10 @@ func (r *TokenIssuerExtJwt) keyFunc(token *jwt.Token) (any, error) {
 		return nil, fmt.Errorf("no public key found for kid %s", kid)
 	}
 
+	if err := rejectP256PublicKey(issuerPublicKey.PubKey); err != nil {
+		return nil, err
+	}
+
 	return issuerPublicKey.PubKey, nil
 }
 
@@ -684,6 +693,10 @@ func (r *TokenIssuerExtJwt) Resolve(force bool) error {
 			kid = *r.externalJwtSigner.Kid
 		}
 
+		if err := rejectP256PublicKey(certs[0].PublicKey); err != nil {
+			return err
+		}
+
 		// first cert only
 		r.kidToPubKey = map[string]IssuerPublicKey{
 			kid: {
@@ -713,6 +726,7 @@ func (r *TokenIssuerExtJwt) Resolve(force bool) error {
 		// The fetched set replaces the cached one, so a key the issuer
 		// withdraws stops verifying; a failed fetch keeps the last good set.
 		keys := map[string]IssuerPublicKey{}
+		var lastKeyErr error
 
 		for _, key := range jwksResponse.Keys {
 			//if we have an x509chain the first must be the signing key
@@ -735,16 +749,28 @@ func (r *TokenIssuerExtJwt) Resolve(force bool) error {
 					return fmt.Errorf("no ceritficates parsed")
 				}
 
+				if err := rejectP256PublicKey(certs[0].PublicKey); err != nil {
+					lastKeyErr = err
+					pfxlog.Logger().WithError(err).WithField("kid", key.KeyId).Warn("skipping rejected JWKS x5c key")
+					continue
+				}
+
 				keys[key.KeyId] = IssuerPublicKey{
 					PubKey: certs[0].PublicKey,
 					Chain:  certs,
 				}
 			} else {
 				//else the key properties are the only way to construct the public key
-				k, err := jwks.KeyToPublicKey(key)
+				k, err := jwkToPublicKey(key)
 
 				if err != nil {
-					return err
+					lastKeyErr = err
+					pfxlog.Logger().WithError(err).WithFields(map[string]any{
+						"kid": key.KeyId,
+						"kty": key.KeyType,
+						"alg": key.Algorithm,
+					}).Warn("skipping unsupported JWKS key")
+					continue
 				}
 
 				keys[key.KeyId] = IssuerPublicKey{
@@ -752,6 +778,10 @@ func (r *TokenIssuerExtJwt) Resolve(force bool) error {
 				}
 			}
 
+		}
+
+		if len(keys) == 0 && lastKeyErr != nil {
+			return lastKeyErr
 		}
 
 		r.kidToPubKey = keys
