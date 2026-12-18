@@ -2,6 +2,7 @@
 # the environment (`zt controller --help`, `zt router --help`).
 FROM golang:1.26.5-alpine AS build
 WORKDIR /src
+ENV GOFLAGS=-modcacherw
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
