@@ -23,8 +23,8 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/zt/v2/router/forwarder"
+	"github.com/michaelquigley/pfxlog"
 )
 
 type routerMonitor struct {

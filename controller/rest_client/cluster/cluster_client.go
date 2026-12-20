@@ -66,9 +66,9 @@ type ClientService interface {
 }
 
 /*
-  ClusterListMembers returns all members of a cluster and their current status
+ClusterListMembers returns all members of a cluster and their current status
 
-  Returns all members of a cluster and their current status
+Returns all members of a cluster and their current status
 */
 func (a *Client) ClusterListMembers(params *ClusterListMembersParams, opts ...ClientOption) (*ClusterListMembersOK, error) {
 	// TODO: Validate the params before sending
@@ -106,9 +106,9 @@ func (a *Client) ClusterListMembers(params *ClusterListMembersParams, opts ...Cl
 }
 
 /*
-  ClusterMemberAdd adds a member to the controller cluster
+ClusterMemberAdd adds a member to the controller cluster
 
-  Add a member to the controller cluster. Requires admin access.
+Add a member to the controller cluster. Requires admin access.
 */
 func (a *Client) ClusterMemberAdd(params *ClusterMemberAddParams, opts ...ClientOption) (*ClusterMemberAddOK, error) {
 	// TODO: Validate the params before sending
@@ -146,9 +146,9 @@ func (a *Client) ClusterMemberAdd(params *ClusterMemberAddParams, opts ...Client
 }
 
 /*
-  ClusterMemberRemove removes a member from the controller cluster
+ClusterMemberRemove removes a member from the controller cluster
 
-  Remove a member from the controller cluster. Requires admin access.
+Remove a member from the controller cluster. Requires admin access.
 */
 func (a *Client) ClusterMemberRemove(params *ClusterMemberRemoveParams, opts ...ClientOption) (*ClusterMemberRemoveOK, error) {
 	// TODO: Validate the params before sending
@@ -186,9 +186,9 @@ func (a *Client) ClusterMemberRemove(params *ClusterMemberRemoveParams, opts ...
 }
 
 /*
-  ClusterTransferLeadership attempts to transfer leadership to a different member of the cluster
+ClusterTransferLeadership attempts to transfer leadership to a different member of the cluster
 
-  Attempts to transfer leadership to a different member of the cluster. Requires admin access.
+Attempts to transfer leadership to a different member of the cluster. Requires admin access.
 */
 func (a *Client) ClusterTransferLeadership(params *ClusterTransferLeadershipParams, opts ...ClientOption) (*ClusterTransferLeadershipOK, error) {
 	// TODO: Validate the params before sending

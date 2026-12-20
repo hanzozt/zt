@@ -20,7 +20,6 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/storage/boltz"
 	"github.com/hanzozt/zt/v2/common/cert"
 	"github.com/hanzozt/zt/v2/common/eid"
@@ -32,6 +31,7 @@ import (
 	"github.com/hanzozt/zt/v2/controller/db"
 	"github.com/hanzozt/zt/v2/controller/fields"
 	"github.com/hanzozt/zt/v2/controller/models"
+	"github.com/michaelquigley/pfxlog"
 	"github.com/pkg/errors"
 	"go.etcd.io/bbolt"
 	"google.golang.org/protobuf/proto"

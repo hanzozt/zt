@@ -75,7 +75,8 @@ func NewListRoutersOK() *ListRoutersOK {
 	return &ListRoutersOK{}
 }
 
-/* ListRoutersOK describes a response with status code 200, with default header values.
+/*
+	ListRoutersOK describes a response with status code 200, with default header values.
 
 A list of routers
 */
@@ -107,7 +108,8 @@ func NewListRoutersUnauthorized() *ListRoutersUnauthorized {
 	return &ListRoutersUnauthorized{}
 }
 
-/* ListRoutersUnauthorized describes a response with status code 401, with default header values.
+/*
+	ListRoutersUnauthorized describes a response with status code 401, with default header values.
 
 The currently supplied session does not have the correct access rights to request this resource
 */
@@ -139,7 +141,8 @@ func NewListRoutersTooManyRequests() *ListRoutersTooManyRequests {
 	return &ListRoutersTooManyRequests{}
 }
 
-/* ListRoutersTooManyRequests describes a response with status code 429, with default header values.
+/*
+	ListRoutersTooManyRequests describes a response with status code 429, with default header values.
 
 The resource requested is rate limited and the rate limit has been exceeded
 */

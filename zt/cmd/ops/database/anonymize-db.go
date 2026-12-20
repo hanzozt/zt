@@ -24,10 +24,10 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/storage/boltz"
 	"github.com/hanzozt/zt/v2/controller/command"
 	"github.com/hanzozt/zt/v2/controller/db"
+	"github.com/michaelquigley/pfxlog"
 	"github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
 	"go.etcd.io/bbolt"
@@ -73,7 +73,7 @@ type anonymizeDbAction struct {
 	preserveEnrollments    bool
 	preserveTags           bool
 	preserveAppData        bool
-	ztDb                 boltz.Db
+	ztDb                   boltz.Db
 	stores                 *db.Stores
 	mappings               map[string]map[string]string
 

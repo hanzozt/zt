@@ -44,13 +44,13 @@ var smartrouting = &model.Model{
 	Scope: model.Scope{
 		Defaults: model.Variables{
 			"ztlib.fabric.data_plane_protocol": "tls",
-			"credentials.ssh.username":           "ubuntu",
+			"credentials.ssh.username":         "ubuntu",
 			"distribution": model.Variables{
 				"rsync_bin": "rsync",
 				"ssh_bin":   "ssh",
 			},
 			"zt_fabric_path": "zt-fabric",
-			"instance_type":    "t2.micro",
+			"instance_type":  "t2.micro",
 		},
 	},
 

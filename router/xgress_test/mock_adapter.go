@@ -24,8 +24,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/sdk-golang/xgress"
+	"github.com/michaelquigley/pfxlog"
 )
 
 // MockDataPlaneAdapter is a shared test implementation of DataPlaneAdapter that routes messages between xgress instances

@@ -53,12 +53,12 @@ func NewCreateDatabaseSnapshotWithPath(ctx *middleware.Context, handler CreateDa
 	return &CreateDatabaseSnapshotWithPath{Context: ctx, Handler: handler}
 }
 
-/* CreateDatabaseSnapshotWithPath swagger:route POST /database/snapshot Database createDatabaseSnapshotWithPath
+/*
+	CreateDatabaseSnapshotWithPath swagger:route POST /database/snapshot Database createDatabaseSnapshotWithPath
 
-Create a new database snapshot with path
+# Create a new database snapshot with path
 
 Create a new database snapshot with path. Requires admin access.
-
 */
 type CreateDatabaseSnapshotWithPath struct {
 	Context *middleware.Context

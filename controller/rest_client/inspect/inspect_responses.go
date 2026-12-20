@@ -75,7 +75,8 @@ func NewInspectOK() *InspectOK {
 	return &InspectOK{}
 }
 
-/* InspectOK describes a response with status code 200, with default header values.
+/*
+	InspectOK describes a response with status code 200, with default header values.
 
 A response to an inspect request
 */
@@ -107,7 +108,8 @@ func NewInspectUnauthorized() *InspectUnauthorized {
 	return &InspectUnauthorized{}
 }
 
-/* InspectUnauthorized describes a response with status code 401, with default header values.
+/*
+	InspectUnauthorized describes a response with status code 401, with default header values.
 
 The currently supplied session does not have the correct access rights to request this resource
 */
@@ -139,7 +141,8 @@ func NewInspectTooManyRequests() *InspectTooManyRequests {
 	return &InspectTooManyRequests{}
 }
 
-/* InspectTooManyRequests describes a response with status code 429, with default header values.
+/*
+	InspectTooManyRequests describes a response with status code 429, with default header values.
 
 The resource requested is rate limited and the rate limit has been exceeded
 */

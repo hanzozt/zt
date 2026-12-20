@@ -24,12 +24,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/michaelquigley/pfxlog"
-	"github.com/mitchellh/mapstructure"
 	"github.com/hanzozt/identity"
 	"github.com/hanzozt/transport/v2"
 	"github.com/hanzozt/zt/v2/common"
 	"github.com/hanzozt/zt/v2/common/pb/edge_ctrl_pb"
+	"github.com/michaelquigley/pfxlog"
+	"github.com/mitchellh/mapstructure"
 	"github.com/pkg/errors"
 )
 

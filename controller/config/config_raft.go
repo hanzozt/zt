@@ -3,9 +3,9 @@ package config
 import (
 	"time"
 
-	"github.com/hashicorp/go-hclog"
 	"github.com/hanzozt/transport/v2"
 	"github.com/hanzozt/zt/v2/controller/command"
+	"github.com/hashicorp/go-hclog"
 )
 
 type RaftConfig struct {

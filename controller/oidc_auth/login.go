@@ -30,11 +30,11 @@ import (
 	"github.com/go-openapi/strfmt"
 	"github.com/go-openapi/swag/jsonutils"
 	"github.com/gorilla/mux"
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/edge-api/rest_model"
 	"github.com/hanzozt/foundation/v2/errorz"
 	"github.com/hanzozt/zt/v2/controller/apierror"
 	"github.com/hanzozt/zt/v2/controller/model"
+	"github.com/michaelquigley/pfxlog"
 	"github.com/pkg/errors"
 	"github.com/zitadel/oidc/v3/pkg/op"
 )
@@ -260,7 +260,7 @@ func (l *login) checkTotp(w http.ResponseWriter, r *http.Request) {
 	if verifyErr != nil {
 		if responseType == JsonContentType {
 			renderJsonApiError(w, &errorz.ApiError{
-				AppCode:    "INVALID TOTP CODE",
+				AppCode: "INVALID TOTP CODE",
 				Message: "an invalid TOTP code was supplied",
 				Status:  http.StatusBadRequest,
 			})

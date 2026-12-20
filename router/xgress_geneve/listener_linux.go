@@ -23,8 +23,8 @@ import (
 
 	"github.com/google/gopacket"
 	"github.com/google/gopacket/layers"
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/sdk-golang/xgress"
+	"github.com/michaelquigley/pfxlog"
 )
 
 type listener struct{}

@@ -23,9 +23,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/sdk-golang/xgress"
 	"github.com/hanzozt/zt/v2/router/xgress_common"
+	"github.com/michaelquigley/pfxlog"
 	"github.com/sirupsen/logrus"
 	"github.com/stretchr/testify/require"
 )

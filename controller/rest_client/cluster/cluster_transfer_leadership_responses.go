@@ -93,7 +93,8 @@ func NewClusterTransferLeadershipOK() *ClusterTransferLeadershipOK {
 	return &ClusterTransferLeadershipOK{}
 }
 
-/* ClusterTransferLeadershipOK describes a response with status code 200, with default header values.
+/*
+	ClusterTransferLeadershipOK describes a response with status code 200, with default header values.
 
 Base empty response
 */
@@ -125,7 +126,8 @@ func NewClusterTransferLeadershipUnauthorized() *ClusterTransferLeadershipUnauth
 	return &ClusterTransferLeadershipUnauthorized{}
 }
 
-/* ClusterTransferLeadershipUnauthorized describes a response with status code 401, with default header values.
+/*
+	ClusterTransferLeadershipUnauthorized describes a response with status code 401, with default header values.
 
 The currently supplied session does not have the correct access rights to request this resource
 */
@@ -157,7 +159,8 @@ func NewClusterTransferLeadershipNotFound() *ClusterTransferLeadershipNotFound {
 	return &ClusterTransferLeadershipNotFound{}
 }
 
-/* ClusterTransferLeadershipNotFound describes a response with status code 404, with default header values.
+/*
+	ClusterTransferLeadershipNotFound describes a response with status code 404, with default header values.
 
 The requested resource does not exist
 */
@@ -189,7 +192,8 @@ func NewClusterTransferLeadershipTooManyRequests() *ClusterTransferLeadershipToo
 	return &ClusterTransferLeadershipTooManyRequests{}
 }
 
-/* ClusterTransferLeadershipTooManyRequests describes a response with status code 429, with default header values.
+/*
+	ClusterTransferLeadershipTooManyRequests describes a response with status code 429, with default header values.
 
 The resource requested is rate limited and the rate limit has been exceeded
 */
@@ -221,7 +225,8 @@ func NewClusterTransferLeadershipInternalServerError() *ClusterTransferLeadershi
 	return &ClusterTransferLeadershipInternalServerError{}
 }
 
-/* ClusterTransferLeadershipInternalServerError describes a response with status code 500, with default header values.
+/*
+	ClusterTransferLeadershipInternalServerError describes a response with status code 500, with default header values.
 
 The supplied request contains invalid fields or could not be parsed (json and non-json bodies). The error's code, message, and cause fields can be inspected for further information
 */
@@ -253,7 +258,8 @@ func NewClusterTransferLeadershipServiceUnavailable() *ClusterTransferLeadership
 	return &ClusterTransferLeadershipServiceUnavailable{}
 }
 
-/* ClusterTransferLeadershipServiceUnavailable describes a response with status code 503, with default header values.
+/*
+	ClusterTransferLeadershipServiceUnavailable describes a response with status code 503, with default header values.
 
 The request could not be completed due to the server being busy or in a temporarily bad state
 */

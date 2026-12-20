@@ -8,7 +8,6 @@ import (
 	"github.com/go-openapi/runtime/middleware"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
-	"github.com/michaelquigley/pfxlog"
 	enrollment_client "github.com/hanzozt/edge-api/rest_client_api_server/operations/enrollment"
 	enrollment_management "github.com/hanzozt/edge-api/rest_management_api_server/operations/enrollment"
 	"github.com/hanzozt/edge-api/rest_model"
@@ -16,6 +15,7 @@ import (
 	"github.com/hanzozt/zt/v2/controller/env"
 	"github.com/hanzozt/zt/v2/controller/permissions"
 	"github.com/hanzozt/zt/v2/controller/response"
+	"github.com/michaelquigley/pfxlog"
 )
 
 func init() {

@@ -23,7 +23,6 @@ import (
 	"github.com/hanzozt/zt/v2/controller/model"
 	"github.com/sirupsen/logrus"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/channel/v4"
 	"github.com/hanzozt/channel/v4/latency"
 	"github.com/hanzozt/foundation/v2/concurrenz"
@@ -32,6 +31,7 @@ import (
 	"github.com/hanzozt/zt/v2/controller/network"
 	"github.com/hanzozt/zt/v2/controller/xctrl"
 	metrics2 "github.com/hanzozt/zt/v2/router/metrics"
+	"github.com/michaelquigley/pfxlog"
 )
 
 type bindHandler struct {

@@ -20,8 +20,8 @@ import (
 	"crypto/sha512"
 	"math/rand"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/foundation/v2/info"
+	"github.com/michaelquigley/pfxlog"
 )
 
 type randomHashedBlockGenerator struct {

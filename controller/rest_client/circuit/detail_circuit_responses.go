@@ -81,7 +81,8 @@ func NewDetailCircuitOK() *DetailCircuitOK {
 	return &DetailCircuitOK{}
 }
 
-/* DetailCircuitOK describes a response with status code 200, with default header values.
+/*
+	DetailCircuitOK describes a response with status code 200, with default header values.
 
 A single circuit
 */
@@ -113,7 +114,8 @@ func NewDetailCircuitUnauthorized() *DetailCircuitUnauthorized {
 	return &DetailCircuitUnauthorized{}
 }
 
-/* DetailCircuitUnauthorized describes a response with status code 401, with default header values.
+/*
+	DetailCircuitUnauthorized describes a response with status code 401, with default header values.
 
 The currently supplied session does not have the correct access rights to request this resource
 */
@@ -145,7 +147,8 @@ func NewDetailCircuitNotFound() *DetailCircuitNotFound {
 	return &DetailCircuitNotFound{}
 }
 
-/* DetailCircuitNotFound describes a response with status code 404, with default header values.
+/*
+	DetailCircuitNotFound describes a response with status code 404, with default header values.
 
 The requested resource does not exist
 */
@@ -177,7 +180,8 @@ func NewDetailCircuitTooManyRequests() *DetailCircuitTooManyRequests {
 	return &DetailCircuitTooManyRequests{}
 }
 
-/* DetailCircuitTooManyRequests describes a response with status code 429, with default header values.
+/*
+	DetailCircuitTooManyRequests describes a response with status code 429, with default header values.
 
 The resource requested is rate limited and the rate limit has been exceeded
 */

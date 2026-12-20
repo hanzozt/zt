@@ -22,7 +22,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/channel/v4"
 	"github.com/hanzozt/foundation/v2/concurrenz"
 	"github.com/hanzozt/foundation/v2/stringz"
@@ -33,6 +32,7 @@ import (
 	"github.com/hanzozt/zt/v2/router/env"
 	"github.com/hanzozt/zt/v2/router/state"
 	"github.com/hanzozt/zt/v2/router/xgress_router"
+	"github.com/michaelquigley/pfxlog"
 	"github.com/pkg/errors"
 )
 

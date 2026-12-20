@@ -20,9 +20,9 @@ import (
 	"sort"
 	"time"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/zt/v2/controller/config"
 	"github.com/hanzozt/zt/v2/controller/model"
+	"github.com/michaelquigley/pfxlog"
 )
 
 func (network *Network) smart() {

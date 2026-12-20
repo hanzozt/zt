@@ -93,7 +93,8 @@ func NewClusterMemberRemoveOK() *ClusterMemberRemoveOK {
 	return &ClusterMemberRemoveOK{}
 }
 
-/* ClusterMemberRemoveOK describes a response with status code 200, with default header values.
+/*
+	ClusterMemberRemoveOK describes a response with status code 200, with default header values.
 
 Base empty response
 */
@@ -125,7 +126,8 @@ func NewClusterMemberRemoveBadRequest() *ClusterMemberRemoveBadRequest {
 	return &ClusterMemberRemoveBadRequest{}
 }
 
-/* ClusterMemberRemoveBadRequest describes a response with status code 400, with default header values.
+/*
+	ClusterMemberRemoveBadRequest describes a response with status code 400, with default header values.
 
 The supplied request contains invalid fields or could not be parsed (json and non-json bodies). The error's code, message, and cause fields can be inspected for further information
 */
@@ -157,7 +159,8 @@ func NewClusterMemberRemoveUnauthorized() *ClusterMemberRemoveUnauthorized {
 	return &ClusterMemberRemoveUnauthorized{}
 }
 
-/* ClusterMemberRemoveUnauthorized describes a response with status code 401, with default header values.
+/*
+	ClusterMemberRemoveUnauthorized describes a response with status code 401, with default header values.
 
 The currently supplied session does not have the correct access rights to request this resource
 */
@@ -189,7 +192,8 @@ func NewClusterMemberRemoveNotFound() *ClusterMemberRemoveNotFound {
 	return &ClusterMemberRemoveNotFound{}
 }
 
-/* ClusterMemberRemoveNotFound describes a response with status code 404, with default header values.
+/*
+	ClusterMemberRemoveNotFound describes a response with status code 404, with default header values.
 
 The requested resource does not exist
 */
@@ -221,7 +225,8 @@ func NewClusterMemberRemoveTooManyRequests() *ClusterMemberRemoveTooManyRequests
 	return &ClusterMemberRemoveTooManyRequests{}
 }
 
-/* ClusterMemberRemoveTooManyRequests describes a response with status code 429, with default header values.
+/*
+	ClusterMemberRemoveTooManyRequests describes a response with status code 429, with default header values.
 
 The resource requested is rate limited and the rate limit has been exceeded
 */
@@ -253,7 +258,8 @@ func NewClusterMemberRemoveServiceUnavailable() *ClusterMemberRemoveServiceUnava
 	return &ClusterMemberRemoveServiceUnavailable{}
 }
 
-/* ClusterMemberRemoveServiceUnavailable describes a response with status code 503, with default header values.
+/*
+	ClusterMemberRemoveServiceUnavailable describes a response with status code 503, with default header values.
 
 The request could not be completed due to the server being busy or in a temporarily bad state
 */

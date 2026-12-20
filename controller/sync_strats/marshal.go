@@ -17,9 +17,9 @@
 package sync_strats
 
 import (
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/zt/v2/common/pb/edge_ctrl_pb"
 	"github.com/hanzozt/zt/v2/controller/env"
+	"github.com/michaelquigley/pfxlog"
 	"go.etcd.io/bbolt"
 )
 

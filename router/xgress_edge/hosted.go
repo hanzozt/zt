@@ -21,7 +21,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/channel/v4"
 	"github.com/hanzozt/channel/v4/protobufs"
 	"github.com/hanzozt/sdk-golang/zt/edge"
@@ -34,6 +33,7 @@ import (
 	routerEnv "github.com/hanzozt/zt/v2/router/env"
 	"github.com/hanzozt/zt/v2/router/state"
 	"github.com/hanzozt/zt/v2/router/xgress_common"
+	"github.com/michaelquigley/pfxlog"
 	cmap "github.com/orcaman/concurrent-map/v2"
 	"github.com/pkg/errors"
 	"github.com/sirupsen/logrus"

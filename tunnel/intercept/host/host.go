@@ -17,10 +17,10 @@
 package host
 
 import (
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/zt/v2/tunnel/dns"
 	"github.com/hanzozt/zt/v2/tunnel/entities"
 	"github.com/hanzozt/zt/v2/tunnel/intercept"
+	"github.com/michaelquigley/pfxlog"
 	"github.com/pkg/errors"
 )
 

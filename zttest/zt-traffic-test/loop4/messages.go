@@ -8,8 +8,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/foundation/v2/info"
+	"github.com/michaelquigley/pfxlog"
 	"github.com/pkg/errors"
 )
 

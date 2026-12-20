@@ -17,11 +17,11 @@
 package database
 
 import (
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/storage/boltz"
 	"github.com/hanzozt/zt/v2/common/version"
 	"github.com/hanzozt/zt/v2/controller/config"
 	fabricdb "github.com/hanzozt/zt/v2/controller/db"
+	"github.com/michaelquigley/pfxlog"
 	"github.com/pkg/errors"
 	"github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"

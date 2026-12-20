@@ -5,10 +5,10 @@ import (
 
 	"github.com/hanzozt/zt/v2/controller/model"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/zt/v2/common/ctrl_msg"
 	"github.com/hanzozt/zt/v2/controller/xt"
 	"github.com/hanzozt/zt/v2/controller/xt_smartrouting"
+	"github.com/michaelquigley/pfxlog"
 )
 
 func TestRouteSender_DestroysTerminatorWhenInvalidOnHandleRouteSendAndWeControl(t *testing.T) {

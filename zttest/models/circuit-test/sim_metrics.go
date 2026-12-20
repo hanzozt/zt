@@ -8,9 +8,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/fablab/kernel/model"
 	"github.com/hanzozt/zt/v2/common/outputz"
+	"github.com/michaelquigley/pfxlog"
 )
 
 type SimMetricsValidator struct {

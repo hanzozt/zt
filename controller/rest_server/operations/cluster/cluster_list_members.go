@@ -53,12 +53,12 @@ func NewClusterListMembers(ctx *middleware.Context, handler ClusterListMembersHa
 	return &ClusterListMembers{Context: ctx, Handler: handler}
 }
 
-/* ClusterListMembers swagger:route GET /cluster/list-members Cluster clusterListMembers
+/*
+	ClusterListMembers swagger:route GET /cluster/list-members Cluster clusterListMembers
+
+# Returns all members of a cluster and their current status
 
 Returns all members of a cluster and their current status
-
-Returns all members of a cluster and their current status
-
 */
 type ClusterListMembers struct {
 	Context *middleware.Context

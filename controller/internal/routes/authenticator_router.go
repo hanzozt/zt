@@ -20,7 +20,6 @@ import (
 	"time"
 
 	"github.com/go-openapi/runtime/middleware"
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/edge-api/rest_management_api_server/operations/authenticator"
 	"github.com/hanzozt/foundation/v2/errorz"
 	"github.com/hanzozt/zt/v2/controller/env"
@@ -28,6 +27,7 @@ import (
 	"github.com/hanzozt/zt/v2/controller/model"
 	"github.com/hanzozt/zt/v2/controller/permissions"
 	"github.com/hanzozt/zt/v2/controller/response"
+	"github.com/michaelquigley/pfxlog"
 	"github.com/pkg/errors"
 )
 

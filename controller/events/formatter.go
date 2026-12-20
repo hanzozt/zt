@@ -24,8 +24,8 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/zt/v2/controller/event"
+	"github.com/michaelquigley/pfxlog"
 	"github.com/pkg/errors"
 )
 

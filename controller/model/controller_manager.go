@@ -20,7 +20,6 @@ import (
 	"crypto/x509"
 	"time"
 
-	"github.com/michaelquigley/pfxlog"
 	nfpem "github.com/hanzozt/foundation/v2/pem"
 	"github.com/hanzozt/storage/boltz"
 	"github.com/hanzozt/zt/v2/common/pb/edge_cmd_pb"
@@ -30,6 +29,7 @@ import (
 	"github.com/hanzozt/zt/v2/controller/event"
 	"github.com/hanzozt/zt/v2/controller/fields"
 	"github.com/hanzozt/zt/v2/controller/models"
+	"github.com/michaelquigley/pfxlog"
 	"google.golang.org/protobuf/proto"
 )
 

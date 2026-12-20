@@ -19,10 +19,10 @@ package network
 import (
 	"time"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/foundation/v2/info"
 	"github.com/hanzozt/zt/v2/controller/event"
 	"github.com/hanzozt/zt/v2/controller/model"
+	"github.com/michaelquigley/pfxlog"
 )
 
 func (network *Network) NotifyLinkEvent(link *model.Link, eventType event.LinkEventType) {

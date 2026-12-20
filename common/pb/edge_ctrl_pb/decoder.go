@@ -20,8 +20,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/channel/v4"
+	"github.com/michaelquigley/pfxlog"
 	"google.golang.org/protobuf/proto"
 )
 

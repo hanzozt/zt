@@ -17,8 +17,8 @@
 package network
 
 import (
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/zt/v2/controller/model"
+	"github.com/michaelquigley/pfxlog"
 )
 
 type ForwardingFaultReport struct {

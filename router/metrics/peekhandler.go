@@ -19,11 +19,11 @@ package metrics
 import (
 	"time"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/channel/v4"
 	"github.com/hanzozt/metrics"
 	"github.com/hanzozt/sdk-golang/xgress"
 	"github.com/hanzozt/zt/v2/router/env"
+	"github.com/michaelquigley/pfxlog"
 )
 
 // NewChannelPeekHandler creates a channel PeekHandler which tracks latency, message rate and message size distribution

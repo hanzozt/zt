@@ -28,7 +28,6 @@ import (
 	"github.com/hanzozt/transport/v2/tls"
 	"github.com/hanzozt/zt/v2/controller/command"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/channel/v4"
 	"github.com/hanzozt/foundation/v2/concurrenz"
 	"github.com/hanzozt/identity"
@@ -36,6 +35,7 @@ import (
 	"github.com/hanzozt/transport/v2"
 	"github.com/hanzozt/zt/v2/common/config"
 	"github.com/hanzozt/zt/v2/common/pb/ctrl_pb"
+	"github.com/michaelquigley/pfxlog"
 	"github.com/pkg/errors"
 	"gopkg.in/yaml.v2"
 	yaml3 "gopkg.in/yaml.v3"

@@ -22,7 +22,6 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
-	"github.com/lucsky/cuid"
 	"github.com/hanzozt/foundation/v2/errorz"
 	"github.com/hanzozt/foundation/v2/stringz"
 	"github.com/hanzozt/storage/ast"
@@ -33,6 +32,7 @@ import (
 	"github.com/hanzozt/zt/v2/controller/db"
 	"github.com/hanzozt/zt/v2/controller/event"
 	"github.com/hanzozt/zt/v2/controller/models"
+	"github.com/lucsky/cuid"
 	"go.etcd.io/bbolt"
 )
 

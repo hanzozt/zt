@@ -36,7 +36,6 @@ import (
 
 	gosundheit "github.com/AppsFlyer/go-sundheit"
 	"github.com/AppsFlyer/go-sundheit/checks"
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/agent"
 	"github.com/hanzozt/channel/v4"
 	"github.com/hanzozt/foundation/v2/debugz"
@@ -77,6 +76,7 @@ import (
 	"github.com/hanzozt/zt/v2/router/xgress_transport_udp"
 	"github.com/hanzozt/zt/v2/router/xlink"
 	"github.com/hanzozt/zt/v2/router/xlink_transport"
+	"github.com/michaelquigley/pfxlog"
 	"github.com/pkg/errors"
 	metrics2 "github.com/rcrowley/go-metrics"
 	"github.com/sirupsen/logrus"

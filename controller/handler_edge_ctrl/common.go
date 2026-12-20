@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/channel/v4"
 	"github.com/hanzozt/identity"
 	"github.com/hanzozt/sdk-golang/zt/edge"
@@ -24,6 +23,7 @@ import (
 	"github.com/hanzozt/zt/v2/controller/network"
 	"github.com/hanzozt/zt/v2/controller/oidc_auth"
 	"github.com/hanzozt/zt/v2/controller/xt"
+	"github.com/michaelquigley/pfxlog"
 	"github.com/sirupsen/logrus"
 )
 

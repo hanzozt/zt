@@ -24,7 +24,6 @@ import (
 	"os"
 	"time"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/channel/v4"
 	"github.com/hanzozt/foundation/v2/concurrenz"
 	"github.com/hanzozt/foundation/v2/info"
@@ -32,6 +31,7 @@ import (
 	"github.com/hanzozt/sdk-golang/zt/edge"
 	"github.com/hanzozt/secretstream"
 	"github.com/hanzozt/secretstream/kx"
+	"github.com/michaelquigley/pfxlog"
 )
 
 const (

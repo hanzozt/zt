@@ -81,7 +81,8 @@ func NewClusterListMembersOK() *ClusterListMembersOK {
 	return &ClusterListMembersOK{}
 }
 
-/* ClusterListMembersOK describes a response with status code 200, with default header values.
+/*
+	ClusterListMembersOK describes a response with status code 200, with default header values.
 
 A response to a cluster list-members request
 */
@@ -113,7 +114,8 @@ func NewClusterListMembersBadRequest() *ClusterListMembersBadRequest {
 	return &ClusterListMembersBadRequest{}
 }
 
-/* ClusterListMembersBadRequest describes a response with status code 400, with default header values.
+/*
+	ClusterListMembersBadRequest describes a response with status code 400, with default header values.
 
 The supplied request contains invalid fields or could not be parsed (json and non-json bodies). The error's code, message, and cause fields can be inspected for further information
 */
@@ -145,7 +147,8 @@ func NewClusterListMembersUnauthorized() *ClusterListMembersUnauthorized {
 	return &ClusterListMembersUnauthorized{}
 }
 
-/* ClusterListMembersUnauthorized describes a response with status code 401, with default header values.
+/*
+	ClusterListMembersUnauthorized describes a response with status code 401, with default header values.
 
 The currently supplied session does not have the correct access rights to request this resource
 */
@@ -177,7 +180,8 @@ func NewClusterListMembersTooManyRequests() *ClusterListMembersTooManyRequests {
 	return &ClusterListMembersTooManyRequests{}
 }
 
-/* ClusterListMembersTooManyRequests describes a response with status code 429, with default header values.
+/*
+	ClusterListMembersTooManyRequests describes a response with status code 429, with default header values.
 
 The resource requested is rate limited and the rate limit has been exceeded
 */

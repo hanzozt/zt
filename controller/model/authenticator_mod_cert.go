@@ -24,7 +24,6 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/foundation/v2/errorz"
 	nfpem "github.com/hanzozt/foundation/v2/pem"
 	"github.com/hanzozt/zt/v2/common/cert"
@@ -33,6 +32,7 @@ import (
 	"github.com/hanzozt/zt/v2/controller/db"
 	"github.com/hanzozt/zt/v2/controller/fields"
 	"github.com/hanzozt/zt/v2/controller/models"
+	"github.com/michaelquigley/pfxlog"
 )
 
 const (
@@ -464,7 +464,7 @@ func (module *AuthModuleCert) getProxiedClientCerts(ctx AuthContext) ([]*x509.Ce
 
 	if err != nil {
 		return nil, &errorz.ApiError{
-			AppCode:    apierror.CouldNotDecodeProxiedCertCode,
+			AppCode: apierror.CouldNotDecodeProxiedCertCode,
 			Message: apierror.CouldNotDecodeProxiedCertMessage,
 			Cause:   err,
 			Status:  http.StatusBadRequest,
@@ -475,7 +475,7 @@ func (module *AuthModuleCert) getProxiedClientCerts(ctx AuthContext) ([]*x509.Ce
 
 	if err != nil {
 		return nil, &errorz.ApiError{
-			AppCode:    apierror.CouldNotParseX509FromDerCode,
+			AppCode: apierror.CouldNotParseX509FromDerCode,
 			Message: apierror.CouldNotParseX509FromDerMessage,
 			Cause:   err,
 			Status:  http.StatusBadRequest,

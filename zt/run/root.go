@@ -20,9 +20,9 @@ import (
 	"context"
 	"io"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/zt/v2/zt/tunnel"
 	"github.com/hanzozt/zt/v2/zt/util"
+	"github.com/michaelquigley/pfxlog"
 	"github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
 )

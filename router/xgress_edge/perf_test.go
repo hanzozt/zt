@@ -5,7 +5,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/channel/v4"
 	"github.com/hanzozt/metrics"
 	"github.com/hanzozt/sdk-golang/xgress"
@@ -18,6 +17,7 @@ import (
 	metrics2 "github.com/hanzozt/zt/v2/router/metrics"
 	"github.com/hanzozt/zt/v2/router/state"
 	"github.com/hanzozt/zt/v2/router/xgress_router"
+	"github.com/michaelquigley/pfxlog"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

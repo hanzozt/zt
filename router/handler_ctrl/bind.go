@@ -20,7 +20,6 @@ import (
 	"runtime/debug"
 	"time"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/channel/v4"
 	"github.com/hanzozt/foundation/v2/goroutines"
 	"github.com/hanzozt/zt/v2/common/ctrlchan"
@@ -29,6 +28,7 @@ import (
 	"github.com/hanzozt/zt/v2/router/env"
 	"github.com/hanzozt/zt/v2/router/forwarder"
 	"github.com/hanzozt/zt/v2/router/xgress_router"
+	"github.com/michaelquigley/pfxlog"
 	"github.com/pkg/errors"
 	"github.com/sirupsen/logrus"
 )

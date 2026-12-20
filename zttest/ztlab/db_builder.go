@@ -24,7 +24,7 @@ type ZitiEdgeRouterStrategy interface {
 
 type ZitiDbBuilder struct {
 	Strategy ZitiDbBuilderStrategy
-	ztDb   boltz.Db
+	ztDb     boltz.Db
 	stores   *db.Stores
 }
 

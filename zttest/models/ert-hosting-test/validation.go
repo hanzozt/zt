@@ -23,7 +23,6 @@ import (
 	"math/rand"
 	"time"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/channel/v4"
 	"github.com/hanzozt/channel/v4/protobufs"
 	"github.com/hanzozt/fablab/kernel/model"
@@ -31,6 +30,7 @@ import (
 	"github.com/hanzozt/zt/v2/controller/rest_client/terminator"
 	"github.com/hanzozt/zt/v2/ztrest"
 	"github.com/hanzozt/zt/zttest/ztlab/chaos"
+	"github.com/michaelquigley/pfxlog"
 	"google.golang.org/protobuf/proto"
 )
 

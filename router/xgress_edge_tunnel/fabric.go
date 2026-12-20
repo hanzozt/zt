@@ -23,7 +23,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/channel/v4"
 	"github.com/hanzozt/channel/v4/protobufs"
 	"github.com/hanzozt/edge-api/rest_model"
@@ -39,6 +38,7 @@ import (
 	"github.com/hanzozt/zt/v2/router/posture"
 	"github.com/hanzozt/zt/v2/router/xgress_common"
 	"github.com/hanzozt/zt/v2/tunnel"
+	"github.com/michaelquigley/pfxlog"
 	"github.com/pkg/errors"
 	"github.com/sirupsen/logrus"
 )

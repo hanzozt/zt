@@ -1,7 +1,6 @@
 package edge
 
 import (
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/fablab/kernel/lib/actions/component"
 	"github.com/hanzozt/fablab/kernel/lib/parallel"
 	"github.com/hanzozt/fablab/kernel/model"
@@ -9,6 +8,7 @@ import (
 	"github.com/hanzozt/zt/zttest/ztlab"
 	ztlib_actions "github.com/hanzozt/zt/zttest/ztlab/actions"
 	"github.com/hanzozt/zt/zttest/ztlab/models"
+	"github.com/michaelquigley/pfxlog"
 )
 
 func InitEdgeRouters(componentSpec string, concurrency int) model.Action {

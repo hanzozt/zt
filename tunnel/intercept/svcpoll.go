@@ -27,7 +27,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/edge-api/rest_model"
 	"github.com/hanzozt/foundation/v2/stringz"
 	"github.com/hanzozt/sdk-golang/zt"
@@ -35,6 +34,7 @@ import (
 	"github.com/hanzozt/zt/v2/tunnel/dns"
 	"github.com/hanzozt/zt/v2/tunnel/entities"
 	"github.com/hanzozt/zt/v2/tunnel/health"
+	"github.com/michaelquigley/pfxlog"
 	"github.com/pkg/errors"
 	"github.com/sirupsen/logrus"
 )

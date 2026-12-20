@@ -25,13 +25,13 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/fablab/kernel/model"
 	"github.com/hanzozt/sdk-golang/zt"
 	"github.com/hanzozt/zt/v2/common/pb/mgmt_pb"
 	"github.com/hanzozt/zt/zttest/zt-traffic-test/loop4"
 	ztlibActions "github.com/hanzozt/zt/zttest/ztlab/actions"
 	"github.com/hanzozt/zt/zttest/ztlab/cli"
+	"github.com/michaelquigley/pfxlog"
 	"github.com/sirupsen/logrus"
 	"google.golang.org/protobuf/proto"
 )
@@ -51,7 +51,7 @@ type SimServices struct {
 	model              *model.Model
 	idToSelectorMapper func(string) string
 	lock               sync.Mutex
-	ztContext        zt.Context
+	ztContext          zt.Context
 	metricsStarted     atomic.Bool
 
 	remoteController *loop4.RemoteController

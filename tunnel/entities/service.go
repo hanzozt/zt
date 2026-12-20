@@ -9,8 +9,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/michaelquigley/pfxlog"
-	"github.com/mitchellh/mapstructure"
 	"github.com/hanzozt/edge-api/rest_model"
 	"github.com/hanzozt/foundation/v2/genext"
 	"github.com/hanzozt/foundation/v2/stringz"
@@ -18,6 +16,8 @@ import (
 	"github.com/hanzozt/zt/v2/tunnel"
 	"github.com/hanzozt/zt/v2/tunnel/health"
 	"github.com/hanzozt/zt/v2/tunnel/utils"
+	"github.com/michaelquigley/pfxlog"
+	"github.com/mitchellh/mapstructure"
 	"github.com/pkg/errors"
 )
 

@@ -19,11 +19,11 @@ package client
 import (
 	"context"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/edge-api/rest_client_api_client"
 	"github.com/hanzozt/edge-api/rest_client_api_client/external_jwt_signer"
 	"github.com/hanzozt/edge-api/rest_model"
 	internalconsts "github.com/hanzozt/zt/v2/internal/rest/consts"
+	"github.com/michaelquigley/pfxlog"
 )
 
 func ExternalJWTSignerFromFilter(client *rest_client_api_client.ZitiEdgeClient, filter string) *rest_model.ClientExternalJWTSignerDetail {

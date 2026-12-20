@@ -33,12 +33,12 @@ import (
 	"testing"
 
 	"github.com/Jeffail/gabs"
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/edge-api/rest_client_api_client/current_api_session"
 	"github.com/hanzozt/edge-api/rest_model"
 	"github.com/hanzozt/identity/certtools"
 	edge_apis "github.com/hanzozt/sdk-golang/edge-apis"
 	"github.com/hanzozt/zt/v2/common/spiffehlp"
+	"github.com/michaelquigley/pfxlog"
 )
 
 func Test_Api_Session_Certs(t *testing.T) {

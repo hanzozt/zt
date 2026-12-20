@@ -4795,8 +4795,8 @@ type DataState_PublicKey struct {
 	sizeCache     protoimpl.SizeCache
 	unknownFields protoimpl.UnknownFields
 
-	Data   []byte                      `protobuf:"bytes,1,opt,name=data,proto3" json:"data,omitempty"`                                                              //public key
-	Kid    string                      `protobuf:"bytes,2,opt,name=kid,proto3" json:"kid,omitempty"`                                                                //key id/fingerprint
+	Data   []byte                      `protobuf:"bytes,1,opt,name=data,proto3" json:"data,omitempty"`                                                            //public key
+	Kid    string                      `protobuf:"bytes,2,opt,name=kid,proto3" json:"kid,omitempty"`                                                              //key id/fingerprint
 	Usages []DataState_PublicKey_Usage `protobuf:"varint,3,rep,packed,name=usages,proto3,enum=zt.edge_ctrl.pb.DataState_PublicKey_Usage" json:"usages,omitempty"` // what the public key in data is used for
 	Format DataState_PublicKey_Format  `protobuf:"varint,4,opt,name=format,proto3,enum=zt.edge_ctrl.pb.DataState_PublicKey_Format" json:"format,omitempty"`       //the format of the public key in data and chain
 }

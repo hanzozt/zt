@@ -20,9 +20,9 @@ import (
 	"io"
 	"os"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/agent"
 	"github.com/hanzozt/zt/v2/zt/cmd/common"
+	"github.com/michaelquigley/pfxlog"
 	"github.com/spf13/cobra"
 )
 

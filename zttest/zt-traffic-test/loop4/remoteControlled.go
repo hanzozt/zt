@@ -22,7 +22,6 @@ import (
 	"net"
 	"time"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/channel/v4"
 	"github.com/hanzozt/foundation/v2/concurrenz"
 	"github.com/hanzozt/identity"
@@ -30,6 +29,7 @@ import (
 	edgeApis "github.com/hanzozt/sdk-golang/edge-apis"
 	"github.com/hanzozt/sdk-golang/zt"
 	loop4Pb "github.com/hanzozt/zt/zttest/zt-traffic-test/loop4/pb"
+	"github.com/michaelquigley/pfxlog"
 	"github.com/spf13/cobra"
 )
 

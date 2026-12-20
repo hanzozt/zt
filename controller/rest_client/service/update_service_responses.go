@@ -93,7 +93,8 @@ func NewUpdateServiceOK() *UpdateServiceOK {
 	return &UpdateServiceOK{}
 }
 
-/* UpdateServiceOK describes a response with status code 200, with default header values.
+/*
+	UpdateServiceOK describes a response with status code 200, with default header values.
 
 The update request was successful and the resource has been altered
 */
@@ -125,7 +126,8 @@ func NewUpdateServiceBadRequest() *UpdateServiceBadRequest {
 	return &UpdateServiceBadRequest{}
 }
 
-/* UpdateServiceBadRequest describes a response with status code 400, with default header values.
+/*
+	UpdateServiceBadRequest describes a response with status code 400, with default header values.
 
 The supplied request contains invalid fields or could not be parsed (json and non-json bodies). The error's code, message, and cause fields can be inspected for further information
 */
@@ -157,7 +159,8 @@ func NewUpdateServiceUnauthorized() *UpdateServiceUnauthorized {
 	return &UpdateServiceUnauthorized{}
 }
 
-/* UpdateServiceUnauthorized describes a response with status code 401, with default header values.
+/*
+	UpdateServiceUnauthorized describes a response with status code 401, with default header values.
 
 The currently supplied session does not have the correct access rights to request this resource
 */
@@ -189,7 +192,8 @@ func NewUpdateServiceNotFound() *UpdateServiceNotFound {
 	return &UpdateServiceNotFound{}
 }
 
-/* UpdateServiceNotFound describes a response with status code 404, with default header values.
+/*
+	UpdateServiceNotFound describes a response with status code 404, with default header values.
 
 The requested resource does not exist
 */
@@ -221,7 +225,8 @@ func NewUpdateServiceTooManyRequests() *UpdateServiceTooManyRequests {
 	return &UpdateServiceTooManyRequests{}
 }
 
-/* UpdateServiceTooManyRequests describes a response with status code 429, with default header values.
+/*
+	UpdateServiceTooManyRequests describes a response with status code 429, with default header values.
 
 The resource requested is rate limited and the rate limit has been exceeded
 */
@@ -253,7 +258,8 @@ func NewUpdateServiceServiceUnavailable() *UpdateServiceServiceUnavailable {
 	return &UpdateServiceServiceUnavailable{}
 }
 
-/* UpdateServiceServiceUnavailable describes a response with status code 503, with default header values.
+/*
+	UpdateServiceServiceUnavailable describes a response with status code 503, with default header values.
 
 The request could not be completed due to the server being busy or in a temporarily bad state
 */

@@ -29,12 +29,12 @@ import (
 
 	"github.com/hanzozt/zt/v2/controller/config"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/agent"
 	"github.com/hanzozt/foundation/v2/errorz"
 	"github.com/hanzozt/zt/v2/common/version"
 	"github.com/hanzozt/zt/v2/controller"
 	"github.com/hanzozt/zt/v2/controller/server"
+	"github.com/michaelquigley/pfxlog"
 	"github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
 )

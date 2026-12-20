@@ -21,7 +21,6 @@ import (
 	"net"
 	"sync/atomic"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/channel/v4/protobufs"
 	"github.com/hanzozt/foundation/v2/concurrenz"
 	"github.com/hanzozt/sdk-golang/xgress"
@@ -34,6 +33,7 @@ import (
 	"github.com/hanzozt/zt/v2/router/env"
 	"github.com/hanzozt/zt/v2/router/posture"
 	"github.com/hanzozt/zt/v2/router/xgress_common"
+	"github.com/michaelquigley/pfxlog"
 	"github.com/pkg/errors"
 	"github.com/sirupsen/logrus"
 )

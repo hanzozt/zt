@@ -17,8 +17,8 @@
 package db
 
 import (
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/storage/boltz"
+	"github.com/michaelquigley/pfxlog"
 )
 
 const (

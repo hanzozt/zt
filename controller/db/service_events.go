@@ -3,8 +3,8 @@ package db
 import (
 	"fmt"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/foundation/v2/cowslice"
+	"github.com/michaelquigley/pfxlog"
 )
 
 type ServiceEventType byte

@@ -24,10 +24,10 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/sdk-golang/zt"
 	"github.com/hanzozt/sdk-golang/zt/edge"
 	"github.com/hanzozt/zt/v2/controller/xt_sticky"
+	"github.com/michaelquigley/pfxlog"
 )
 
 func Test_StickyTerminators(t *testing.T) {

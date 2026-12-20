@@ -19,8 +19,8 @@ package mgmt_pb
 import (
 	"fmt"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/channel/v4"
+	"github.com/michaelquigley/pfxlog"
 )
 
 type Decoder struct{}

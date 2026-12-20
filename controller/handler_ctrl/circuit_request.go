@@ -23,13 +23,13 @@ import (
 	"github.com/hanzozt/zt/v2/controller/xt"
 	"google.golang.org/protobuf/proto"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/channel/v4"
 	"github.com/hanzozt/identity"
 	"github.com/hanzozt/zt/v2/common/ctrl_msg"
 	"github.com/hanzozt/zt/v2/common/logcontext"
 	"github.com/hanzozt/zt/v2/common/pb/ctrl_pb"
 	"github.com/hanzozt/zt/v2/controller/network"
+	"github.com/michaelquigley/pfxlog"
 )
 
 type circuitRequestHandler struct {

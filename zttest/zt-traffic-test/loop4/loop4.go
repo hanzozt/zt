@@ -26,7 +26,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/agent"
 	"github.com/hanzozt/foundation/v2/util"
 	"github.com/hanzozt/identity"
@@ -37,6 +36,7 @@ import (
 	"github.com/hanzozt/zt/v2/common/outputz"
 	trafficMetrics "github.com/hanzozt/zt/zttest/zt-traffic-test/metrics"
 	"github.com/hanzozt/zt/zttest/zt-traffic-test/subcmd"
+	"github.com/michaelquigley/pfxlog"
 	"github.com/spf13/cobra"
 )
 

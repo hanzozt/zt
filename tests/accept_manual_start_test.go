@@ -23,11 +23,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/sdk-golang/zt"
 	"github.com/hanzozt/sdk-golang/zt/edge"
 	"github.com/hanzozt/zt/v2/controller/change"
 	"github.com/hanzozt/zt/v2/controller/xt"
+	"github.com/michaelquigley/pfxlog"
 	"github.com/pkg/errors"
 )
 

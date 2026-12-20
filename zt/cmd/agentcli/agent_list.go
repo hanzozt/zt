@@ -20,9 +20,9 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/jedib0t/go-pretty/v6/table"
 	"github.com/hanzozt/agent"
 	"github.com/hanzozt/zt/v2/zt/cmd/common"
+	"github.com/jedib0t/go-pretty/v6/table"
 	"github.com/spf13/cobra"
 )
 

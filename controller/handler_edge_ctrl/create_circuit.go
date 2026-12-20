@@ -19,7 +19,6 @@ package handler_edge_ctrl
 import (
 	"fmt"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/channel/v4"
 	"github.com/hanzozt/sdk-golang/zt/edge"
 	"github.com/hanzozt/zt/v2/common/ctrl_msg"
@@ -27,6 +26,7 @@ import (
 	"github.com/hanzozt/zt/v2/controller/db"
 	"github.com/hanzozt/zt/v2/controller/env"
 	"github.com/hanzozt/zt/v2/controller/model"
+	"github.com/michaelquigley/pfxlog"
 	"google.golang.org/protobuf/proto"
 )
 

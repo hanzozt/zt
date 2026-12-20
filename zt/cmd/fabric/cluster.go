@@ -3,12 +3,12 @@ package fabric
 import (
 	"context"
 
-	"github.com/jedib0t/go-pretty/v6/table"
 	"github.com/hanzozt/zt/v2/controller/rest_client/cluster"
 	"github.com/hanzozt/zt/v2/controller/rest_model"
 	"github.com/hanzozt/zt/v2/zt/cmd/api"
 	"github.com/hanzozt/zt/v2/zt/cmd/common"
 	"github.com/hanzozt/zt/v2/zt/util"
+	"github.com/jedib0t/go-pretty/v6/table"
 	"github.com/spf13/cobra"
 )
 

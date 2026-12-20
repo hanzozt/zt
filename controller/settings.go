@@ -1,13 +1,13 @@
 package controller
 
 import (
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/channel/v4"
 	"github.com/hanzozt/channel/v4/protobufs"
 	"github.com/hanzozt/zt/v2/common/pb/ctrl_pb"
 	config2 "github.com/hanzozt/zt/v2/controller/config"
 	"github.com/hanzozt/zt/v2/controller/model"
 	"github.com/hanzozt/zt/v2/controller/raft"
+	"github.com/michaelquigley/pfxlog"
 	"google.golang.org/protobuf/proto"
 )
 

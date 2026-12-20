@@ -20,12 +20,12 @@ import (
 	"net"
 	"strings"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/identity"
 	"github.com/hanzozt/identity/dotzt"
 	"github.com/hanzozt/sdk-golang/zt"
 	"github.com/hanzozt/transport/v2"
 	"github.com/hanzozt/zt/zttest/zt-traffic-test/loop2/pb"
+	"github.com/michaelquigley/pfxlog"
 	"github.com/spf13/cobra"
 )
 

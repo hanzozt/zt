@@ -26,10 +26,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/agent"
 	"github.com/hanzozt/zt/v2/common/pb/edge_ctrl_pb"
 	"github.com/hanzozt/zt/v2/common/version"
+	"github.com/michaelquigley/pfxlog"
 )
 
 type testState struct {

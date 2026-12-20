@@ -22,13 +22,13 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/agent"
 	"github.com/hanzozt/identity"
 	"github.com/hanzozt/identity/dotzt"
 	"github.com/hanzozt/sdk-golang/zt"
 	"github.com/hanzozt/transport/v2"
 	"github.com/hanzozt/zt/zttest/zt-traffic-test/loop3/pb"
+	"github.com/michaelquigley/pfxlog"
 	"github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
 )

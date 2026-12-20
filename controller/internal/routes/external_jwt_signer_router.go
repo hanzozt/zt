@@ -18,7 +18,6 @@ package routes
 
 import (
 	"github.com/go-openapi/runtime/middleware"
-	"github.com/michaelquigley/pfxlog"
 	extJwtClient "github.com/hanzozt/edge-api/rest_client_api_server/operations/external_jwt_signer"
 	extJwtManagement "github.com/hanzozt/edge-api/rest_management_api_server/operations/external_jwt_signer"
 	"github.com/hanzozt/zt/v2/controller/db"
@@ -27,6 +26,7 @@ import (
 	"github.com/hanzozt/zt/v2/controller/model"
 	"github.com/hanzozt/zt/v2/controller/permissions"
 	"github.com/hanzozt/zt/v2/controller/response"
+	"github.com/michaelquigley/pfxlog"
 )
 
 func init() {

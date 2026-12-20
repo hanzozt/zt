@@ -22,23 +22,23 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/foundation/v2/mempool"
+	"github.com/michaelquigley/pfxlog"
 	"github.com/sirupsen/logrus"
 )
 
 type udpConn struct {
-	readC          chan mempool.PooledBuffer
-	closeNotify    chan struct{}
-	service        string
-	srcAddr        net.Addr
-	manager        *manager
-	writeConn      UDPWriterTo
-	ownsWriteConn  bool
-	lastUse        atomic.Value
-	closed         atomic.Bool
-	leftOver       []byte
-	leftOverBuf    mempool.PooledBuffer
+	readC         chan mempool.PooledBuffer
+	closeNotify   chan struct{}
+	service       string
+	srcAddr       net.Addr
+	manager       *manager
+	writeConn     UDPWriterTo
+	ownsWriteConn bool
+	lastUse       atomic.Value
+	closed        atomic.Bool
+	leftOver      []byte
+	leftOverBuf   mempool.PooledBuffer
 }
 
 func (conn *udpConn) Service() string {

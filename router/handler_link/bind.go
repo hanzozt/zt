@@ -3,7 +3,6 @@ package handler_link
 import (
 	"time"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/channel/v4"
 	"github.com/hanzozt/channel/v4/latency"
 	"github.com/hanzozt/channel/v4/protobufs"
@@ -17,6 +16,7 @@ import (
 	"github.com/hanzozt/zt/v2/router/forwarder"
 	metrics2 "github.com/hanzozt/zt/v2/router/metrics"
 	"github.com/hanzozt/zt/v2/router/xlink"
+	"github.com/michaelquigley/pfxlog"
 	"github.com/pkg/errors"
 	"github.com/sirupsen/logrus"
 )

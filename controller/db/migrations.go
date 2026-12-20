@@ -19,8 +19,8 @@ package db
 import (
 	"crypto/x509"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/storage/boltz"
+	"github.com/michaelquigley/pfxlog"
 	"github.com/pkg/errors"
 )
 

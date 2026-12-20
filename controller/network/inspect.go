@@ -24,7 +24,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/channel/v4"
 	"github.com/hanzozt/channel/v4/protobufs"
 	"github.com/hanzozt/foundation/v2/concurrenz"
@@ -34,6 +33,7 @@ import (
 	"github.com/hanzozt/zt/v2/controller/model"
 	"github.com/hanzozt/zt/v2/controller/raft"
 	"github.com/hanzozt/zt/v2/controller/xt"
+	"github.com/michaelquigley/pfxlog"
 )
 
 type InspectResultValue struct {

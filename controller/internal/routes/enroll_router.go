@@ -28,7 +28,6 @@ import (
 	"github.com/fullsailor/pkcs7"
 	"github.com/go-openapi/runtime"
 	"github.com/go-openapi/runtime/middleware"
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/edge-api/rest_client_api_server/operations/enroll"
 	client_well_known "github.com/hanzozt/edge-api/rest_client_api_server/operations/well_known"
 	management_well_known "github.com/hanzozt/edge-api/rest_management_api_server/operations/well_known"
@@ -40,6 +39,7 @@ import (
 	"github.com/hanzozt/zt/v2/controller/model"
 	"github.com/hanzozt/zt/v2/controller/permissions"
 	"github.com/hanzozt/zt/v2/controller/response"
+	"github.com/michaelquigley/pfxlog"
 )
 
 func init() {
@@ -265,7 +265,7 @@ func (ro *EnrollRouter) legacyGenericEnrollPemHandler(ae *env.AppEnv, rc *respon
 
 	if !willAcceptJson(rc.Request) {
 		rc.RespondWithError(&errorz.ApiError{
-			AppCode:    "UNSUPPORTED_MEDIA",
+			AppCode: "UNSUPPORTED_MEDIA",
 			Message: "No suitable accept media types were detected, supports: application/json",
 			Status:  http.StatusUnsupportedMediaType,
 		})

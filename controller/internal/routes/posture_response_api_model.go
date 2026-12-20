@@ -23,4 +23,3 @@ const (
 )
 
 var PostureResponseLinkFactory = NewBasicLinkFactory(EntityNamePostureResponse)
-

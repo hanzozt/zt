@@ -17,8 +17,8 @@
 package handler_mgmt
 
 import (
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/channel/v4"
+	"github.com/michaelquigley/pfxlog"
 )
 
 type xmgmtCloseHandler struct {

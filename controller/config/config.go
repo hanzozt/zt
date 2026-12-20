@@ -29,8 +29,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hashicorp/go-hclog"
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/channel/v4"
 	"github.com/hanzozt/identity"
 	"github.com/hanzozt/sdk-golang/xgress"
@@ -43,6 +41,8 @@ import (
 	"github.com/hanzozt/zt/v2/common/pb/mgmt_pb"
 	"github.com/hanzozt/zt/v2/controller/command"
 	"github.com/hanzozt/zt/v2/controller/db"
+	"github.com/hashicorp/go-hclog"
+	"github.com/michaelquigley/pfxlog"
 	"github.com/pkg/errors"
 	"gopkg.in/yaml.v2"
 )

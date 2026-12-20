@@ -34,7 +34,6 @@ import (
 	httptransport "github.com/go-openapi/runtime/client"
 	"github.com/go-openapi/strfmt"
 	"github.com/gorilla/websocket"
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/channel/v4"
 	"github.com/hanzozt/channel/v4/websockets"
 	"github.com/hanzozt/edge-api/rest_management_api_client"
@@ -46,6 +45,7 @@ import (
 	"github.com/hanzozt/zt/v2/controller/env"
 	fabricRestClient "github.com/hanzozt/zt/v2/controller/rest_client"
 	"github.com/hanzozt/zt/v2/zt/util"
+	"github.com/michaelquigley/pfxlog"
 	"github.com/pkg/errors"
 )
 

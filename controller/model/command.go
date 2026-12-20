@@ -21,7 +21,6 @@ import (
 	"runtime/debug"
 	"time"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/foundation/v2/goroutines"
 	"github.com/hanzozt/metrics"
 	metricsUtil "github.com/hanzozt/zt/v2/common/metrics"
@@ -32,6 +31,7 @@ import (
 	"github.com/hanzozt/zt/v2/controller/idgen"
 	"github.com/hanzozt/zt/v2/controller/ioc"
 	"github.com/hanzozt/zt/v2/controller/models"
+	"github.com/michaelquigley/pfxlog"
 	"github.com/sirupsen/logrus"
 	"google.golang.org/protobuf/proto"
 )

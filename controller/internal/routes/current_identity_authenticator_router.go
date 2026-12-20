@@ -20,7 +20,6 @@ import (
 	"crypto/x509"
 
 	"github.com/go-openapi/runtime/middleware"
-	"github.com/michaelquigley/pfxlog"
 	clientCurrentApiSession "github.com/hanzozt/edge-api/rest_client_api_server/operations/current_api_session"
 	managementCurrentApiSession "github.com/hanzozt/edge-api/rest_management_api_server/operations/current_api_session"
 	"github.com/hanzozt/edge-api/rest_model"
@@ -30,6 +29,7 @@ import (
 	"github.com/hanzozt/zt/v2/controller/fields"
 	"github.com/hanzozt/zt/v2/controller/permissions"
 	"github.com/hanzozt/zt/v2/controller/response"
+	"github.com/michaelquigley/pfxlog"
 )
 
 func init() {

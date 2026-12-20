@@ -21,8 +21,8 @@ import (
 	"math"
 	"time"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/storage/boltz"
+	"github.com/michaelquigley/pfxlog"
 )
 
 func (m *Migrations) initialize(step *boltz.MigrationStep) int {

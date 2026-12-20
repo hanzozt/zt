@@ -25,7 +25,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/edge-api/rest_model"
 	"github.com/hanzozt/sdk-golang/zt"
 	"github.com/hanzozt/transport/v2"
@@ -35,6 +34,7 @@ import (
 	"github.com/hanzozt/zt/v2/tunnel/health"
 	"github.com/hanzozt/zt/v2/tunnel/router"
 	"github.com/hanzozt/zt/v2/tunnel/utils"
+	"github.com/michaelquigley/pfxlog"
 	"github.com/pkg/errors"
 )
 

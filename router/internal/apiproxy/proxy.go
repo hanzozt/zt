@@ -24,8 +24,8 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/zt/v2/router/env"
+	"github.com/michaelquigley/pfxlog"
 )
 
 const (

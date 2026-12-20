@@ -75,7 +75,8 @@ func NewListCircuitsOK() *ListCircuitsOK {
 	return &ListCircuitsOK{}
 }
 
-/* ListCircuitsOK describes a response with status code 200, with default header values.
+/*
+	ListCircuitsOK describes a response with status code 200, with default header values.
 
 A list of circuits
 */
@@ -107,7 +108,8 @@ func NewListCircuitsUnauthorized() *ListCircuitsUnauthorized {
 	return &ListCircuitsUnauthorized{}
 }
 
-/* ListCircuitsUnauthorized describes a response with status code 401, with default header values.
+/*
+	ListCircuitsUnauthorized describes a response with status code 401, with default header values.
 
 The currently supplied session does not have the correct access rights to request this resource
 */
@@ -139,7 +141,8 @@ func NewListCircuitsTooManyRequests() *ListCircuitsTooManyRequests {
 	return &ListCircuitsTooManyRequests{}
 }
 
-/* ListCircuitsTooManyRequests describes a response with status code 429, with default header values.
+/*
+	ListCircuitsTooManyRequests describes a response with status code 429, with default header values.
 
 The resource requested is rate limited and the rate limit has been exceeded
 */

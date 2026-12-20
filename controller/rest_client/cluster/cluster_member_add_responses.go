@@ -87,7 +87,8 @@ func NewClusterMemberAddOK() *ClusterMemberAddOK {
 	return &ClusterMemberAddOK{}
 }
 
-/* ClusterMemberAddOK describes a response with status code 200, with default header values.
+/*
+	ClusterMemberAddOK describes a response with status code 200, with default header values.
 
 Base empty response
 */
@@ -119,7 +120,8 @@ func NewClusterMemberAddBadRequest() *ClusterMemberAddBadRequest {
 	return &ClusterMemberAddBadRequest{}
 }
 
-/* ClusterMemberAddBadRequest describes a response with status code 400, with default header values.
+/*
+	ClusterMemberAddBadRequest describes a response with status code 400, with default header values.
 
 The supplied request contains invalid fields or could not be parsed (json and non-json bodies). The error's code, message, and cause fields can be inspected for further information
 */
@@ -151,7 +153,8 @@ func NewClusterMemberAddUnauthorized() *ClusterMemberAddUnauthorized {
 	return &ClusterMemberAddUnauthorized{}
 }
 
-/* ClusterMemberAddUnauthorized describes a response with status code 401, with default header values.
+/*
+	ClusterMemberAddUnauthorized describes a response with status code 401, with default header values.
 
 The currently supplied session does not have the correct access rights to request this resource
 */
@@ -183,7 +186,8 @@ func NewClusterMemberAddTooManyRequests() *ClusterMemberAddTooManyRequests {
 	return &ClusterMemberAddTooManyRequests{}
 }
 
-/* ClusterMemberAddTooManyRequests describes a response with status code 429, with default header values.
+/*
+	ClusterMemberAddTooManyRequests describes a response with status code 429, with default header values.
 
 The resource requested is rate limited and the rate limit has been exceeded
 */
@@ -215,7 +219,8 @@ func NewClusterMemberAddServiceUnavailable() *ClusterMemberAddServiceUnavailable
 	return &ClusterMemberAddServiceUnavailable{}
 }
 
-/* ClusterMemberAddServiceUnavailable describes a response with status code 503, with default header values.
+/*
+	ClusterMemberAddServiceUnavailable describes a response with status code 503, with default header values.
 
 The request could not be completed due to the server being busy or in a temporarily bad state
 */

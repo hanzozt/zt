@@ -19,7 +19,6 @@ package env
 import (
 	"crypto"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/channel/v4"
 	"github.com/hanzozt/storage/boltz"
 	"github.com/hanzozt/zt/v2/common"
@@ -27,6 +26,7 @@ import (
 	"github.com/hanzozt/zt/v2/controller/db"
 	"github.com/hanzozt/zt/v2/controller/event"
 	"github.com/hanzozt/zt/v2/controller/model"
+	"github.com/michaelquigley/pfxlog"
 	"go.etcd.io/bbolt"
 )
 

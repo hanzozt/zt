@@ -28,7 +28,6 @@ import (
 
 	"github.com/go-openapi/runtime"
 	"github.com/google/uuid"
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/channel/v4"
 	"github.com/hanzozt/channel/v4/protobufs"
 	"github.com/hanzozt/edge-api/rest_model"
@@ -41,6 +40,7 @@ import (
 	"github.com/hanzozt/zt/v2/ztrest"
 	"github.com/hanzozt/zt/zttest/ztlab/chaos"
 	"github.com/hanzozt/zt/zttest/ztlab/models"
+	"github.com/michaelquigley/pfxlog"
 	"google.golang.org/protobuf/proto"
 )
 

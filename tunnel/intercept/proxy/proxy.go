@@ -25,7 +25,6 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/foundation/v2/info"
 	"github.com/hanzozt/foundation/v2/mempool"
 	"github.com/hanzozt/transport/v2"
@@ -35,6 +34,7 @@ import (
 	"github.com/hanzozt/zt/v2/tunnel/entities"
 	"github.com/hanzozt/zt/v2/tunnel/intercept"
 	"github.com/hanzozt/zt/v2/tunnel/udp_vconn"
+	"github.com/michaelquigley/pfxlog"
 )
 
 type Service struct {

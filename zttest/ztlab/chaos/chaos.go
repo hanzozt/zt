@@ -21,9 +21,9 @@ import (
 	"math/rand"
 	"time"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/fablab/kernel/model"
 	"github.com/hanzozt/zt/v2/ztrest"
+	"github.com/michaelquigley/pfxlog"
 )
 
 func StaticNumber(val int) func(int) int {

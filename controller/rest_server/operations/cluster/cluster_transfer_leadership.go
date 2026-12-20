@@ -53,12 +53,12 @@ func NewClusterTransferLeadership(ctx *middleware.Context, handler ClusterTransf
 	return &ClusterTransferLeadership{Context: ctx, Handler: handler}
 }
 
-/* ClusterTransferLeadership swagger:route POST /cluster/transfer-leadership Cluster clusterTransferLeadership
+/*
+	ClusterTransferLeadership swagger:route POST /cluster/transfer-leadership Cluster clusterTransferLeadership
 
-Attempts to transfer leadership to a different member of the cluster
+# Attempts to transfer leadership to a different member of the cluster
 
 Attempts to transfer leadership to a different member of the cluster. Requires admin access.
-
 */
 type ClusterTransferLeadership struct {
 	Context *middleware.Context

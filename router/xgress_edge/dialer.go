@@ -21,7 +21,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/channel/v4"
 	"github.com/hanzozt/sdk-golang/xgress"
 	edgeSdk "github.com/hanzozt/sdk-golang/zt/edge"
@@ -30,6 +29,7 @@ import (
 	"github.com/hanzozt/zt/v2/common/logcontext"
 	"github.com/hanzozt/zt/v2/controller/xt"
 	"github.com/hanzozt/zt/v2/router/xgress_router"
+	"github.com/michaelquigley/pfxlog"
 	"github.com/pkg/errors"
 )
 

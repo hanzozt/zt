@@ -23,11 +23,11 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/channel/v4"
 	"github.com/hanzozt/foundation/v2/stringz"
 	"github.com/hanzozt/identity"
 	"github.com/hanzozt/zt/v2/controller/network"
+	"github.com/michaelquigley/pfxlog"
 )
 
 type ConnectHandler struct {

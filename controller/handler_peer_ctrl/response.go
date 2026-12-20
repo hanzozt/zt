@@ -20,12 +20,12 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/hashicorp/raft"
 	"github.com/hanzozt/channel/v4"
 	"github.com/hanzozt/foundation/v2/errorz"
 	"github.com/hanzozt/zt/v2/common/pb/cmd_pb"
 	"github.com/hanzozt/zt/v2/controller/models"
 	"github.com/hanzozt/zt/v2/controller/peermsg"
+	"github.com/hashicorp/raft"
 	"github.com/pkg/errors"
 	"github.com/sirupsen/logrus"
 )

@@ -4,9 +4,9 @@ import (
 	"encoding/binary"
 	"time"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/sdk-golang/zt"
 	"github.com/hanzozt/zt/v2/common/pb/mgmt_pb"
+	"github.com/michaelquigley/pfxlog"
 	"github.com/pkg/errors"
 	"github.com/rcrowley/go-metrics"
 	"google.golang.org/protobuf/proto"

@@ -93,7 +93,8 @@ func NewDeleteCircuitOK() *DeleteCircuitOK {
 	return &DeleteCircuitOK{}
 }
 
-/* DeleteCircuitOK describes a response with status code 200, with default header values.
+/*
+	DeleteCircuitOK describes a response with status code 200, with default header values.
 
 The delete request was successful and the resource has been removed
 */
@@ -125,7 +126,8 @@ func NewDeleteCircuitBadRequest() *DeleteCircuitBadRequest {
 	return &DeleteCircuitBadRequest{}
 }
 
-/* DeleteCircuitBadRequest describes a response with status code 400, with default header values.
+/*
+	DeleteCircuitBadRequest describes a response with status code 400, with default header values.
 
 The supplied request contains invalid fields or could not be parsed (json and non-json bodies). The error's code, message, and cause fields can be inspected for further information
 */
@@ -157,7 +159,8 @@ func NewDeleteCircuitUnauthorized() *DeleteCircuitUnauthorized {
 	return &DeleteCircuitUnauthorized{}
 }
 
-/* DeleteCircuitUnauthorized describes a response with status code 401, with default header values.
+/*
+	DeleteCircuitUnauthorized describes a response with status code 401, with default header values.
 
 The currently supplied session does not have the correct access rights to request this resource
 */
@@ -189,7 +192,8 @@ func NewDeleteCircuitConflict() *DeleteCircuitConflict {
 	return &DeleteCircuitConflict{}
 }
 
-/* DeleteCircuitConflict describes a response with status code 409, with default header values.
+/*
+	DeleteCircuitConflict describes a response with status code 409, with default header values.
 
 The resource requested to be removed/altered cannot be as it is referenced by another object.
 */
@@ -221,7 +225,8 @@ func NewDeleteCircuitTooManyRequests() *DeleteCircuitTooManyRequests {
 	return &DeleteCircuitTooManyRequests{}
 }
 
-/* DeleteCircuitTooManyRequests describes a response with status code 429, with default header values.
+/*
+	DeleteCircuitTooManyRequests describes a response with status code 429, with default header values.
 
 The resource requested is rate limited and the rate limit has been exceeded
 */
@@ -253,7 +258,8 @@ func NewDeleteCircuitServiceUnavailable() *DeleteCircuitServiceUnavailable {
 	return &DeleteCircuitServiceUnavailable{}
 }
 
-/* DeleteCircuitServiceUnavailable describes a response with status code 503, with default header values.
+/*
+	DeleteCircuitServiceUnavailable describes a response with status code 503, with default header values.
 
 The request could not be completed due to the server being busy or in a temporarily bad state
 */

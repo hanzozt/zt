@@ -21,7 +21,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/channel/v4"
 	"github.com/hanzozt/foundation/v2/goroutines"
 	"github.com/hanzozt/identity"
@@ -33,6 +32,7 @@ import (
 	"github.com/hanzozt/zt/v2/controller/xt"
 	"github.com/hanzozt/zt/v2/router/env"
 	"github.com/hanzozt/zt/v2/router/forwarder"
+	"github.com/michaelquigley/pfxlog"
 	"github.com/pkg/errors"
 	"github.com/sirupsen/logrus"
 	"google.golang.org/protobuf/proto"

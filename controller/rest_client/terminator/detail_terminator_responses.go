@@ -81,7 +81,8 @@ func NewDetailTerminatorOK() *DetailTerminatorOK {
 	return &DetailTerminatorOK{}
 }
 
-/* DetailTerminatorOK describes a response with status code 200, with default header values.
+/*
+	DetailTerminatorOK describes a response with status code 200, with default header values.
 
 A single terminator
 */
@@ -113,7 +114,8 @@ func NewDetailTerminatorUnauthorized() *DetailTerminatorUnauthorized {
 	return &DetailTerminatorUnauthorized{}
 }
 
-/* DetailTerminatorUnauthorized describes a response with status code 401, with default header values.
+/*
+	DetailTerminatorUnauthorized describes a response with status code 401, with default header values.
 
 The currently supplied session does not have the correct access rights to request this resource
 */
@@ -145,7 +147,8 @@ func NewDetailTerminatorNotFound() *DetailTerminatorNotFound {
 	return &DetailTerminatorNotFound{}
 }
 
-/* DetailTerminatorNotFound describes a response with status code 404, with default header values.
+/*
+	DetailTerminatorNotFound describes a response with status code 404, with default header values.
 
 The requested resource does not exist
 */
@@ -177,7 +180,8 @@ func NewDetailTerminatorTooManyRequests() *DetailTerminatorTooManyRequests {
 	return &DetailTerminatorTooManyRequests{}
 }
 
-/* DetailTerminatorTooManyRequests describes a response with status code 429, with default header values.
+/*
+	DetailTerminatorTooManyRequests describes a response with status code 429, with default header values.
 
 The resource requested is rate limited and the rate limit has been exceeded
 */

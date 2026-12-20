@@ -42,9 +42,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/channel/v4"
 	"github.com/hanzozt/foundation/v2/concurrenz"
+	"github.com/michaelquigley/pfxlog"
 )
 
 // Channel type constants identify the priority level of each underlay connection.

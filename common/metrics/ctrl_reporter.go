@@ -17,11 +17,11 @@
 package metrics
 
 import (
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/channel/v4"
 	"github.com/hanzozt/metrics"
 	"github.com/hanzozt/metrics/metrics_pb"
 	"github.com/hanzozt/zt/v2/router/env"
+	"github.com/michaelquigley/pfxlog"
 	"google.golang.org/protobuf/proto"
 )
 

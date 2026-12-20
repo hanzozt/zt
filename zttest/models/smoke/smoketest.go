@@ -22,7 +22,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/fablab/kernel/lib/actions/component"
 	"github.com/hanzozt/fablab/kernel/lib/binding"
 	"github.com/hanzozt/fablab/kernel/lib/runlevel/0_infrastructure/aws_ssh_key"
@@ -38,6 +37,7 @@ import (
 	"github.com/hanzozt/zt/zttest/models/test_resources"
 	"github.com/hanzozt/zt/zttest/ztlab"
 	"github.com/hanzozt/zt/zttest/ztlab/actions/edge"
+	"github.com/michaelquigley/pfxlog"
 )
 
 const ZitiEdgeTunnelVersion = "v1.5.10"

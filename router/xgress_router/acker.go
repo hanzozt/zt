@@ -4,9 +4,9 @@ import (
 	"sync/atomic"
 
 	"github.com/ef-ds/deque"
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/metrics"
 	"github.com/hanzozt/sdk-golang/xgress"
+	"github.com/michaelquigley/pfxlog"
 )
 
 type AckForwarder interface {

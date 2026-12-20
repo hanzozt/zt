@@ -21,9 +21,9 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/edge-api/rest_model"
 	"github.com/hanzozt/foundation/v2/errorz"
+	"github.com/michaelquigley/pfxlog"
 )
 
 // render will attempt to send a responses on the provided http.ResponseWriter. All error output will be directed to the

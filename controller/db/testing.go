@@ -4,7 +4,6 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/storage/boltz"
 	"github.com/hanzozt/storage/boltztest"
 	"github.com/hanzozt/zt/v2/common/eid"
@@ -12,6 +11,7 @@ import (
 	"github.com/hanzozt/zt/v2/controller/command"
 	"github.com/hanzozt/zt/v2/controller/xt"
 	"github.com/hanzozt/zt/v2/controller/xt_smartrouting"
+	"github.com/michaelquigley/pfxlog"
 	"github.com/pkg/errors"
 	"go.etcd.io/bbolt"
 )

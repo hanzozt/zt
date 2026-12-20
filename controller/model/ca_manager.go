@@ -22,7 +22,6 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/michaelquigley/pfxlog"
 	nfpem "github.com/hanzozt/foundation/v2/pem"
 	"github.com/hanzozt/identity"
 	"github.com/hanzozt/storage/ast"
@@ -33,6 +32,7 @@ import (
 	"github.com/hanzozt/zt/v2/controller/db"
 	"github.com/hanzozt/zt/v2/controller/fields"
 	"github.com/hanzozt/zt/v2/controller/models"
+	"github.com/michaelquigley/pfxlog"
 	"go.etcd.io/bbolt"
 	"google.golang.org/protobuf/proto"
 )

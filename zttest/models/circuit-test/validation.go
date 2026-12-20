@@ -21,7 +21,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/channel/v4"
 	"github.com/hanzozt/channel/v4/protobufs"
 	"github.com/hanzozt/fablab/kernel/model"
@@ -31,6 +30,7 @@ import (
 	"github.com/hanzozt/zt/zttest/ztlab"
 	"github.com/hanzozt/zt/zttest/ztlab/chaos"
 	ztLibOps "github.com/hanzozt/zt/zttest/ztlab/runlevel/5_operation"
+	"github.com/michaelquigley/pfxlog"
 	"google.golang.org/protobuf/proto"
 )
 

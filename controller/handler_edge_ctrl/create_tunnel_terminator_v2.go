@@ -21,7 +21,6 @@ import (
 	"math"
 	"time"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/channel/v4"
 	"github.com/hanzozt/channel/v4/protobufs"
 	"github.com/hanzozt/zt/v2/common"
@@ -30,6 +29,7 @@ import (
 	"github.com/hanzozt/zt/v2/controller/env"
 	"github.com/hanzozt/zt/v2/controller/model"
 	"github.com/hanzozt/zt/v2/controller/models"
+	"github.com/michaelquigley/pfxlog"
 	"github.com/sirupsen/logrus"
 	"google.golang.org/protobuf/proto"
 )

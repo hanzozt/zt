@@ -23,10 +23,10 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/foundation/v2/mempool"
 	"github.com/hanzozt/zt/v2/tunnel"
 	"github.com/hanzozt/zt/v2/tunnel/entities"
+	"github.com/michaelquigley/pfxlog"
 )
 
 type manager struct {

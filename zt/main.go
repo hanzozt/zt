@@ -17,7 +17,6 @@
 package main
 
 import (
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/transport/v2"
 	"github.com/hanzozt/transport/v2/dtls"
 	"github.com/hanzozt/transport/v2/tcp"
@@ -30,6 +29,7 @@ import (
 	"github.com/hanzozt/zt/v2/common/build"
 	"github.com/hanzozt/zt/v2/common/version"
 	"github.com/hanzozt/zt/v2/zt/cmd"
+	"github.com/michaelquigley/pfxlog"
 	"github.com/sirupsen/logrus"
 )
 

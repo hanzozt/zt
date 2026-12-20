@@ -25,7 +25,6 @@ import (
 
 	"github.com/go-openapi/runtime/middleware"
 	"github.com/go-openapi/strfmt"
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/edge-api/rest_management_api_server/operations/database"
 	"github.com/hanzozt/edge-api/rest_model"
 	"github.com/hanzozt/zt/v2/controller/apierror"
@@ -35,6 +34,7 @@ import (
 	"github.com/hanzozt/zt/v2/controller/response"
 	fabricRestModel "github.com/hanzozt/zt/v2/controller/rest_model"
 	fabricDatabase "github.com/hanzozt/zt/v2/controller/rest_server/operations/database"
+	"github.com/michaelquigley/pfxlog"
 )
 
 func init() {

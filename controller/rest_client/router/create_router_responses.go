@@ -87,7 +87,8 @@ func NewCreateRouterCreated() *CreateRouterCreated {
 	return &CreateRouterCreated{}
 }
 
-/* CreateRouterCreated describes a response with status code 201, with default header values.
+/*
+	CreateRouterCreated describes a response with status code 201, with default header values.
 
 The create request was successful and the resource has been added at the following location
 */
@@ -119,7 +120,8 @@ func NewCreateRouterBadRequest() *CreateRouterBadRequest {
 	return &CreateRouterBadRequest{}
 }
 
-/* CreateRouterBadRequest describes a response with status code 400, with default header values.
+/*
+	CreateRouterBadRequest describes a response with status code 400, with default header values.
 
 The supplied request contains invalid fields or could not be parsed (json and non-json bodies). The error's code, message, and cause fields can be inspected for further information
 */
@@ -151,7 +153,8 @@ func NewCreateRouterUnauthorized() *CreateRouterUnauthorized {
 	return &CreateRouterUnauthorized{}
 }
 
-/* CreateRouterUnauthorized describes a response with status code 401, with default header values.
+/*
+	CreateRouterUnauthorized describes a response with status code 401, with default header values.
 
 The currently supplied session does not have the correct access rights to request this resource
 */
@@ -183,7 +186,8 @@ func NewCreateRouterTooManyRequests() *CreateRouterTooManyRequests {
 	return &CreateRouterTooManyRequests{}
 }
 
-/* CreateRouterTooManyRequests describes a response with status code 429, with default header values.
+/*
+	CreateRouterTooManyRequests describes a response with status code 429, with default header values.
 
 The resource requested is rate limited and the rate limit has been exceeded
 */
@@ -215,7 +219,8 @@ func NewCreateRouterServiceUnavailable() *CreateRouterServiceUnavailable {
 	return &CreateRouterServiceUnavailable{}
 }
 
-/* CreateRouterServiceUnavailable describes a response with status code 503, with default header values.
+/*
+	CreateRouterServiceUnavailable describes a response with status code 503, with default header values.
 
 The request could not be completed due to the server being busy or in a temporarily bad state
 */

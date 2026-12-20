@@ -29,9 +29,9 @@ import (
 	"time"
 
 	"github.com/go-openapi/runtime"
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/foundation/v2/debugz"
 	"github.com/hanzozt/foundation/v2/errorz"
+	"github.com/michaelquigley/pfxlog"
 )
 
 // TimeoutHandler will create a http.Handler that wraps the given http.Handler. If the given timeout is reached, the

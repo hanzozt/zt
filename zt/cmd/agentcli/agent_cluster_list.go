@@ -21,11 +21,11 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	"github.com/jedib0t/go-pretty/v6/table"
 	"github.com/hanzozt/channel/v4"
 	"github.com/hanzozt/zt/v2/common/pb/mgmt_pb"
 	"github.com/hanzozt/zt/v2/zt/cmd/api"
 	"github.com/hanzozt/zt/v2/zt/cmd/common"
+	"github.com/jedib0t/go-pretty/v6/table"
 	"github.com/spf13/cobra"
 )
 

@@ -28,5 +28,5 @@ func (self *listener) Listen(string, xgress.BindHandler) error {
 }
 
 func (self *listener) Close() error {
-    return nil
+	return nil
 }

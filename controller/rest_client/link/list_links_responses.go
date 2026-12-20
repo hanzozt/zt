@@ -75,7 +75,8 @@ func NewListLinksOK() *ListLinksOK {
 	return &ListLinksOK{}
 }
 
-/* ListLinksOK describes a response with status code 200, with default header values.
+/*
+	ListLinksOK describes a response with status code 200, with default header values.
 
 A list of links
 */
@@ -107,7 +108,8 @@ func NewListLinksUnauthorized() *ListLinksUnauthorized {
 	return &ListLinksUnauthorized{}
 }
 
-/* ListLinksUnauthorized describes a response with status code 401, with default header values.
+/*
+	ListLinksUnauthorized describes a response with status code 401, with default header values.
 
 The currently supplied session does not have the correct access rights to request this resource
 */
@@ -139,7 +141,8 @@ func NewListLinksTooManyRequests() *ListLinksTooManyRequests {
 	return &ListLinksTooManyRequests{}
 }
 
-/* ListLinksTooManyRequests describes a response with status code 429, with default header values.
+/*
+	ListLinksTooManyRequests describes a response with status code 429, with default header values.
 
 The resource requested is rate limited and the rate limit has been exceeded
 */

@@ -21,8 +21,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jedib0t/go-pretty/v6/table"
-	"github.com/jedib0t/go-pretty/v6/text"
 	"github.com/hanzozt/edge-api/rest_management_api_client"
 	"github.com/hanzozt/edge-api/rest_management_api_client/controllers"
 	edgeRestModel "github.com/hanzozt/edge-api/rest_model"
@@ -36,6 +34,8 @@ import (
 	"github.com/hanzozt/zt/v2/controller/rest_model"
 	"github.com/hanzozt/zt/v2/zt/cmd/api"
 	"github.com/hanzozt/zt/v2/zt/cmd/common"
+	"github.com/jedib0t/go-pretty/v6/table"
+	"github.com/jedib0t/go-pretty/v6/text"
 	"github.com/spf13/cobra"
 )
 

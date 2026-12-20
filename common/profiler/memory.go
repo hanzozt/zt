@@ -26,8 +26,8 @@ import (
 	"runtime/pprof"
 	"time"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/foundation/v2/info"
+	"github.com/michaelquigley/pfxlog"
 )
 
 type Monitor struct {

@@ -27,7 +27,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/agent"
 	"github.com/hanzozt/channel/v4"
 	"github.com/hanzozt/foundation/v2/debugz"
@@ -35,6 +34,7 @@ import (
 	"github.com/hanzozt/sdk-golang/zt"
 	"github.com/hanzozt/sdk-golang/zt/edge"
 	"github.com/hanzozt/zt/v2/common/version"
+	"github.com/michaelquigley/pfxlog"
 	"github.com/pkg/errors"
 	"github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
@@ -56,8 +56,8 @@ type echoServer struct {
 	service          string
 	bindWithIdentity bool
 	maxTerminators   uint8
-	ztIdentity     identity.Identity
-	ztListener     edge.Listener
+	ztIdentity       identity.Identity
+	ztListener       edge.Listener
 
 	cliAgentEnabled bool
 	cliAgentAddr    string

@@ -38,12 +38,12 @@ func (ServiceBusEventLoggerFactory) NewEventHandler(config map[interface{}]inter
 }
 
 type serviceBusWriteCloser struct {
-	client    *azservicebus.Client
-	sender    *azservicebus.Sender
-	config    *serviceBusConfig
-	ctx       context.Context
-	cancel    context.CancelFunc
-	messages  chan []byte
+	client   *azservicebus.Client
+	sender   *azservicebus.Sender
+	config   *serviceBusConfig
+	ctx      context.Context
+	cancel   context.CancelFunc
+	messages chan []byte
 }
 
 func newServiceBusWriteCloser(config *serviceBusConfig) serviceBusWriteCloser {
@@ -99,47 +99,47 @@ func (wc *serviceBusWriteCloser) sendMessage(message []byte) {
 			return
 		default:
 		}
-		
+
 		sbMessage := &azservicebus.Message{
 			ContentType: &contentType,
-			Body: message,
+			Body:        message,
 		}
-		
+
 		err := wc.sender.SendMessage(context.Background(), sbMessage, nil)
 		if err == nil {
 			return
 		}
-		
+
 		// Check if it's a connection error that requires reconnection
 		if isConnectionError(err) {
 			logrus.Info("Need to attempt reconnect to service bus")
 			wc.connect()
 			continue
 		}
-		
+
 		// Enhanced error logging with more details
 		logEntry := logrus.WithFields(logrus.Fields{
-			"body":        string(message),
-			"error":       err.Error(),
-			"error_type":  fmt.Sprintf("%T", err),
+			"body":       string(message),
+			"error":      err.Error(),
+			"error_type": fmt.Sprintf("%T", err),
 		})
-		
+
 		// Add destination information if available
 		if wc.config.topicName != "" {
 			logEntry = logEntry.WithField("destination", "topic:"+wc.config.topicName)
 		} else if wc.config.queueName != "" {
 			logEntry = logEntry.WithField("destination", "queue:"+wc.config.queueName)
 		}
-		
+
 		// Add response error details if available
 		var respErr *azcore.ResponseError
 		if errors.As(err, &respErr) {
 			logEntry = logEntry.WithFields(logrus.Fields{
-				"status_code": respErr.StatusCode,
+				"status_code":  respErr.StatusCode,
 				"raw_response": respErr.RawResponse,
 			})
 		}
-		
+
 		logEntry.Error("error sending message to service bus")
 	}
 }
@@ -154,12 +154,12 @@ func isConnectionError(err error) bool {
 			return true
 		}
 	}
-	
+
 	// Check for context errors
 	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
 		return true
 	}
-	
+
 	// Check for network-related errors
 	// Note: azservicebus doesn't export ErrConnectionClosed, so we check for specific error types
 	if err != nil {
@@ -169,7 +169,7 @@ func isConnectionError(err error) bool {
 			return true
 		}
 	}
-	
+
 	return false
 }
 
@@ -185,10 +185,10 @@ func (wc *serviceBusWriteCloser) connect() {
 			return backoff.Permanent(nil)
 		default:
 		}
-		
+
 		// Create client options
 		clientOptions := &azservicebus.ClientOptions{}
-		
+
 		// Create the client
 		client, err := azservicebus.NewClientFromConnectionString(wc.config.connectionString, clientOptions)
 		if err != nil {
@@ -196,7 +196,7 @@ func (wc *serviceBusWriteCloser) connect() {
 			return err
 		}
 		wc.client = client
-		
+
 		// Create sender - support both topic and queue
 		var sender *azservicebus.Sender
 		if wc.config.topicName != "" {
@@ -211,15 +211,15 @@ func (wc *serviceBusWriteCloser) connect() {
 			return err
 		}
 		wc.sender = sender
-		
+
 		return nil
 	}
-	
+
 	if err := backoff.Retry(operation, expBackoff); err != nil {
 		logrus.Errorf("service bus connection failed after exponential backoff: %v", err)
 		return
 	}
-	
+
 	// Log the connection success with appropriate destination
 	if wc.config.topicName != "" {
 		logrus.Infof("connected to service bus topic: %s", wc.config.topicName)
@@ -253,7 +253,7 @@ func parseServiceBusConfig(config map[interface{}]interface{}) (*serviceBusConfi
 	ret := &serviceBusConfig{
 		bufferSize: 50,
 	}
-	
+
 	if value, found := config["connectionString"]; !found {
 		return nil, fmt.Errorf("missing service bus connection string")
 	} else {

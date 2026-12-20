@@ -53,12 +53,12 @@ func NewClusterMemberAdd(ctx *middleware.Context, handler ClusterMemberAddHandle
 	return &ClusterMemberAdd{Context: ctx, Handler: handler}
 }
 
-/* ClusterMemberAdd swagger:route POST /cluster/add-member Cluster clusterMemberAdd
+/*
+	ClusterMemberAdd swagger:route POST /cluster/add-member Cluster clusterMemberAdd
 
-Add a member to the controller cluster
+# Add a member to the controller cluster
 
 Add a member to the controller cluster. Requires admin access.
-
 */
 type ClusterMemberAdd struct {
 	Context *middleware.Context

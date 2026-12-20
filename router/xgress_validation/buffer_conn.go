@@ -7,8 +7,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/foundation/v2/concurrenz"
+	"github.com/michaelquigley/pfxlog"
 )
 
 func NewBufferConn(id string) *BufferConn {

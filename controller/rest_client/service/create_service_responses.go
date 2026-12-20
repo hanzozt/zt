@@ -87,7 +87,8 @@ func NewCreateServiceCreated() *CreateServiceCreated {
 	return &CreateServiceCreated{}
 }
 
-/* CreateServiceCreated describes a response with status code 201, with default header values.
+/*
+	CreateServiceCreated describes a response with status code 201, with default header values.
 
 The create request was successful and the resource has been added at the following location
 */
@@ -119,7 +120,8 @@ func NewCreateServiceBadRequest() *CreateServiceBadRequest {
 	return &CreateServiceBadRequest{}
 }
 
-/* CreateServiceBadRequest describes a response with status code 400, with default header values.
+/*
+	CreateServiceBadRequest describes a response with status code 400, with default header values.
 
 The supplied request contains invalid fields or could not be parsed (json and non-json bodies). The error's code, message, and cause fields can be inspected for further information
 */
@@ -151,7 +153,8 @@ func NewCreateServiceUnauthorized() *CreateServiceUnauthorized {
 	return &CreateServiceUnauthorized{}
 }
 
-/* CreateServiceUnauthorized describes a response with status code 401, with default header values.
+/*
+	CreateServiceUnauthorized describes a response with status code 401, with default header values.
 
 The currently supplied session does not have the correct access rights to request this resource
 */
@@ -183,7 +186,8 @@ func NewCreateServiceTooManyRequests() *CreateServiceTooManyRequests {
 	return &CreateServiceTooManyRequests{}
 }
 
-/* CreateServiceTooManyRequests describes a response with status code 429, with default header values.
+/*
+	CreateServiceTooManyRequests describes a response with status code 429, with default header values.
 
 The resource requested is rate limited and the rate limit has been exceeded
 */
@@ -215,7 +219,8 @@ func NewCreateServiceServiceUnavailable() *CreateServiceServiceUnavailable {
 	return &CreateServiceServiceUnavailable{}
 }
 
-/* CreateServiceServiceUnavailable describes a response with status code 503, with default header values.
+/*
+	CreateServiceServiceUnavailable describes a response with status code 503, with default header values.
 
 The request could not be completed due to the server being busy or in a temporarily bad state
 */

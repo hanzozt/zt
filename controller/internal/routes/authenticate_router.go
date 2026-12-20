@@ -23,7 +23,6 @@ import (
 
 	"github.com/go-openapi/runtime/middleware"
 	"github.com/google/uuid"
-	"github.com/michaelquigley/pfxlog"
 	clientApiAuthentication "github.com/hanzozt/edge-api/rest_client_api_server/operations/authentication"
 	managementApiAuthentication "github.com/hanzozt/edge-api/rest_management_api_server/operations/authentication"
 	"github.com/hanzozt/edge-api/rest_model"
@@ -37,6 +36,7 @@ import (
 	"github.com/hanzozt/zt/v2/controller/model"
 	"github.com/hanzozt/zt/v2/controller/permissions"
 	"github.com/hanzozt/zt/v2/controller/response"
+	"github.com/michaelquigley/pfxlog"
 )
 
 func init() {

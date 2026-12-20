@@ -19,7 +19,6 @@ package model
 import (
 	"time"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/storage/ast"
 	"github.com/hanzozt/storage/boltz"
 	"github.com/hanzozt/zt/v2/common/pb/edge_cmd_pb"
@@ -28,6 +27,7 @@ import (
 	"github.com/hanzozt/zt/v2/controller/db"
 	"github.com/hanzozt/zt/v2/controller/fields"
 	"github.com/hanzozt/zt/v2/controller/models"
+	"github.com/michaelquigley/pfxlog"
 	"go.etcd.io/bbolt"
 	"google.golang.org/protobuf/proto"
 )

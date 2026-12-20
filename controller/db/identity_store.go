@@ -21,13 +21,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/foundation/v2/errorz"
 	"github.com/hanzozt/sdk-golang/zt"
 	"github.com/hanzozt/storage/ast"
 	"github.com/hanzozt/storage/boltz"
 	"github.com/hanzozt/zt/v2/common/eid"
 	"github.com/hanzozt/zt/v2/controller/permissions"
+	"github.com/michaelquigley/pfxlog"
 	"github.com/pkg/errors"
 	"go.etcd.io/bbolt"
 )
@@ -105,9 +105,9 @@ type Identity struct {
 	RoleAttributes            []string                     `json:"roleAttributes"`
 	SdkInfo                   *SdkInfo                     `json:"sdkInfo"`
 	EnvInfo                   *EnvInfo                     `json:"envInfo"`
-	DefaultHostingPrecedence  zt.Precedence              `json:"defaultHostingPrecedence"`
+	DefaultHostingPrecedence  zt.Precedence                `json:"defaultHostingPrecedence"`
 	DefaultHostingCost        uint16                       `json:"defaultHostingCost"`
-	ServiceHostingPrecedences map[string]zt.Precedence   `json:"serviceHostingPrecedences"`
+	ServiceHostingPrecedences map[string]zt.Precedence     `json:"serviceHostingPrecedences"`
 	ServiceHostingCosts       map[string]uint16            `json:"serviceHostingCosts"`
 	AppData                   map[string]interface{}       `json:"appData"`
 	AuthPolicyId              string                       `json:"authPolicyId"`

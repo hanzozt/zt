@@ -22,7 +22,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/fablab/kernel/lib"
 	"github.com/hanzozt/fablab/kernel/lib/actions/host"
 	"github.com/hanzozt/fablab/kernel/libssh"
@@ -30,6 +29,7 @@ import (
 	"github.com/hanzozt/zt/v2/zt/constants"
 	"github.com/hanzozt/zt/zttest/ztlab/cli"
 	"github.com/hanzozt/zt/zttest/ztlab/stagezt"
+	"github.com/michaelquigley/pfxlog"
 	"github.com/sirupsen/logrus"
 )
 

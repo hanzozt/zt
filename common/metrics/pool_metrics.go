@@ -19,9 +19,9 @@ package metrics
 import (
 	"time"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/foundation/v2/goroutines"
 	"github.com/hanzozt/metrics"
+	"github.com/michaelquigley/pfxlog"
 )
 
 func ConfigureGoroutinesPoolMetrics(config *goroutines.PoolConfig, registry metrics.Registry, poolType string) {

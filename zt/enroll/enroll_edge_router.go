@@ -19,10 +19,10 @@ package enroll
 import (
 	"os"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/sdk-golang/zt"
 	"github.com/hanzozt/zt/v2/router/enroll"
 	"github.com/hanzozt/zt/v2/router/env"
+	"github.com/michaelquigley/pfxlog"
 	"github.com/spf13/cobra"
 )
 

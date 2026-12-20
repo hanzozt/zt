@@ -24,9 +24,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/sdk-golang/zt"
 	"github.com/hanzozt/zt/v2/common/eid"
+	"github.com/michaelquigley/pfxlog"
 )
 
 func Test_TerminatorCloseOnBindPermissionLoss(t *testing.T) {

@@ -75,7 +75,8 @@ func NewListServicesOK() *ListServicesOK {
 	return &ListServicesOK{}
 }
 
-/* ListServicesOK describes a response with status code 200, with default header values.
+/*
+	ListServicesOK describes a response with status code 200, with default header values.
 
 A list of services
 */
@@ -107,7 +108,8 @@ func NewListServicesUnauthorized() *ListServicesUnauthorized {
 	return &ListServicesUnauthorized{}
 }
 
-/* ListServicesUnauthorized describes a response with status code 401, with default header values.
+/*
+	ListServicesUnauthorized describes a response with status code 401, with default header values.
 
 The currently supplied session does not have the correct access rights to request this resource
 */
@@ -139,7 +141,8 @@ func NewListServicesTooManyRequests() *ListServicesTooManyRequests {
 	return &ListServicesTooManyRequests{}
 }
 
-/* ListServicesTooManyRequests describes a response with status code 429, with default header values.
+/*
+	ListServicesTooManyRequests describes a response with status code 429, with default header values.
 
 The resource requested is rate limited and the rate limit has been exceeded
 */

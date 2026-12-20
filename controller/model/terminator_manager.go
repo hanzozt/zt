@@ -21,7 +21,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/channel/v4"
 	"github.com/hanzozt/channel/v4/protobufs"
 	"github.com/hanzozt/storage/boltz"
@@ -34,6 +33,7 @@ import (
 	"github.com/hanzozt/zt/v2/controller/fields"
 	"github.com/hanzozt/zt/v2/controller/models"
 	"github.com/hanzozt/zt/v2/controller/xt"
+	"github.com/michaelquigley/pfxlog"
 	"go.etcd.io/bbolt"
 	"google.golang.org/protobuf/proto"
 )

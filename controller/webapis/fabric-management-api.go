@@ -24,7 +24,6 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/channel/v4"
 	"github.com/hanzozt/channel/v4/websockets"
 	"github.com/hanzozt/edge-api/rest_management_api_server"
@@ -41,6 +40,7 @@ import (
 	"github.com/hanzozt/zt/v2/controller/response"
 	"github.com/hanzozt/zt/v2/controller/rest_client"
 	"github.com/hanzozt/zt/v2/controller/xmgmt"
+	"github.com/michaelquigley/pfxlog"
 )
 
 var _ xweb.ApiHandlerFactory = &FabricManagementApiFactory{}

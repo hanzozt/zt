@@ -26,9 +26,9 @@ import (
 	"math/rand"
 	"time"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/foundation/v2/info"
 	"github.com/hanzozt/zt/zttest/zt-traffic-test/loop2/pb"
+	"github.com/michaelquigley/pfxlog"
 	"github.com/pkg/errors"
 	"google.golang.org/protobuf/proto"
 )

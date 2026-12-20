@@ -81,7 +81,8 @@ func NewDetailLinkOK() *DetailLinkOK {
 	return &DetailLinkOK{}
 }
 
-/* DetailLinkOK describes a response with status code 200, with default header values.
+/*
+	DetailLinkOK describes a response with status code 200, with default header values.
 
 A single link
 */
@@ -113,7 +114,8 @@ func NewDetailLinkUnauthorized() *DetailLinkUnauthorized {
 	return &DetailLinkUnauthorized{}
 }
 
-/* DetailLinkUnauthorized describes a response with status code 401, with default header values.
+/*
+	DetailLinkUnauthorized describes a response with status code 401, with default header values.
 
 The currently supplied session does not have the correct access rights to request this resource
 */
@@ -145,7 +147,8 @@ func NewDetailLinkNotFound() *DetailLinkNotFound {
 	return &DetailLinkNotFound{}
 }
 
-/* DetailLinkNotFound describes a response with status code 404, with default header values.
+/*
+	DetailLinkNotFound describes a response with status code 404, with default header values.
 
 The requested resource does not exist
 */
@@ -177,7 +180,8 @@ func NewDetailLinkTooManyRequests() *DetailLinkTooManyRequests {
 	return &DetailLinkTooManyRequests{}
 }
 
-/* DetailLinkTooManyRequests describes a response with status code 429, with default header values.
+/*
+	DetailLinkTooManyRequests describes a response with status code 429, with default header values.
 
 The resource requested is rate limited and the rate limit has been exceeded
 */

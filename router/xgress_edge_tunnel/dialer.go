@@ -19,7 +19,6 @@ package xgress_edge_tunnel
 import (
 	"time"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/sdk-golang/xgress"
 	"github.com/hanzozt/sdk-golang/zt/edge"
 	"github.com/hanzozt/zt/v2/common/ctrl_msg"
@@ -29,6 +28,7 @@ import (
 	"github.com/hanzozt/zt/v2/router/xgress_common"
 	"github.com/hanzozt/zt/v2/router/xgress_router"
 	"github.com/hanzozt/zt/v2/tunnel"
+	"github.com/michaelquigley/pfxlog"
 	"github.com/pkg/errors"
 )
 

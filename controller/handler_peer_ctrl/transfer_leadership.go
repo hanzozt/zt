@@ -17,12 +17,12 @@
 package handler_peer_ctrl
 
 import (
-	raft2 "github.com/hashicorp/raft"
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/channel/v4"
 	"github.com/hanzozt/zt/v2/common/pb/cmd_pb"
 	"github.com/hanzozt/zt/v2/controller/peermsg"
 	"github.com/hanzozt/zt/v2/controller/raft"
+	raft2 "github.com/hashicorp/raft"
+	"github.com/michaelquigley/pfxlog"
 	"github.com/pkg/errors"
 	"github.com/sirupsen/logrus"
 	"google.golang.org/protobuf/proto"

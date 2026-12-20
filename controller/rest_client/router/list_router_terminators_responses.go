@@ -81,7 +81,8 @@ func NewListRouterTerminatorsOK() *ListRouterTerminatorsOK {
 	return &ListRouterTerminatorsOK{}
 }
 
-/* ListRouterTerminatorsOK describes a response with status code 200, with default header values.
+/*
+	ListRouterTerminatorsOK describes a response with status code 200, with default header values.
 
 A list of terminators
 */
@@ -113,7 +114,8 @@ func NewListRouterTerminatorsBadRequest() *ListRouterTerminatorsBadRequest {
 	return &ListRouterTerminatorsBadRequest{}
 }
 
-/* ListRouterTerminatorsBadRequest describes a response with status code 400, with default header values.
+/*
+	ListRouterTerminatorsBadRequest describes a response with status code 400, with default header values.
 
 The supplied request contains invalid fields or could not be parsed (json and non-json bodies). The error's code, message, and cause fields can be inspected for further information
 */
@@ -145,7 +147,8 @@ func NewListRouterTerminatorsUnauthorized() *ListRouterTerminatorsUnauthorized {
 	return &ListRouterTerminatorsUnauthorized{}
 }
 
-/* ListRouterTerminatorsUnauthorized describes a response with status code 401, with default header values.
+/*
+	ListRouterTerminatorsUnauthorized describes a response with status code 401, with default header values.
 
 The currently supplied session does not have the correct access rights to request this resource
 */
@@ -177,7 +180,8 @@ func NewListRouterTerminatorsTooManyRequests() *ListRouterTerminatorsTooManyRequ
 	return &ListRouterTerminatorsTooManyRequests{}
 }
 
-/* ListRouterTerminatorsTooManyRequests describes a response with status code 429, with default header values.
+/*
+	ListRouterTerminatorsTooManyRequests describes a response with status code 429, with default header values.
 
 The resource requested is rate limited and the rate limit has been exceeded
 */

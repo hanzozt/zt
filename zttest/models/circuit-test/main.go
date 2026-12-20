@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/fablab"
 	"github.com/hanzozt/fablab/kernel/lib/actions"
 	"github.com/hanzozt/fablab/kernel/lib/actions/component"
@@ -33,6 +32,7 @@ import (
 	"github.com/hanzozt/zt/zttest/ztlab/chaos"
 	"github.com/hanzozt/zt/zttest/ztlab/models"
 	ztlibOps "github.com/hanzozt/zt/zttest/ztlab/runlevel/5_operation"
+	"github.com/michaelquigley/pfxlog"
 )
 
 var DefaultVersion = "v1.7.0"

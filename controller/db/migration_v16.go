@@ -3,9 +3,9 @@ package db
 import (
 	"fmt"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/storage/ast"
 	"github.com/hanzozt/storage/boltz"
+	"github.com/michaelquigley/pfxlog"
 )
 
 func (m *Migrations) removeOrphanedOttCaEnrollments(step *boltz.MigrationStep) {

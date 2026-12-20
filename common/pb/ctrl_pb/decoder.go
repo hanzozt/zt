@@ -21,10 +21,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/channel/v4"
 	"github.com/hanzozt/metrics/metrics_pb"
 	"github.com/hanzozt/zt/v2/common/ctrl_msg"
+	"github.com/michaelquigley/pfxlog"
 	"google.golang.org/protobuf/proto"
 )
 

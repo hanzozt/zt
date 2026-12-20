@@ -28,8 +28,6 @@ import (
 
 	"github.com/Jeffail/gabs"
 	"github.com/go-openapi/runtime"
-	"github.com/jedib0t/go-pretty/v6/table"
-	"github.com/jedib0t/go-pretty/v6/text"
 	"github.com/hanzozt/edge-api/rest_management_api_client/auth_policy"
 	"github.com/hanzozt/edge-api/rest_management_api_client/certificate_authority"
 	"github.com/hanzozt/edge-api/rest_management_api_client/enrollment"
@@ -39,6 +37,8 @@ import (
 	"github.com/hanzozt/zt/v2/zt/cmd/api"
 	"github.com/hanzozt/zt/v2/zt/cmd/common"
 	"github.com/hanzozt/zt/v2/zt/util"
+	"github.com/jedib0t/go-pretty/v6/table"
+	"github.com/jedib0t/go-pretty/v6/text"
 	"github.com/pkg/errors"
 	"github.com/spf13/cobra"
 )

@@ -93,7 +93,8 @@ func NewPatchLinkOK() *PatchLinkOK {
 	return &PatchLinkOK{}
 }
 
-/* PatchLinkOK describes a response with status code 200, with default header values.
+/*
+	PatchLinkOK describes a response with status code 200, with default header values.
 
 The patch request was successful and the resource has been altered
 */
@@ -125,7 +126,8 @@ func NewPatchLinkBadRequest() *PatchLinkBadRequest {
 	return &PatchLinkBadRequest{}
 }
 
-/* PatchLinkBadRequest describes a response with status code 400, with default header values.
+/*
+	PatchLinkBadRequest describes a response with status code 400, with default header values.
 
 The supplied request contains invalid fields or could not be parsed (json and non-json bodies). The error's code, message, and cause fields can be inspected for further information
 */
@@ -157,7 +159,8 @@ func NewPatchLinkUnauthorized() *PatchLinkUnauthorized {
 	return &PatchLinkUnauthorized{}
 }
 
-/* PatchLinkUnauthorized describes a response with status code 401, with default header values.
+/*
+	PatchLinkUnauthorized describes a response with status code 401, with default header values.
 
 The currently supplied session does not have the correct access rights to request this resource
 */
@@ -189,7 +192,8 @@ func NewPatchLinkNotFound() *PatchLinkNotFound {
 	return &PatchLinkNotFound{}
 }
 
-/* PatchLinkNotFound describes a response with status code 404, with default header values.
+/*
+	PatchLinkNotFound describes a response with status code 404, with default header values.
 
 The requested resource does not exist
 */
@@ -221,7 +225,8 @@ func NewPatchLinkTooManyRequests() *PatchLinkTooManyRequests {
 	return &PatchLinkTooManyRequests{}
 }
 
-/* PatchLinkTooManyRequests describes a response with status code 429, with default header values.
+/*
+	PatchLinkTooManyRequests describes a response with status code 429, with default header values.
 
 The resource requested is rate limited and the rate limit has been exceeded
 */
@@ -253,7 +258,8 @@ func NewPatchLinkServiceUnavailable() *PatchLinkServiceUnavailable {
 	return &PatchLinkServiceUnavailable{}
 }
 
-/* PatchLinkServiceUnavailable describes a response with status code 503, with default header values.
+/*
+	PatchLinkServiceUnavailable describes a response with status code 503, with default header values.
 
 The request could not be completed due to the server being busy or in a temporarily bad state
 */

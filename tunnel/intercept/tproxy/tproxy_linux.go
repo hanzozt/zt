@@ -27,7 +27,6 @@ import (
 	"time"
 
 	"github.com/coreos/go-iptables/iptables"
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/foundation/v2/info"
 	"github.com/hanzozt/foundation/v2/mempool"
 	"github.com/hanzozt/foundation/v2/stringz"
@@ -38,6 +37,7 @@ import (
 	"github.com/hanzozt/zt/v2/tunnel/intercept/proxy"
 	"github.com/hanzozt/zt/v2/tunnel/router"
 	"github.com/hanzozt/zt/v2/tunnel/udp_vconn"
+	"github.com/michaelquigley/pfxlog"
 	cmap "github.com/orcaman/concurrent-map/v2"
 	"github.com/pkg/errors"
 	"github.com/sirupsen/logrus"

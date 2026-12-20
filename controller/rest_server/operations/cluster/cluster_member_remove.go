@@ -53,12 +53,12 @@ func NewClusterMemberRemove(ctx *middleware.Context, handler ClusterMemberRemove
 	return &ClusterMemberRemove{Context: ctx, Handler: handler}
 }
 
-/* ClusterMemberRemove swagger:route POST /cluster/remove-member Cluster clusterMemberRemove
+/*
+	ClusterMemberRemove swagger:route POST /cluster/remove-member Cluster clusterMemberRemove
 
-Remove a member from the controller cluster
+# Remove a member from the controller cluster
 
 Remove a member from the controller cluster. Requires admin access.
-
 */
 type ClusterMemberRemove struct {
 	Context *middleware.Context

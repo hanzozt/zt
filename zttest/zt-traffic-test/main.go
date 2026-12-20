@@ -25,7 +25,6 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/foundation/v2/debugz"
 	"github.com/hanzozt/transport/v2"
 	"github.com/hanzozt/transport/v2/tcp"
@@ -38,6 +37,7 @@ import (
 	_ "github.com/hanzozt/zt/zttest/zt-traffic-test/loop3"
 	_ "github.com/hanzozt/zt/zttest/zt-traffic-test/loop4"
 	"github.com/hanzozt/zt/zttest/zt-traffic-test/subcmd"
+	"github.com/michaelquigley/pfxlog"
 	"github.com/sirupsen/logrus"
 )
 

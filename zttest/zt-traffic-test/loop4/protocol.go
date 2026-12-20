@@ -26,12 +26,12 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/michaelquigley/pfxlog"
 	"github.com/hanzozt/foundation/v2/debugz"
 	"github.com/hanzozt/foundation/v2/info"
 	"github.com/hanzozt/metrics"
 	"github.com/hanzozt/sdk-golang/zt/edge"
 	loopPb "github.com/hanzozt/zt/zttest/zt-traffic-test/loop4/pb"
+	"github.com/michaelquigley/pfxlog"
 	"github.com/pkg/errors"
 	"google.golang.org/protobuf/proto"
 )

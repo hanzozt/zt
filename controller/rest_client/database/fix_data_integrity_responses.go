@@ -75,7 +75,8 @@ func NewFixDataIntegrityAccepted() *FixDataIntegrityAccepted {
 	return &FixDataIntegrityAccepted{}
 }
 
-/* FixDataIntegrityAccepted describes a response with status code 202, with default header values.
+/*
+	FixDataIntegrityAccepted describes a response with status code 202, with default header values.
 
 Base empty response
 */
@@ -107,7 +108,8 @@ func NewFixDataIntegrityUnauthorized() *FixDataIntegrityUnauthorized {
 	return &FixDataIntegrityUnauthorized{}
 }
 
-/* FixDataIntegrityUnauthorized describes a response with status code 401, with default header values.
+/*
+	FixDataIntegrityUnauthorized describes a response with status code 401, with default header values.
 
 The currently supplied session does not have the correct access rights to request this resource
 */
@@ -139,7 +141,8 @@ func NewFixDataIntegrityTooManyRequests() *FixDataIntegrityTooManyRequests {
 	return &FixDataIntegrityTooManyRequests{}
 }
 
-/* FixDataIntegrityTooManyRequests describes a response with status code 429, with default header values.
+/*
+	FixDataIntegrityTooManyRequests describes a response with status code 429, with default header values.
 
 The resource requested is rate limited and the rate limit has been exceeded
 */
