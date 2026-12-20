@@ -31,6 +31,7 @@ import (
 	"github.com/hanzozt/channel/v4"
 	"github.com/hanzozt/foundation/v2/concurrenz"
 	"github.com/hanzozt/identity"
+	"github.com/hanzozt/zt/v2/common/pqtls"
 	"github.com/hanzozt/sdk-golang/xgress"
 	"github.com/hanzozt/transport/v2"
 	"github.com/hanzozt/zt/v2/common/config"
@@ -399,7 +400,7 @@ func LoadConfigWithOptions(path string, loadIdentity bool) (*Config, error) {
 		if id, err := identity.LoadIdentity(*identityConfig); err != nil {
 			return nil, fmt.Errorf("unable to load identity (%w)", err)
 		} else {
-			cfg.Id = identity.NewIdentity(id)
+			cfg.Id = identity.NewIdentity(pqtls.WrapIdentity(id))
 
 			if err := cfg.Id.WatchFiles(); err != nil {
 				pfxlog.Logger().Warn("could not enable file watching on identity: %w", err)

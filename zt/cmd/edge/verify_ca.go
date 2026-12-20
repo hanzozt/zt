@@ -18,8 +18,7 @@ package edge
 
 import (
 	"crypto"
-	"crypto/ecdsa"
-	"crypto/elliptic"
+	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
@@ -203,7 +202,7 @@ func generateCert(options *verifyCaOptions, token string) ([]byte, crypto.Signer
 
 	switch caPrivateKeyBlock.Type {
 	case "EC PRIVATE KEY":
-		caKey, err = x509.ParseECPrivateKey(caPrivateKeyBlock.Bytes)
+		return nil, nil, fmt.Errorf("elliptic curve private keys are disabled; use post-quantum ML-DSA-65/87")
 	case "RSA PRIVATE KEY":
 		caKey, err = x509.ParsePKCS1PrivateKey(caPrivateKeyBlock.Bytes)
 	case "PRIVATE KEY":
@@ -214,12 +213,12 @@ func generateCert(options *verifyCaOptions, token string) ([]byte, crypto.Signer
 		}
 
 		switch typedKey := key.(type) {
+		case *mldsa.PrivateKey:
+			caKey = typedKey
 		case *rsa.PrivateKey:
 			caKey = typedKey
-		case *ecdsa.PrivateKey:
-			caKey = typedKey
 		default:
-			return nil, nil, fmt.Errorf("unsupported private key parsed from PKCS8 %T", typedKey)
+			return nil, nil, fmt.Errorf("unsupported private key parsed from PKCS8 %T (EC keys disabled; use ML-DSA-65/87)", typedKey)
 		}
 	}
 
@@ -246,7 +245,7 @@ func generateCert(options *verifyCaOptions, token string) ([]byte, crypto.Signer
 		BasicConstraintsValid: true,
 	}
 
-	verificationKey, err := ecdsa.GenerateKey(elliptic.P521(), rand.Reader)
+	verificationKey, err := mldsa.GenerateKey(mldsa.MLDSA65())
 
 	if err != nil {
 		return nil, nil, fmt.Errorf("could not generate private key for verification certificate (%v)", err)

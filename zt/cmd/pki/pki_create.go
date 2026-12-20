@@ -17,7 +17,7 @@
 package pki
 
 import (
-	"crypto/elliptic"
+	"crypto/mldsa"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/asn1"
@@ -383,52 +383,29 @@ func (o *PKICreateOptions) ObtainIPsAndDNSNames() ([]net.IP, []string, error) {
 	return IPs, o.Flags.DNSName, nil
 }
 
-// ObtainPrivateKeyOptions returns the private key options necessary to generate a private key
+// ObtainPrivateKeyOptions returns the post-quantum ML-DSA private key options.
+// Classical NIST elliptic curves (P-224/P-256/P-384/P-521) are refused.
 func (o *PKICreateOptions) ObtainPrivateKeyOptions() (pki.PrivateKeyOptions, error) {
-	isEc := o.Flags.EcCurve != ""
-
-	if isEc {
-		return o.obtainEcOptions()
+	if o.Flags.EcCurve != "" {
+		return o.obtainMlDsaOptions()
 	}
 
-	return o.obtainRsaOptions()
+	return &pki.MlDsaPrivateKeyOptions{
+		Params: mldsa.MLDSA65(),
+	}, nil
 }
 
-func (o *PKICreateOptions) obtainEcOptions() (pki.PrivateKeyOptions, error) {
+func (o *PKICreateOptions) obtainMlDsaOptions() (pki.PrivateKeyOptions, error) {
 	target := strings.ReplaceAll(strings.ToLower(o.Flags.EcCurve), "-", "")
 
-	validCurves := []elliptic.Curve{
-		elliptic.P224(),
-		elliptic.P256(),
-		elliptic.P384(),
-		elliptic.P521(),
+	switch target {
+	case "mldsa65":
+		return &pki.MlDsaPrivateKeyOptions{Params: mldsa.MLDSA65()}, nil
+	case "mldsa87":
+		return &pki.MlDsaPrivateKeyOptions{Params: mldsa.MLDSA87()}, nil
+	default:
+		return nil, fmt.Errorf("unsupported key algorithm '%s' (EC/P-256 curves are disabled); valid post-quantum options: mldsa65, mldsa87", o.Flags.EcCurve)
 	}
-	for _, validCurve := range validCurves {
-		curCurveName := strings.ReplaceAll(strings.ToLower(validCurve.Params().Name), "-", "")
-
-		if curCurveName == target {
-			return &pki.EcPrivateKeyOptions{
-				Curve: validCurve,
-			}, nil
-		}
-	}
-
-	validCurveString := ""
-
-	for _, validCurve := range validCurves {
-		if validCurveString != "" {
-			validCurveString = validCurveString + ", "
-		}
-
-		validCurveString = validCurveString + strings.ReplaceAll(validCurve.Params().Name, "-", "")
-	}
-	return nil, fmt.Errorf("unknown curve name '%s', valid curves (case and dash insensitive) %s", o.Flags.EcCurve, validCurveString)
-}
-
-func (o *PKICreateOptions) obtainRsaOptions() (pki.PrivateKeyOptions, error) {
-	return &pki.RsaPrivateKeyOptions{
-		Size: o.Flags.CAPrivateKeySize,
-	}, nil
 }
 
 func (options *PKICreateOptions) panicOnErr(err error) {

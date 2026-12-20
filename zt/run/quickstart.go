@@ -19,6 +19,7 @@ package run
 import (
 	"context"
 	"crypto/tls"
+	"github.com/hanzozt/zt/v2/common/pqtls"
 	"fmt"
 	"io"
 	"net"
@@ -721,7 +722,7 @@ func waitForController(ctx context.Context, ctrlUrl string, done chan error) {
 	if !strings.HasPrefix(ctrlUrl, "https://") {
 		ctrlUrl = "https://" + ctrlUrl
 	}
-	tr := &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}
+	tr := &http.Transport{TLSClientConfig: pqtls.EnforceStrictPQ(&tls.Config{InsecureSkipVerify: true})}
 	client := &http.Client{Transport: tr}
 	ticker := time.NewTicker(1 * time.Second)
 	defer ticker.Stop()
