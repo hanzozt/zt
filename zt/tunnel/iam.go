@@ -3,6 +3,8 @@ package tunnel
 import (
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -104,17 +106,47 @@ func (c *iam) refresh() error {
 		return fmt.Errorf("token command %q failed: %w", name, err)
 	}
 	token := strings.TrimSpace(string(out))
-	var claims jwt.RegisteredClaims
-	if _, _, err := jwt.NewParser().ParseUnverified(token, &claims); err != nil {
-		return fmt.Errorf("token command %q printed no JWT: %w", name, err)
-	}
-	if claims.ExpiresAt == nil {
-		return fmt.Errorf("token command %q printed a JWT without exp", name)
+	exp, err := parseJWTExpiry(token)
+	if err != nil {
+		return fmt.Errorf("token command %q %v", name, err)
 	}
 	c.mu.Lock()
-	c.token, c.exp = token, claims.ExpiresAt.Time
+	c.token, c.exp = token, exp
 	c.mu.Unlock()
 	return nil
+}
+
+// parseJWTExpiry extracts exp from a compact JWS without consulting
+// golang-jwt's classical signing-method registry so post-quantum algorithms
+// such as FIPS 204 MLDSA65/MLDSA87 work seamlessly (the controller verifies
+// the signature against IAM JWKS).
+func parseJWTExpiry(token string) (time.Time, error) {
+	parts := strings.Split(token, ".")
+	if len(parts) != 3 || parts[0] == "" || parts[1] == "" || parts[2] == "" {
+		return time.Time{}, fmt.Errorf("printed no JWT: expected 3 JWS segments")
+	}
+	hdrBytes, err := base64.RawURLEncoding.DecodeString(parts[0])
+	if err != nil {
+		return time.Time{}, fmt.Errorf("printed no JWT: decode header: %w", err)
+	}
+	var hdr struct {
+		Alg string `json:"alg"`
+	}
+	if err := json.Unmarshal(hdrBytes, &hdr); err != nil || hdr.Alg == "" {
+		return time.Time{}, fmt.Errorf("printed no JWT: invalid header")
+	}
+	payloadBytes, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil {
+		return time.Time{}, fmt.Errorf("printed no JWT: decode payload: %w", err)
+	}
+	var claims jwt.RegisteredClaims
+	if err := json.Unmarshal(payloadBytes, &claims); err != nil {
+		return time.Time{}, fmt.Errorf("printed no JWT: decode claims: %w", err)
+	}
+	if claims.ExpiresAt == nil {
+		return time.Time{}, fmt.Errorf("printed a JWT without exp")
+	}
+	return claims.ExpiresAt.Time, nil
 }
 
 // trust is the system roots, which verify the controller behind its public
@@ -125,7 +157,11 @@ func trust(controller string) (*x509.CertPool, error) {
 	if err != nil {
 		return nil, err
 	}
-	cas, err := rest_util.GetControllerWellKnownCasWithTlsConfig(controller, &tls.Config{RootCAs: pool})
+	cas, err := rest_util.GetControllerWellKnownCasWithTlsConfig(controller, &tls.Config{
+		RootCAs:          pool,
+		MinVersion:       tls.VersionTLS13,
+		CurvePreferences: []tls.CurveID{tls.X25519MLKEM768},
+	})
 	if err != nil {
 		return nil, fmt.Errorf("reading the network CAs from %s: %w", controller, err)
 	}

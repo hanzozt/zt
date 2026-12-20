@@ -2,6 +2,8 @@ package tunnel
 
 import (
 	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -172,4 +174,27 @@ func TestFailingCommandIsFatal(t *testing.T) {
 		}
 	}
 	require.Equal(t, []string{fmt.Sprintf(`token command %q failed: exit status 1`, command)}, fatal)
+}
+
+func TestLoginByMLDSA65ExtJwt(t *testing.T) {
+	ctrl := newController(t)
+	hdr := base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"MLDSA65","kid":"cert-hanzo-mldsa65","typ":"JWT"}`))
+	payBytes, err := json.Marshal(map[string]any{
+		"sub": "2d4d67ab-30f1-474e-b81f-f60461852259",
+		"exp": time.Now().Add(time.Hour).Unix(),
+	})
+	require.NoError(t, err)
+	pay := base64.RawURLEncoding.EncodeToString(payBytes)
+	sig := base64.RawURLEncoding.EncodeToString([]byte("mldsa65-signature-bytes"))
+	tok := hdr + "." + pay + "." + sig
+
+	dir := t.TempDir()
+	script := filepath.Join(dir, "tok")
+	require.NoError(t, os.WriteFile(script, []byte("#!/bin/sh\necho '"+tok+"'\n"), 0o700))
+
+	creds, err := newIAM(script)
+	require.NoError(t, err)
+	creds.CaPool = ctrl.ca()
+	require.NoError(t, ctrl.login(creds))
+	require.Equal(t, []string{"ext-jwt " + tok}, ctrl.seen())
 }
