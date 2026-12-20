@@ -19,8 +19,7 @@ package pki
 
 import (
 	"crypto"
-	"crypto/ecdsa"
-	"crypto/elliptic"
+	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
@@ -61,14 +60,18 @@ func (r *RsaPrivateKeyOptions) GenerateKey() (crypto.PrivateKey, error) {
 	return rsa.GenerateKey(rand.Reader, r.Size)
 }
 
-var _ PrivateKeyOptions = &EcPrivateKeyOptions{}
+var _ PrivateKeyOptions = &MlDsaPrivateKeyOptions{}
 
-type EcPrivateKeyOptions struct {
-	Curve elliptic.Curve
+type MlDsaPrivateKeyOptions struct {
+	Params mldsa.Parameters
 }
 
-func (e *EcPrivateKeyOptions) GenerateKey() (crypto.PrivateKey, error) {
-	return ecdsa.GenerateKey(e.Curve, rand.Reader)
+func (m *MlDsaPrivateKeyOptions) GenerateKey() (crypto.PrivateKey, error) {
+	params := m.Params
+	if params == (mldsa.Parameters{}) {
+		params = mldsa.MLDSA65()
+	}
+	return mldsa.GenerateKey(params)
 }
 
 // Request is a struct for providing configuration to
@@ -182,7 +185,7 @@ func (e *ZitiPKI) Sign(signer *certificate.Bundle, req *Request) error {
 	keyBytes, err := x509.MarshalPKCS8PrivateKey(privateKey)
 
 	if err != nil {
-		return nil
+		return fmt.Errorf("failed marshalling private key: %w", err)
 	}
 
 	if err := e.Store.Add(signer.Name, req.Name, req.Template.IsCA, keyBytes, rawCert, req.AllowOverwrite); err != nil {
@@ -193,13 +196,13 @@ func (e *ZitiPKI) Sign(signer *certificate.Bundle, req *Request) error {
 
 func publicKeyFromPrivate(key crypto.PrivateKey) (crypto.PublicKey, error) {
 	switch pk := key.(type) {
+	case *mldsa.PrivateKey:
+		return pk.Public(), nil
 	case *rsa.PrivateKey:
-		return &pk.PublicKey, nil
-	case *ecdsa.PrivateKey:
 		return &pk.PublicKey, nil
 	}
 
-	return nil, errors.New("unsupported key type")
+	return nil, errors.New("unsupported key type (EC/P-256 disabled; use ML-DSA-65/87)")
 }
 
 // Chain will...
@@ -280,18 +283,20 @@ func (e *ZitiPKI) CSR(caname string, bundleName string, csrTemplate x509.Certifi
 	if err != nil {
 		return err
 	}
-	if rsaK, ok := privateKey.(*rsa.PrivateKey); ok {
-		if err := e.Store.AddCSR(caname, bundleName, false, x509.MarshalPKCS1PrivateKey(rsaK), csrCertificate); err != nil {
-			return fmt.Errorf("failed saving generated CSR: %v", err)
+	if pqK, ok := privateKey.(*mldsa.PrivateKey); ok {
+		der, err := x509.MarshalPKCS8PrivateKey(pqK)
+		if err != nil {
+			return fmt.Errorf("failed marshalling ML-DSA private key: %w", err)
 		}
-	} else if ecK, ok := privateKey.(*ecdsa.PrivateKey); ok {
-		der, _ := x509.MarshalECPrivateKey(ecK)
-
 		if err := e.Store.AddCSR(caname, bundleName, false, der, csrCertificate); err != nil {
 			return fmt.Errorf("failed saving generated CSR: %v", err)
 		}
+	} else if rsaK, ok := privateKey.(*rsa.PrivateKey); ok {
+		if err := e.Store.AddCSR(caname, bundleName, false, x509.MarshalPKCS1PrivateKey(rsaK), csrCertificate); err != nil {
+			return fmt.Errorf("failed saving generated CSR: %v", err)
+		}
 	} else {
-		return errors.New("unsupported key type")
+		return errors.New("unsupported key type (EC/P-256 disabled; use ML-DSA-65/87)")
 	}
 	return nil
 }

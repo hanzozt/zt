@@ -19,6 +19,7 @@ package util
 import (
 	"bytes"
 	"crypto/tls"
+	"github.com/hanzozt/zt/v2/common/pqtls"
 	"crypto/x509"
 	"encoding/json"
 	"fmt"
@@ -532,9 +533,9 @@ func EdgeControllerGetManagementApiBasePathWithPool(host string, caPool *x509.Ce
 
 	if caPool != nil {
 		if client.GetClient().Transport.(*http.Transport).TLSClientConfig == nil {
-			client.GetClient().Transport.(*http.Transport).TLSClientConfig = &tls.Config{
+			client.GetClient().Transport.(*http.Transport).TLSClientConfig = pqtls.EnforceStrictPQ(&tls.Config{
 				RootCAs: caPool,
-			}
+			})
 		}
 	}
 

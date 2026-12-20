@@ -144,8 +144,11 @@ func (re *RestEnroller) Enroll(jwtBuf []byte, silent bool, engine string, keyAlg
 	}
 
 	tc := &tls.Config{
-		RootCAs:    caCertPool,
-		MinVersion: tls.VersionTLS12,
+		RootCAs:                caCertPool,
+		MinVersion:             tls.VersionTLS13,
+		MaxVersion:             tls.VersionTLS13,
+		SessionTicketsDisabled: true,
+		CurvePreferences:       []tls.CurveID{tls.MLKEM1024},
 	}
 
 	client.SetTLSClientConfig(tc)

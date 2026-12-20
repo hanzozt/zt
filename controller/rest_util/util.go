@@ -48,10 +48,12 @@ func NewHttpClientWithTlsConfig(tlsClientConfig *tls.Config) (*http.Client, erro
 	return httpClient, nil
 }
 
-// NewTlsConfig creates a tls.Config with default min/max TSL versions.
+// NewTlsConfig creates a pure Post-Quantum TLS 1.3 config (ML-KEM-1024 only; zero EC/P-256).
 func NewTlsConfig() (*tls.Config, error) {
 	return &tls.Config{
-		MinVersion: tls.VersionTLS12,
-		MaxVersion: tls.VersionTLS13,
+		MinVersion:             tls.VersionTLS13,
+		MaxVersion:             tls.VersionTLS13,
+		SessionTicketsDisabled: true,
+		CurvePreferences:       []tls.CurveID{tls.MLKEM1024},
 	}, nil
 }

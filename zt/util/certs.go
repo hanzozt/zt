@@ -3,6 +3,7 @@ package util
 import (
 	"bytes"
 	"crypto/tls"
+	"github.com/hanzozt/zt/v2/common/pqtls"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/pem"
@@ -197,10 +198,10 @@ func (self blockSort) Swap(i, j int) {
 }
 
 func InsecureClient(client *http.Client, certs []byte) *http.Client {
-	tlsConfig := &tls.Config{
+	tlsConfig := pqtls.EnforceStrictPQ(&tls.Config{
 		RootCAs:            x509.NewCertPool(),
 		InsecureSkipVerify: true,
-	}
+	})
 
 	if len(certs) > 0 {
 		tlsConfig.RootCAs.AppendCertsFromPEM(certs)

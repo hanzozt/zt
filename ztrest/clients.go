@@ -19,6 +19,7 @@ package ztrest
 import (
 	"context"
 	"crypto/tls"
+	"github.com/hanzozt/zt/v2/common/pqtls"
 	"crypto/x509"
 	"encoding/json"
 	"fmt"
@@ -66,9 +67,9 @@ func (self *Clients) NewTlsClientConfig() *tls.Config {
 	rootCaPool := x509.NewCertPool()
 	rootCaPool.AppendCertsFromPEM(self.wellKnownCerts)
 
-	return &tls.Config{
+	return pqtls.EnforceStrictPQ(&tls.Config{
 		RootCAs: rootCaPool,
-	}
+	})
 }
 
 func (self *Clients) AuthenticateIfNeeded(user, password string, maxTimeBetweenLogins time.Duration) error {

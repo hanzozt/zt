@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/hanzozt/identity"
+	"github.com/hanzozt/zt/v2/common/pqtls"
 	"github.com/hanzozt/transport/v2"
 	"github.com/hanzozt/zt/v2/common"
 	"github.com/hanzozt/zt/v2/common/pb/edge_ctrl_pb"
@@ -456,7 +457,7 @@ func (config *EdgeConfig) ensureIdentity(rootConfigMap map[interface{}]interface
 		return err
 	}
 
-	config.RouterConfig.Id = identity.NewIdentity(id)
+	config.RouterConfig.Id = identity.NewIdentity(pqtls.WrapIdentity(id))
 
 	if err := config.RouterConfig.Id.WatchFiles(); err != nil {
 		pfxlog.Logger().Warn("could not enable file watching on edge router identity: %w", err)
