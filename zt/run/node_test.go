@@ -15,18 +15,23 @@ func TestEnsureRouterBindPointFactoryPreservesControllerFactory(t *testing.T) {
 	orig := append([]xweb.BindPointListenerFactory(nil), xweb.BindPointListenerFactoryRegistry...)
 	defer func() { xweb.BindPointListenerFactoryRegistry = orig }()
 
+	// When controller factory is already registered, router must NOT append a second
+	// factory (otherwise xweb.Server.Start attempts to bind :1280 twice).
 	xweb.BindPointListenerFactoryRegistry = []xweb.BindPointListenerFactory{
 		&bindpoints.BindPointListenerFactory{},
 	}
-
 	ensureRouterBindPointFactory()
-	ensureRouterBindPointFactory() // idempotent
-
-	require.Len(t, xweb.BindPointListenerFactoryRegistry, 2)
+	require.Len(t, xweb.BindPointListenerFactoryRegistry, 1)
 	_, hasCtrl := xweb.BindPointListenerFactoryRegistry[0].(*bindpoints.BindPointListenerFactory)
-	_, hasRouter := xweb.BindPointListenerFactoryRegistry[1].(*bindpoints.LegacyBindPointListenerFactory)
-	require.True(t, hasCtrl, "controller BindPointListenerFactory must be preserved")
-	require.True(t, hasRouter, "router LegacyBindPointListenerFactory must be registered")
+	require.True(t, hasCtrl, "controller BindPointListenerFactory must remain the sole factory")
+
+	// When empty (standalone router), legacy factory is registered once.
+	xweb.BindPointListenerFactoryRegistry = nil
+	ensureRouterBindPointFactory()
+	ensureRouterBindPointFactory()
+	require.Len(t, xweb.BindPointListenerFactoryRegistry, 1)
+	_, hasRouter := xweb.BindPointListenerFactoryRegistry[0].(*bindpoints.LegacyBindPointListenerFactory)
+	require.True(t, hasRouter, "standalone router must register LegacyBindPointListenerFactory")
 }
 
 func TestUnifiedControllerAndRouterLifecycle(t *testing.T) {
