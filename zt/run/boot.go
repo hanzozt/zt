@@ -1,6 +1,7 @@
 package run
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
@@ -8,11 +9,14 @@ import (
 	"io/fs"
 	"net"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/hanzozt/sdk-golang/zt"
+	"github.com/hanzozt/storage/boltz"
 	"github.com/hanzozt/zt/v2/common/version"
 	"github.com/hanzozt/zt/v2/controller"
 	"github.com/hanzozt/zt/v2/controller/change"
@@ -21,6 +25,7 @@ import (
 	"github.com/hanzozt/zt/v2/controller/fields"
 	"github.com/hanzozt/zt/v2/controller/model"
 	"github.com/hanzozt/zt/v2/controller/models"
+	"github.com/hanzozt/zt/v2/controller/quasarha"
 	"github.com/hanzozt/zt/v2/controller/server"
 	"github.com/hanzozt/zt/v2/router/enroll"
 	"github.com/hanzozt/zt/v2/router/env"
@@ -103,6 +108,29 @@ func Controller(cmd *cobra.Command, opts Options) error {
 	}
 	if err := clientListener(cfg); err != nil {
 		return err
+	}
+
+	if quasarha.Enabled() {
+		haCfg, err := quasarha.ConfigFromEnv()
+		if err != nil {
+			return err
+		}
+		dbPath, err := quasarha.DBPathFromConfig(cfg)
+		if err != nil {
+			return err
+		}
+		sup, err := quasarha.NewSupervisor(haCfg, dbPath)
+		if err != nil {
+			return err
+		}
+		sigCtx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		return sup.Run(sigCtx, func(leaderCtx context.Context, onDBReady func(db boltz.Db)) error {
+			if err := seed(cfg, issuer, jwks, os.Getenv(iamAudience), admins, os.Getenv(constants.RouterNameVarName), home); err != nil {
+				return err
+			}
+			return (&ControllerAction{Options: opts}).RunWithContext(leaderCtx, cfg, onDBReady)
+		})
 	}
 
 	if err := seed(cfg, issuer, jwks, os.Getenv(iamAudience), admins, os.Getenv(constants.RouterNameVarName), home); err != nil {
