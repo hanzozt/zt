@@ -36,19 +36,19 @@ import (
 var routerBindPointMu sync.Mutex
 
 // ensureRouterBindPointFactory registers the router's legacy bind-point factory
-// without clobbering factories already registered by an in-process controller.
+// only when no factory is already registered. Registering a second factory when
+// an in-process controller already registered BindPointListenerFactory causes
+// xweb.Server.Start() to open every bind point twice ("handler for protocol[h2]
+// already exists").
 func ensureRouterBindPointFactory() {
 	routerBindPointMu.Lock()
 	defer routerBindPointMu.Unlock()
-	for _, f := range xweb.BindPointListenerFactoryRegistry {
-		if _, ok := f.(*bindpoints.LegacyBindPointListenerFactory); ok {
-			return
-		}
+	if len(xweb.BindPointListenerFactoryRegistry) > 0 {
+		return
 	}
-	xweb.BindPointListenerFactoryRegistry = append(
-		xweb.BindPointListenerFactoryRegistry,
+	xweb.BindPointListenerFactoryRegistry = []xweb.BindPointListenerFactory{
 		&bindpoints.LegacyBindPointListenerFactory{},
-	)
+	}
 }
 
 func NewRunRouterCmd() *cobra.Command {
