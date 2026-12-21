@@ -185,6 +185,9 @@ func (self *ServiceListener) HandleServicesChange(eventType zt.ServiceEventType,
 		if _, requested := self.dialServices[*service.Name]; !requested {
 			return
 		}
+		// Keep the original binding even when an update reuses the SDK object.
+		id, name := *service.ID, *service.Name
+		tunnelerService.ID, tunnelerService.Name = &id, &name
 		// Static client bindings cannot be widened by a proxy.v1 config.
 		tunnelerService.Config = maps.Clone(service.Config)
 		delete(tunnelerService.Config, entities.ProxyV1)

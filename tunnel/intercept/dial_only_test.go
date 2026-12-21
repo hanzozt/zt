@@ -69,6 +69,18 @@ func TestDialOnlyRejectsBindAndUnrequestedServices(t *testing.T) {
 	require.Len(t, recorder.closed, 3)
 }
 
+func TestDialOnlyRevokesOriginalServiceOnInPlaceRename(t *testing.T) {
+	recorder := &dialRecorder{}
+	listener := NewDialOnlyServiceListenerGroup(recorder, nil, []string{"ssh.hanzo"}).NewServiceListener()
+	listener.HandleProviderReady(&testProvider{})
+	service := dialFixture("1", "ssh.hanzo", rest_model.DialBindArray{"Dial"})
+	listener.HandleServicesChange(zt.ServiceAdded, service)
+	*service.Name = "different.hanzo"
+	listener.HandleServicesChange(zt.ServiceChanged, service)
+	require.Equal(t, []string{"ssh.hanzo"}, recorder.closed)
+	require.Equal(t, []string{"ssh.hanzo"}, recorder.opened)
+}
+
 func TestDialOnlyEmptyListFailsClosed(t *testing.T) {
 	recorder := &dialRecorder{}
 	listener := NewDialOnlyServiceListenerGroup(recorder, nil, nil).NewServiceListener()

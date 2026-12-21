@@ -43,6 +43,7 @@ type Service struct {
 	Protocols []intercept.Protocol
 	Binding   string
 	Closers   map[string]io.Closer
+	clients   map[net.Conn]struct{}
 	sync.Mutex
 	TunnelService *entities.Service
 }
@@ -51,6 +52,27 @@ func (self *Service) addCloser(closerType string, c io.Closer) {
 	self.Lock()
 	defer self.Unlock()
 	self.Closers[closerType] = c
+}
+
+// Accept may succeed just before the listener is revoked or replaced.
+// Only register a client if its original listener is still current.
+func (self *Service) track(server net.Listener, conn net.Conn) bool {
+	self.Lock()
+	defer self.Unlock()
+	if self.Closers["tcp"] != server {
+		return false
+	}
+	if self.clients == nil {
+		self.clients = make(map[net.Conn]struct{})
+	}
+	self.clients[conn] = struct{}{}
+	return true
+}
+
+func (self *Service) untrack(conn net.Conn) {
+	self.Lock()
+	defer self.Unlock()
+	delete(self.clients, conn)
 }
 
 func (self *Service) Stop() error {
@@ -67,6 +89,12 @@ func (self *Service) Stop() error {
 		}
 	}
 	clear(self.Closers)
+	for conn := range self.clients {
+		if err := conn.Close(); err != nil && !errors.Is(err, net.ErrClosed) {
+			errList = append(errList, err)
+		}
+	}
+	clear(self.clients)
 	return errors.Join(errList...)
 }
 
@@ -248,6 +276,7 @@ func (p *interceptor) handleTCP(service *Service) error {
 	if err != nil {
 		return err
 	}
+	dial := service.TunnelService
 	service.addCloser("tcp", server)
 
 	log = log.WithField("addr", server.Addr().String())
@@ -260,13 +289,22 @@ func (p *interceptor) handleTCP(service *Service) error {
 		for {
 			conn, err := server.Accept()
 			if err != nil {
-				log.WithError(err).Error("accept failed")
+				if !errors.Is(err, net.ErrClosed) {
+					log.WithError(err).Error("accept failed")
+				}
 				return
 			}
-			sourceAddr := service.TunnelService.GetSourceAddr(conn.RemoteAddr(), conn.LocalAddr())
+			if !service.track(server, conn) {
+				_ = conn.Close()
+				return
+			}
+			sourceAddr := dial.GetSourceAddr(conn.RemoteAddr(), conn.LocalAddr())
 			appInfo := tunnel.GetAppInfo("tcp", "", p.interceptIP.String(), strconv.Itoa(service.Port), sourceAddr)
-			identity := service.TunnelService.GetDialIdentity(conn.RemoteAddr(), conn.LocalAddr())
-			go tunnel.DialAndRun(service.TunnelService.FabricProvider, service.TunnelService, identity, conn, appInfo, true)
+			identity := dial.GetDialIdentity(conn.RemoteAddr(), conn.LocalAddr())
+			go func() {
+				defer service.untrack(conn)
+				tunnel.DialAndRun(dial.FabricProvider, dial, identity, conn, appInfo, true)
+			}()
 		}
 	}()
 
@@ -317,6 +355,8 @@ func (p *interceptor) handleUDP(service *Service) error {
 }
 
 func (p *interceptor) Stop() {
+	p.lock.Lock()
+	defer p.lock.Unlock()
 	pfxlog.Logger().Info("stopping proxy interceptor")
 
 	for _, service := range p.services {
