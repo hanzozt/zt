@@ -17,7 +17,12 @@
 package run
 
 import (
+	"context"
 	"fmt"
+	"os"
+	"os/signal"
+	"sync"
+	"syscall"
 
 	"github.com/hanzozt/xweb/v3"
 	"github.com/hanzozt/zt/v2/common/bindpoints"
@@ -27,6 +32,24 @@ import (
 	"github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
 )
+
+var routerBindPointMu sync.Mutex
+
+// ensureRouterBindPointFactory registers the router's legacy bind-point factory
+// without clobbering factories already registered by an in-process controller.
+func ensureRouterBindPointFactory() {
+	routerBindPointMu.Lock()
+	defer routerBindPointMu.Unlock()
+	for _, f := range xweb.BindPointListenerFactoryRegistry {
+		if _, ok := f.(*bindpoints.LegacyBindPointListenerFactory); ok {
+			return
+		}
+	}
+	xweb.BindPointListenerFactoryRegistry = append(
+		xweb.BindPointListenerFactoryRegistry,
+		&bindpoints.LegacyBindPointListenerFactory{},
+	)
+}
 
 func NewRunRouterCmd() *cobra.Command {
 	action := &RouterAction{}
@@ -48,7 +71,6 @@ func NewCustomRunRouterCommand(name string, desc string, action *RouterAction) *
 	cmd.Flags().BoolVar(&action.EnableDebugOps, "debug-ops", false, "Enable/disable debug agent operations (disabled by default)")
 	cmd.Flags().BoolVarP(&action.ForceCertificateExtension, "extend", "e", false, "force extension of enrollment certificates on startup")
 	return cmd
-
 }
 
 type RouterAction struct {
@@ -58,19 +80,29 @@ type RouterAction struct {
 }
 
 func (self *RouterAction) Run(cmd *cobra.Command, args []string) {
-	xweb.BindPointListenerFactoryRegistry = []xweb.BindPointListenerFactory{&bindpoints.LegacyBindPointListenerFactory{}}
+	sigCtx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := self.RunWithContext(sigCtx, args[0]); err != nil {
+		logrus.WithError(err).Fatal("error starting")
+	}
+}
+
+// RunWithContext runs one router lifecycle bound to ctx and shuts down cleanly
+// when ctx is cancelled. Safe to run concurrently alongside an in-process controller.
+func (self *RouterAction) RunWithContext(ctx context.Context, cfgPath string) error {
+	ensureRouterBindPointFactory()
 	startLogger := logrus.WithField("version", version.GetVersion()).
 		WithField("go-version", version.GetGoVersion()).
 		WithField("os", version.GetOS()).
 		WithField("arch", version.GetArchitecture()).
 		WithField("build-date", version.GetBuildDate()).
 		WithField("revision", version.GetRevision()).
-		WithField("configFile", args[0])
+		WithField("configFile", cfgPath)
 
-	config, err := env.LoadConfig(args[0])
+	config, err := env.LoadConfig(cfgPath)
 	if err != nil {
 		startLogger.WithError(err).Error("error loading zt router config")
-		panic(err)
+		return err
 	}
 
 	config.Edge.ForceExtendEnrollment = self.ForceCertificateExtension
@@ -88,9 +120,23 @@ func (self *RouterAction) Run(cmd *cobra.Command, args []string) {
 		r.RunCliAgent(self.CliAgentAddr, self.CliAgentAlias)
 	}
 
-	go r.ListenForShutdownSignal(cmd.Context())
+	runCtx, cancelRun := context.WithCancel(ctx)
+	defer cancelRun()
 
-	if err = r.Run(); err != nil {
-		logrus.WithError(err).Fatal("error starting")
+	shutdownDone := make(chan struct{})
+	go func() {
+		defer close(shutdownDone)
+		<-runCtx.Done()
+		if err := r.Shutdown(); err != nil {
+			logrus.WithError(err).Error("error shutting down zt router")
+		}
+	}()
+
+	err = r.Run()
+	cancelRun()
+	<-shutdownDone
+	if err != nil && ctx.Err() == nil {
+		return err
 	}
+	return nil
 }
