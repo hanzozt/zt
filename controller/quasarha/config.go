@@ -1,0 +1,142 @@
+// Copyright 2026 Hanzo AI Inc. All rights reserved.
+// Licensed under the Apache License, Version 2.0.
+
+// Package quasarha integrates the Hanzo ZT controller natively with hanzod's
+// Quasar HA control plane:
+//   - Fenced leader election & StateLedger visibility via hanzod `/v1/ha/leases`
+//   - Linearizable, atomic BoltDB snapshot replication over hanzod's Pure-PQ
+//     mTLS 1.3 (ML-KEM-1024 + FIPS 204 ML-DSA-65) Quasar ZAP coordination port
+//   - Fail-closed demotion on lease fencing or quorum loss (zero split-brain,
+//     zero Raft, zero external sidecars or sync cron jobs).
+package quasarha
+
+import (
+	"fmt"
+	"os"
+	"strings"
+	"time"
+)
+
+const (
+	DefaultLeaseKey         = "/hanzo/ha/zt/controller"
+	DefaultService          = "zt"
+	DefaultSnapshotPath     = "/hanzo/ha/zt/snapshot"
+	DefaultQuasarZAPAddr    = "127.0.0.1:9182"
+	DefaultQuasarTLSDir     = "/etc/hanzo/pq-zap-tls"
+	DefaultQuasarServerName = "hanzo-pq-zap.internal"
+
+	DefaultLeaseTTL         = 15 * time.Second
+	DefaultRenewInterval    = 4 * time.Second
+	DefaultAcquireInterval  = 1 * time.Second
+	DefaultSnapshotInterval = 5 * time.Second
+	DefaultRPCTimeout       = 5 * time.Second
+)
+
+// Config configures native hanzod Quasar HA for the ZT controller.
+type Config struct {
+	Endpoints        []string
+	Token            string
+	TokenFile        string
+	LeaseKey         string
+	Service          string
+	NodeID           string
+	NodeAddr         string
+	QuasarZAPAddr    string
+	QuasarTLSDir     string
+	QuasarServerName string
+	SnapshotPath     string
+	LeaseTTL         time.Duration
+	RenewInterval    time.Duration
+	AcquireInterval  time.Duration
+	SnapshotInterval time.Duration
+	RPCTimeout       time.Duration
+}
+
+// Enabled reports whether native hanzod Quasar HA is configured via HA_ENDPOINTS.
+func Enabled() bool {
+	return strings.TrimSpace(os.Getenv("HA_ENDPOINTS")) != ""
+}
+
+// ConfigFromEnv parses native hanzod Quasar HA settings from the process environment.
+func ConfigFromEnv() (Config, error) {
+	rawEps := strings.TrimSpace(os.Getenv("HA_ENDPOINTS"))
+	if rawEps == "" {
+		return Config{}, fmt.Errorf("quasarha: HA_ENDPOINTS is required")
+	}
+	var eps []string
+	for _, ep := range strings.Split(rawEps, ",") {
+		if ep = strings.TrimSpace(ep); ep != "" {
+			eps = append(eps, ep)
+		}
+	}
+	if len(eps) == 0 {
+		return Config{}, fmt.Errorf("quasarha: HA_ENDPOINTS contains no valid endpoints")
+	}
+
+	nodeID := strings.TrimSpace(os.Getenv("HA_NODE_ID"))
+	if nodeID == "" {
+		nodeID = strings.TrimSpace(os.Getenv("NODE_NAME"))
+	}
+	if nodeID == "" {
+		if h, err := os.Hostname(); err == nil {
+			nodeID = strings.TrimSpace(h)
+		}
+	}
+	if nodeID == "" {
+		return Config{}, fmt.Errorf("quasarha: unable to determine node identity (set HA_NODE_ID or NODE_NAME)")
+	}
+
+	nodeAddr := strings.TrimSpace(os.Getenv("HA_NODE_ADDR"))
+	if nodeAddr == "" {
+		nodeAddr = strings.TrimSpace(os.Getenv("ZT_CTRL_ADVERTISED_ADDRESS"))
+	}
+	if nodeAddr == "" {
+		nodeAddr = nodeID
+	}
+
+	cfg := Config{
+		Endpoints:        eps,
+		Token:            strings.TrimSpace(os.Getenv("HA_TOKEN")),
+		TokenFile:        strings.TrimSpace(os.Getenv("HA_TOKEN_FILE")),
+		LeaseKey:         envOrDefault("HA_LEASE_KEY", DefaultLeaseKey),
+		Service:          envOrDefault("HA_SERVICE", DefaultService),
+		NodeID:           nodeID,
+		NodeAddr:         nodeAddr,
+		QuasarZAPAddr:    envOrDefault("HA_QUASAR_ZAP_ADDR", DefaultQuasarZAPAddr),
+		QuasarTLSDir:     envOrDefault("HA_QUASAR_TLS_DIR", DefaultQuasarTLSDir),
+		QuasarServerName: envOrDefault("HA_QUASAR_TLS_SERVER_NAME", DefaultQuasarServerName),
+		SnapshotPath:     envOrDefault("HA_SNAPSHOT_PATH", DefaultSnapshotPath),
+		LeaseTTL:         envDurationOrDefault("HA_LEASE_TTL", DefaultLeaseTTL),
+		RenewInterval:    envDurationOrDefault("HA_RENEW_INTERVAL", DefaultRenewInterval),
+		AcquireInterval:  envDurationOrDefault("HA_ACQUIRE_INTERVAL", DefaultAcquireInterval),
+		SnapshotInterval: envDurationOrDefault("HA_SNAPSHOT_INTERVAL", DefaultSnapshotInterval),
+		RPCTimeout:       envDurationOrDefault("HA_RPC_TIMEOUT", DefaultRPCTimeout),
+	}
+
+	if cfg.RenewInterval >= cfg.LeaseTTL {
+		cfg.RenewInterval = cfg.LeaseTTL / 3
+	}
+	if cfg.RenewInterval < 500*time.Millisecond {
+		cfg.RenewInterval = 500 * time.Millisecond
+	}
+	return cfg, nil
+}
+
+func envOrDefault(key, def string) string {
+	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
+		return v
+	}
+	return def
+}
+
+func envDurationOrDefault(key string, def time.Duration) time.Duration {
+	raw := strings.TrimSpace(os.Getenv(key))
+	if raw == "" {
+		return def
+	}
+	d, err := time.ParseDuration(raw)
+	if err != nil || d <= 0 {
+		return def
+	}
+	return d
+}
