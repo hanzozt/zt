@@ -129,6 +129,20 @@ func rootPostRun(cmd *cobra.Command, _ []string) {
 	runTunnel(cmd, nil)
 }
 
+func tlsRouter(addr string) bool { return strings.HasPrefix(addr, "tls:") }
+
+func iamTunnelConfig(controller, command string) (*zt.Config, error) {
+	creds, err := newIAM(command)
+	if err != nil {
+		return nil, err
+	}
+	creds.CaPool, err = trust(controller)
+	if err != nil {
+		return nil, err
+	}
+	return &zt.Config{ZtAPI: controller + "/edge/client/v1", Credentials: creds}, nil
+}
+
 func runTunnel(cmd *cobra.Command, dialServices []string) {
 	log := pfxlog.Logger()
 
@@ -174,15 +188,13 @@ func runTunnel(cmd *cobra.Command, dialServices []string) {
 			log.Fatal(err)
 			return
 		}
-		creds, err := newIAM(command)
+		cfg, err := iamTunnelConfig(controller, command)
 		if err != nil {
 			log.Fatal(err)
-		}
-		if creds.CaPool, err = trust(controller); err != nil {
-			log.Fatal(err)
+			return
 		}
 		log.Infof("logging in to %s by IAM token", controller)
-		start(cmd, serviceListenerGroup, &zt.Config{ZtAPI: controller + "/edge/client/v1", Credentials: creds})
+		start(cmd, serviceListenerGroup, cfg)
 	} else if idDir := cmd.Flag("identity-dir").Value.String(); idDir != "" {
 		files, err := os.ReadDir(idDir)
 		if err != nil {
@@ -243,10 +255,8 @@ func start(cmd *cobra.Command, serviceListenerGroup *intercept.ServiceListenerGr
 		OnContextReady: func(ctx zt.Context) {
 			serviceListener.HandleProviderReady(tunnel.NewContextProvider(ctx))
 		},
-		OnServiceUpdate: serviceListener.HandleServicesChange,
-		EdgeRouterUrlFilter: func(url string) bool {
-			return strings.HasPrefix(url, "tls:")
-		},
+		OnServiceUpdate:     serviceListener.HandleServicesChange,
+		EdgeRouterUrlFilter: tlsRouter,
 	}
 
 	rootPrivateContext, err := zt.NewContextWithOpts(ztCfg, options)

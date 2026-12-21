@@ -40,6 +40,9 @@ func NewProxyCmd() *cobra.Command {
 	}
 	cmd.Flags().String(bindFlag, net.IPv4zero.String(), "IPv4 address the listeners bind to, e.g. 127.0.0.1 to keep a dial on this machine")
 	cmd.Flags().Bool(dialOnlyFlag, false, "Only dial explicit service:port pairs over loopback TCP. No hosting, dynamic proxies, DNS listener or CLI agent.")
+	cmd.Flags().Bool("stdio", false, "Carry one Factory SSH circuit over stdin and stdout without a listener")
+	cmd.Flags().String("expect-identity", "", "Require this ZT identity ID for --stdio")
+	cmd.MarkFlagsRequiredTogether("stdio", "expect-identity")
 	return cmd
 }
 
@@ -99,6 +102,16 @@ func proxyOptions(cmd *cobra.Command, args []string) (net.IP, []string, error) {
 }
 
 func runProxy(cmd *cobra.Command, args []string) error {
+	if stdio, _ := cmd.Flags().GetBool("stdio"); stdio {
+		target, err := stdioOptions(cmd, args)
+		if err != nil {
+			return err
+		}
+		return runStdio(cmd, target)
+	}
+	if cmd.Flags().Changed("expect-identity") {
+		return errors.New("--expect-identity requires --stdio")
+	}
 	bind, names, err := proxyOptions(cmd, args)
 	if err != nil {
 		return err
