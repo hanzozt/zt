@@ -18,6 +18,7 @@ package intercept
 
 import (
 	"fmt"
+	"maps"
 	"net"
 	"os"
 	"os/signal"
@@ -55,7 +56,19 @@ func NewServiceListenerGroup(interceptor Interceptor, resolver dns.Resolver) *Se
 	}
 }
 
+// NewDialOnlyServiceListenerGroup limits the client to explicitly requested
+// services. An empty list allows nothing, even for host-capable identities.
+func NewDialOnlyServiceListenerGroup(i Interceptor, r dns.Resolver, names []string) *ServiceListenerGroup {
+	group := NewServiceListenerGroup(i, r)
+	group.dialServices = make(map[string]struct{}, len(names))
+	for _, name := range names {
+		group.dialServices[name] = struct{}{}
+	}
+	return group
+}
+
 type ServiceListenerGroup struct {
+	dialServices   map[string]struct{}
 	interceptor    Interceptor
 	resolver       dns.Resolver
 	healthCheckMgr health.Manager
@@ -66,6 +79,7 @@ type ServiceListenerGroup struct {
 
 func (self *ServiceListenerGroup) NewServiceListener() *ServiceListener {
 	result := &ServiceListener{
+		dialServices:   self.dialServices,
 		interceptor:    self.interceptor,
 		resolver:       self.resolver,
 		healthCheckMgr: self.healthCheckMgr,
@@ -105,6 +119,7 @@ func NewServiceListener(interceptor Interceptor, resolver dns.Resolver) *Service
 }
 
 type ServiceListener struct {
+	dialServices   map[string]struct{}
 	provider       tunnel.FabricProvider
 	interceptor    Interceptor
 	resolver       dns.Resolver
@@ -144,9 +159,37 @@ func (self *ServiceListener) HandleServicesChange(eventType zt.ServiceEventType,
 	self.Lock()
 	defer self.Unlock()
 
+	if service == nil || service.ID == nil {
+		return
+	}
+	if self.dialServices != nil {
+		// Revoke the original binding by ID before inspecting the new name
+		// and permissions. A rename must not leave the old socket open.
+		if previous := self.services[*service.ID]; previous != nil {
+			self.removeService(previous)
+		}
+		if eventType != zt.ServiceAdded && eventType != zt.ServiceChanged {
+			return
+		}
+	}
+	if service.Name == nil {
+		return
+	}
+
 	tunnelerService := &entities.Service{
 		FabricProvider: self.provider,
 		ServiceDetail:  *service,
+	}
+
+	if self.dialServices != nil {
+		if _, requested := self.dialServices[*service.Name]; !requested {
+			return
+		}
+		// Static client bindings cannot be widened by a proxy.v1 config.
+		tunnelerService.Config = maps.Clone(service.Config)
+		delete(tunnelerService.Config, entities.ProxyV1)
+		self.addService(tunnelerService)
+		return
 	}
 
 	log := logrus.WithField("service", *service.Name)
@@ -189,7 +232,8 @@ func (self *ServiceListener) addService(svc *entities.Service) {
 		perms = append(perms, string(perm))
 	}
 
-	if stringz.Contains(perms, "Dial") {
+	canDial := stringz.Contains(perms, "Dial")
+	if canDial {
 		interceptV1Config := &entities.InterceptV1Config{}
 		found, err := svc.GetConfigOfType(entities.InterceptV1, interceptV1Config)
 		if found {
@@ -230,7 +274,7 @@ func (self *ServiceListener) addService(svc *entities.Service) {
 		}
 	}
 
-	if stringz.Contains(perms, "Bind") {
+	if self.dialServices == nil && stringz.Contains(perms, "Bind") {
 		configType := entities.HostConfigV2
 		hostV2config := &entities.HostV2Config{}
 		found, err := svc.GetConfigOfType(configType, hostV2config)
@@ -265,7 +309,7 @@ func (self *ServiceListener) addService(svc *entities.Service) {
 		}
 	}
 
-	if svc.InterceptV1Config != nil || svc.HostV2Config != nil {
+	if (self.dialServices != nil && canDial) || svc.InterceptV1Config != nil || svc.HostV2Config != nil {
 		self.services[*svc.ID] = svc
 	}
 }

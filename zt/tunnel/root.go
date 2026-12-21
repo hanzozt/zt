@@ -124,9 +124,13 @@ func rootPreRun(cmd *cobra.Command, _ []string) {
 }
 
 func rootPostRun(cmd *cobra.Command, _ []string) {
+	runTunnel(cmd, nil)
+}
+
+func runTunnel(cmd *cobra.Command, dialServices []string) {
 	log := pfxlog.Logger()
 
-	if cliAgentEnabled {
+	if cliAgentEnabled && dialServices == nil {
 		// don't use the agent's shutdown handler. it calls os.Exit on SIGINT
 		// which interferes with the servicePoller shutdown
 		cleanup := false
@@ -151,7 +155,12 @@ func rootPostRun(cmd *cobra.Command, _ []string) {
 		log.WithError(err).Fatal("failed to start DNS resolver")
 	}
 
-	serviceListenerGroup := intercept.NewServiceListenerGroup(interceptor, resolver)
+	var serviceListenerGroup *intercept.ServiceListenerGroup
+	if dialServices != nil {
+		serviceListenerGroup = intercept.NewDialOnlyServiceListenerGroup(interceptor, resolver, dialServices)
+	} else {
+		serviceListenerGroup = intercept.NewServiceListenerGroup(interceptor, resolver)
+	}
 	dnsIpRange, _ := cmd.Flags().GetString(dnsSvcIpRangeFlag)
 	if err := intercept.SetDnsInterceptIpRange(dnsIpRange); err != nil {
 		log.Fatalf("invalid dns service IP range %s: %v", dnsIpRange, err)
@@ -190,7 +199,7 @@ func rootPostRun(cmd *cobra.Command, _ []string) {
 
 	serviceListenerGroup.WaitForShutdown()
 
-	if cliAgentEnabled {
+	if cliAgentEnabled && dialServices == nil {
 		agent.Close()
 	}
 }
