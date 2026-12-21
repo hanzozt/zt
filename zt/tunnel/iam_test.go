@@ -124,7 +124,14 @@ func TestRefreshBeforeExpiry(t *testing.T) {
 	creds, err := newIAM(command)
 	require.NoError(t, err)
 	creds.CaPool = ctrl.ca()
-	require.Eventually(t, func() bool { return runs() == 2 }, 15*time.Second, 100*time.Millisecond)
+	// The helper increments its count before writing stdout. Wait for the
+	// client to install that token before attempting a login.
+	require.Eventually(t, func() bool {
+		creds.mu.Lock()
+		defer creds.mu.Unlock()
+		return creds.token == jwts[1]
+	}, 15*time.Second, 100*time.Millisecond)
+	require.Equal(t, 2, runs())
 	require.NoError(t, ctrl.login(creds))
 
 	require.Equal(t, []string{"ext-jwt " + jwts[1]}, ctrl.seen())
