@@ -151,9 +151,37 @@ func TestRefreshOn401(t *testing.T) {
 	require.Equal(t, 2, runs())
 }
 
+func TestIAMControllerOrigin(t *testing.T) {
+	for _, input := range []string{
+		"", "http://controller.example", "https://", "https://:443",
+		"https://sample-marker@controller.example", "https://controller.example/other",
+		"https://controller.example/?sample-marker", "https://controller.example/#sample-marker",
+	} {
+		_, err := controllerOrigin(input)
+		require.Error(t, err)
+		require.NotContains(t, err.Error(), "sample-marker")
+	}
+	for _, origin := range []string{"https://controller.example", "https://[::1]:8443"} {
+		got, err := controllerOrigin(origin + "/")
+		require.NoError(t, err)
+		require.Equal(t, origin, got)
+	}
+}
+
+func TestIAMCommandFailuresStayPrivate(t *testing.T) {
+	for _, command := range []string{"false sample-marker", "echo sample-marker", "missing-sample-marker"} {
+		_, err := newIAM(command)
+		require.Error(t, err)
+		require.NotContains(t, err.Error(), "sample-marker")
+	}
+	command, _, _ := tokens(t, -time.Minute)
+	_, err := newIAM(command)
+	require.ErrorContains(t, err, "expired")
+}
+
 func TestFailingCommandIsFatal(t *testing.T) {
 	_, err := newIAM("false")
-	require.EqualError(t, err, `token command "false" failed: exit status 1`)
+	require.EqualError(t, err, `token command failed: exit status 1`)
 
 	// Once running, a command that fails ends the tunnel.
 	command, jwts, _ := tokens(t, time.Hour)
@@ -178,5 +206,5 @@ func TestFailingCommandIsFatal(t *testing.T) {
 			fatal = append(fatal, e.Message)
 		}
 	}
-	require.Equal(t, []string{fmt.Sprintf(`token command %q failed: exit status 1`, command)}, fatal)
+	require.Equal(t, []string{`token command failed: exit status 1`}, fatal)
 }

@@ -4,7 +4,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"fmt"
-	"os"
+	"net/url"
 	"os/exec"
 	"strings"
 	"sync"
@@ -93,28 +93,44 @@ func (c *iam) must() {
 // refresh runs the command and reads exp without verifying the token: the
 // controller verifies it, the tunnel only schedules around it.
 func (c *iam) refresh() error {
-	name := strings.Join(c.command, " ")
 	if len(c.command) == 0 {
 		return fmt.Errorf("token command is empty")
 	}
 	cmd := exec.Command(c.command[0], c.command[1:]...)
-	cmd.Stderr = os.Stderr
+	// Arguments and diagnostic output may contain IAM credentials.
 	out, err := cmd.Output()
 	if err != nil {
-		return fmt.Errorf("token command %q failed: %w", name, err)
+		if exit, ok := err.(*exec.ExitError); ok {
+			return fmt.Errorf("token command failed: exit status %d", exit.ExitCode())
+		}
+		return fmt.Errorf("could not run token command")
 	}
 	token := strings.TrimSpace(string(out))
 	var claims jwt.RegisteredClaims
 	if _, _, err := jwt.NewParser().ParseUnverified(token, &claims); err != nil {
-		return fmt.Errorf("token command %q printed no JWT: %w", name, err)
+		return fmt.Errorf("token command printed an invalid JWT")
 	}
 	if claims.ExpiresAt == nil {
-		return fmt.Errorf("token command %q printed a JWT without exp", name)
+		return fmt.Errorf("token command printed a JWT without exp")
+	}
+	if !time.Now().Before(claims.ExpiresAt.Time) {
+		return fmt.Errorf("token command printed an expired JWT")
 	}
 	c.mu.Lock()
 	c.token, c.exp = token, claims.ExpiresAt.Time
 	c.mu.Unlock()
 	return nil
+}
+
+// Check the origin before running the token command. An authority must
+// never be inferred from a URL carrying credentials, a path or a query.
+func controllerOrigin(raw string) (string, error) {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil ||
+		(u.Path != "" && u.Path != "/") || u.RawPath != "" || strings.ContainsAny(raw, "?#") {
+		return "", fmt.Errorf("IAM requires an HTTPS controller origin")
+	}
+	return "https://" + u.Host, nil
 }
 
 // trust is the system roots, which verify the controller behind its public

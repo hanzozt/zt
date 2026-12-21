@@ -120,7 +120,9 @@ func rootPreRun(cmd *cobra.Command, _ []string) {
 	default:
 		// let logrus do its own thing
 	}
-	util.LogReleaseVersionCheck()
+	if dialOnly, _ := cmd.Flags().GetBool(dialOnlyFlag); !dialOnly {
+		util.LogReleaseVersionCheck()
+	}
 }
 
 func rootPostRun(cmd *cobra.Command, _ []string) {
@@ -167,7 +169,11 @@ func runTunnel(cmd *cobra.Command, dialServices []string) {
 	}
 
 	if command := cmd.Flag("token-command").Value.String(); command != "" {
-		controller := strings.TrimSuffix(cmd.Flag("controller").Value.String(), "/")
+		controller, err := controllerOrigin(cmd.Flag("controller").Value.String())
+		if err != nil {
+			log.Fatal(err)
+			return
+		}
 		creds, err := newIAM(command)
 		if err != nil {
 			log.Fatal(err)
