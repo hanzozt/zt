@@ -25,11 +25,11 @@ const (
 	DefaultQuasarTLSDir     = "/etc/hanzo/pq-zap-tls"
 	DefaultQuasarServerName = "hanzo-pq-zap.internal"
 
-	DefaultLeaseTTL         = 15 * time.Second
-	DefaultRenewInterval    = 4 * time.Second
+	DefaultLeaseTTL         = 30 * time.Second
+	DefaultRenewInterval    = 6 * time.Second
 	DefaultAcquireInterval  = 1 * time.Second
-	DefaultSnapshotInterval = 5 * time.Second
-	DefaultRPCTimeout       = 5 * time.Second
+	DefaultSnapshotInterval = 30 * time.Second
+	DefaultRPCTimeout       = 8 * time.Second
 )
 
 // Config configures native hanzod Quasar HA for the ZT controller.

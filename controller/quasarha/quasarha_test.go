@@ -250,6 +250,17 @@ func TestHanzodLeaseClient_LifecycleAndFencing(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, wonA3)
 	require.Equal(t, uint64(3), recA3.Lease.Epoch)
+
+	// Simulate an ambiguous client timeout: server commits our own renewal at a newer ModRev
+	// while client still holds stale recA3.ModRev. Renew must reconcile instead of self-fencing!
+	recCommitted, err := Renew(ctx, client, recA3, 15*time.Second, now.Add(30*time.Second))
+	require.NoError(t, err)
+	require.Greater(t, recCommitted.ModRev, recA3.ModRev)
+
+	recRecovered, err := Renew(ctx, client, recA3, 15*time.Second, now.Add(34*time.Second))
+	require.NoError(t, err)
+	require.Equal(t, uint64(3), recRecovered.Lease.Epoch)
+	require.Greater(t, recRecovered.ModRev, recCommitted.ModRev)
 }
 
 // --- 2. Native Pure-PQ mTLS 1.3 ZAP Client Wire Round-Trip Test ---
