@@ -327,6 +327,9 @@ func TryAcquire(ctx context.Context, store LeaseStore, key, nodeID, nodeAddr str
 }
 
 // Renew extends an actively held lease at the same fencing epoch via atomic CAS.
+// If a prior renew RPC timed out on the client after committing in hanzod, the
+// CAS conflict returns our own node and epoch at the advanced ModRev; in that
+// case Renew reconciles the ModRev and retries once instead of self-fencing.
 func Renew(ctx context.Context, store LeaseStore, held LeaseRecord, ttl time.Duration, now time.Time) (LeaseRecord, error) {
 	ttlSec := int(ttl.Seconds())
 	if ttlSec < 1 {
@@ -341,10 +344,28 @@ func Renew(ctx context.Context, store LeaseStore, held LeaseRecord, ttl time.Dur
 	if err != nil {
 		return LeaseRecord{}, err
 	}
-	if !ok {
-		return rec, ErrFenced
+	if ok {
+		return rec, nil
 	}
-	return rec, nil
+	// If the 409 body omitted the current record, fetch it cleanly before deciding fencing.
+	if !rec.Exists {
+		if latest, gerr := store.Get(ctx, held.Lease.Key); gerr == nil {
+			rec = latest
+		}
+	}
+	// If the server still shows our exact (Node, Epoch) at a newer ModRev, a
+	// previous client-timed-out renew actually committed; reconcile and renew.
+	if rec.Exists && rec.Lease.Node == held.Lease.Node && rec.Lease.Epoch == held.Lease.Epoch && rec.ModRev > held.ModRev {
+		ok2, rec2, err2 := store.CompareAndSwap(ctx, held.Lease.Key, rec.ModRev, next)
+		if err2 != nil {
+			return rec, err2
+		}
+		if ok2 {
+			return rec2, nil
+		}
+		return rec2, ErrFenced
+	}
+	return rec, ErrFenced
 }
 
 // Release expires an actively held lease immediately for fast graceful handoff.
