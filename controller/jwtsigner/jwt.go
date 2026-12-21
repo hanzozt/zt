@@ -19,6 +19,7 @@ package jwtsigner
 import (
 	"crypto"
 	"crypto/ecdsa"
+	"crypto/mldsa"
 	"crypto/rsa"
 	"crypto/sha1"
 	"crypto/tls"
@@ -143,6 +144,18 @@ func GetJwtSigningMethod(cert *tls.Certificate) (jwt.SigningMethod, error) {
 
 	case *rsa.PublicKey:
 		sm = jwt.SigningMethodRS256
+	case *mldsa.PublicKey:
+		key := cert.Leaf.PublicKey.(*mldsa.PublicKey)
+		switch key.Parameters() {
+		case mldsa.MLDSA44():
+			sm = SigningMethodMLDSA44
+		case mldsa.MLDSA65():
+			sm = SigningMethodMLDSA65
+		case mldsa.MLDSA87():
+			sm = SigningMethodMLDSA87
+		default:
+			return nil, fmt.Errorf("unsupported ML-DSA parameter set: %v", key.Parameters())
+		}
 	default:
 		return nil, errors.New("unknown certificate type, unable to determine signing method")
 	}
