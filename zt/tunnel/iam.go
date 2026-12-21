@@ -38,8 +38,8 @@ type iam struct {
 var _ apis.Credentials = (*iam)(nil)
 
 // newIAM fetches the first token and keeps it fresh from then on.
-func newIAM(command string) (*iam, error) {
-	c := &iam{command: strings.Fields(command)}
+func newIAM(command []string) (*iam, error) {
+	c := &iam{command: command}
 	if err := c.refresh(); err != nil {
 		return nil, err
 	}

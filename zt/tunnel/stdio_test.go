@@ -50,6 +50,19 @@ func TestStdioAcceptsOnlyExplicitFactoryServices(t *testing.T) {
 	require.False(t, tlsRouter("tcp:router.example:1"))
 }
 
+func TestStdioUsesLiteralHelperArguments(t *testing.T) {
+	for _, exe := range []string{"/Applications/Hanzo App/hanzo", "C:\\Program Files\\Hanzo\\hanzo.exe"} {
+		cmd, args := parseStdio(t, "--stdio", "--dial-only", "git.hanzo",
+			"--controller", "https://zt-api.hanzo.ai", "--expect-identity", "123",
+			"--token-command", exe, "--token-arg=--as", "--token-arg=one, two", "--token-arg=auth", "--token-arg=token")
+		target, err := stdioOptions(cmd, args)
+		require.NoError(t, err)
+		require.Equal(t, []string{exe, "--as", "one, two", "auth", "token"}, target.command)
+	}
+	cmd, args := parseStdio(t, "--token-arg=auth")
+	require.ErrorContains(t, runProxy(cmd, args), "require --stdio")
+}
+
 func streamService(id, name string, permissions ...string) rest_model.ServiceDetail {
 	var s rest_model.ServiceDetail
 	s.ID, s.Name = &id, &name

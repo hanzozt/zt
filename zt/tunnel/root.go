@@ -131,7 +131,7 @@ func rootPostRun(cmd *cobra.Command, _ []string) {
 
 func tlsRouter(addr string) bool { return strings.HasPrefix(addr, "tls:") }
 
-func iamTunnelConfig(controller, command string) (*zt.Config, error) {
+func iamTunnelConfig(controller string, command []string) (*zt.Config, error) {
 	creds, err := newIAM(command)
 	if err != nil {
 		return nil, err
@@ -188,7 +188,7 @@ func runTunnel(cmd *cobra.Command, dialServices []string) {
 			log.Fatal(err)
 			return
 		}
-		cfg, err := iamTunnelConfig(controller, command)
+		cfg, err := iamTunnelConfig(controller, strings.Fields(command))
 		if err != nil {
 			log.Fatal(err)
 			return

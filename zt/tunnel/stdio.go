@@ -18,6 +18,7 @@ type stdioTarget struct {
 	service    string
 	identityID string
 	controller string
+	command    []string
 }
 
 func stdioOptions(cmd *cobra.Command, args []string) (stdioTarget, error) {
@@ -41,7 +42,11 @@ func stdioOptions(cmd *cobra.Command, args []string) (stdioTarget, error) {
 	if err != nil || controller != "https://zt-api.hanzo.ai" || strings.TrimSpace(command) == "" || strings.TrimSpace(id) == "" {
 		return target, errors.New("--stdio requires the Hanzo controller, IAM token command and expected identity")
 	}
-	return stdioTarget{service: args[0], identityID: id, controller: controller}, nil
+	argv, err := cmd.Flags().GetStringArray("token-arg")
+	if err != nil {
+		return target, errors.New("invalid token command arguments")
+	}
+	return stdioTarget{service: args[0], identityID: id, controller: controller, command: append([]string{command}, argv...)}, nil
 }
 
 func dialGrant(s *rest_model.ServiceDetail) bool {
@@ -122,7 +127,7 @@ func (w *dialWatch) pin(id string) error {
 }
 
 func runStdio(cmd *cobra.Command, target stdioTarget) error {
-	cfg, err := iamTunnelConfig(target.controller, cmd.Flag("token-command").Value.String())
+	cfg, err := iamTunnelConfig(target.controller, target.command)
 	if err != nil {
 		return err
 	}

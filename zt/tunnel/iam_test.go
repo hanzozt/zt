@@ -107,7 +107,7 @@ func TestLoginByExtJwt(t *testing.T) {
 	ctrl := newController(t)
 	command, jwts, runs := tokens(t, time.Hour)
 
-	creds, err := newIAM(command)
+	creds, err := newIAM(strings.Fields(command))
 	require.NoError(t, err)
 	creds.CaPool = ctrl.ca()
 	require.NoError(t, ctrl.login(creds))
@@ -121,7 +121,7 @@ func TestRefreshBeforeExpiry(t *testing.T) {
 	// Seventy seconds out: due a minute early, so ten seconds from now.
 	command, jwts, runs := tokens(t, 70*time.Second, time.Hour)
 
-	creds, err := newIAM(command)
+	creds, err := newIAM(strings.Fields(command))
 	require.NoError(t, err)
 	creds.CaPool = ctrl.ca()
 	// The helper increments its count before writing stdout. Wait for the
@@ -141,7 +141,7 @@ func TestRefreshOn401(t *testing.T) {
 	command, jwts, runs := tokens(t, time.Hour, time.Hour)
 	ctrl := newController(t, jwts[0])
 
-	creds, err := newIAM(command)
+	creds, err := newIAM(strings.Fields(command))
 	require.NoError(t, err)
 	creds.CaPool = ctrl.ca()
 	require.Error(t, ctrl.login(creds))
@@ -170,23 +170,23 @@ func TestIAMControllerOrigin(t *testing.T) {
 
 func TestIAMCommandFailuresStayPrivate(t *testing.T) {
 	for _, command := range []string{"false sample-marker", "echo sample-marker", "missing-sample-marker"} {
-		_, err := newIAM(command)
+		_, err := newIAM(strings.Fields(command))
 		require.Error(t, err)
 		require.NotContains(t, err.Error(), "sample-marker")
 	}
 	command, _, _ := tokens(t, -time.Minute)
-	_, err := newIAM(command)
+	_, err := newIAM(strings.Fields(command))
 	require.ErrorContains(t, err, "expired")
 }
 
 func TestFailingCommandIsFatal(t *testing.T) {
-	_, err := newIAM("false")
+	_, err := newIAM([]string{"false"})
 	require.EqualError(t, err, `token command failed: exit status 1`)
 
 	// Once running, a command that fails ends the tunnel.
 	command, jwts, _ := tokens(t, time.Hour)
 	ctrl := newController(t, jwts[0])
-	creds, err := newIAM(command)
+	creds, err := newIAM(strings.Fields(command))
 	require.NoError(t, err)
 	creds.CaPool = ctrl.ca()
 
