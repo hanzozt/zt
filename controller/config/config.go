@@ -31,6 +31,7 @@ import (
 
 	"github.com/hanzozt/channel/v4"
 	"github.com/hanzozt/identity"
+	"github.com/hanzozt/zt/v2/common/pqtls"
 	"github.com/hanzozt/sdk-golang/xgress"
 	"github.com/hanzozt/storage/boltz"
 	"github.com/hanzozt/transport/v2"
@@ -219,7 +220,7 @@ func LoadConfig(path string) (*Config, error) {
 	if id, err := identity.LoadIdentity(*identityConfig); err != nil {
 		return nil, fmt.Errorf("unable to load identity (%s)", err)
 	} else {
-		controllerConfig.Id = identity.NewIdentity(id)
+		controllerConfig.Id = identity.NewIdentity(pqtls.WrapIdentity(id))
 
 		if err := controllerConfig.Id.WatchFiles(); err != nil {
 			pfxlog.Logger().Warn("could not enable file watching on identity: %w", err)
@@ -1110,13 +1111,13 @@ type CertValidatingIdentity struct {
 }
 
 func (self *CertValidatingIdentity) ClientTLSConfig() *tls.Config {
-	cfg := self.Identity.ClientTLSConfig()
+	cfg := pqtls.EnforceStrictPQ(self.Identity.ClientTLSConfig())
 	cfg.VerifyConnection = self.VerifyConnection
 	return cfg
 }
 
 func (self *CertValidatingIdentity) ServerTLSConfig() *tls.Config {
-	cfg := self.Identity.ServerTLSConfig()
+	cfg := pqtls.EnforceStrictPQ(self.Identity.ServerTLSConfig())
 	cfg.VerifyConnection = self.VerifyConnection
 	return cfg
 }

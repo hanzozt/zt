@@ -29,6 +29,8 @@ import (
 	"strings"
 
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/hanzozt/zt/v2/common/pqtls"
+	_ "github.com/hanzozt/zt/v2/controller/jwtsigner"
 	"github.com/hanzozt/zt/v2/router/env"
 
 	"github.com/go-resty/resty/v2"
@@ -143,10 +145,9 @@ func (re *RestEnroller) Enroll(jwtBuf []byte, silent bool, engine string, keyAlg
 		caCertPool.AddCert(cert)
 	}
 
-	tc := &tls.Config{
-		RootCAs:    caCertPool,
-		MinVersion: tls.VersionTLS12,
-	}
+	tc := pqtls.EnforceHybridPQInterop(&tls.Config{
+		RootCAs: caCertPool,
+	})
 
 	client.SetTLSClientConfig(tc)
 

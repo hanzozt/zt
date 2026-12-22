@@ -19,6 +19,7 @@ package edge
 import (
 	"crypto"
 	"crypto/tls"
+	"github.com/hanzozt/zt/v2/common/pqtls"
 	"crypto/x509"
 	"encoding/pem"
 	"fmt"
@@ -549,9 +550,9 @@ func (o *LoginOptions) createHttpTransport() (*http.Transport, error) {
 		return nil, caErr
 	}
 	return &http.Transport{
-		TLSClientConfig: &tls.Config{
+		TLSClientConfig: pqtls.EnforceStrictPQ(&tls.Config{
 			RootCAs: caPool,
-		},
+		}),
 	}, nil
 }
 

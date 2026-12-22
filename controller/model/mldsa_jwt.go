@@ -29,6 +29,7 @@ import (
 	"github.com/cloudflare/circl/sign/mldsa/mldsa87"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/hanzozt/jwks"
+	"github.com/hanzozt/zt/v2/controller/jwtsigner"
 )
 
 const (
@@ -36,9 +37,9 @@ const (
 	KeyTypeMLDSA = "MLDSA"
 
 	// AlgMLDSA44, AlgMLDSA65, and AlgMLDSA87 are the canonical JOSE `alg` values for FIPS 204 ML-DSA.
-	AlgMLDSA44 = "MLDSA44"
-	AlgMLDSA65 = "MLDSA65"
-	AlgMLDSA87 = "MLDSA87"
+	AlgMLDSA44 = jwtsigner.AlgMLDSA44
+	AlgMLDSA65 = jwtsigner.AlgMLDSA65
+	AlgMLDSA87 = jwtsigner.AlgMLDSA87
 )
 
 // ErrUnsupportedP256 is returned when a P-256 / ES256 key or token is encountered.
@@ -56,110 +57,13 @@ var extJwtValidMethods = []string{
 	"EdDSA",
 }
 
-type signingMethodMLDSA44 struct{ alg string }
-type signingMethodMLDSA65 struct{ alg string }
-type signingMethodMLDSA87 struct{ alg string }
-
 // SigningMethodMLDSA44, SigningMethodMLDSA65, and SigningMethodMLDSA87 implement
-// jwt.SigningMethod for FIPS 204 ML-DSA parameter sets (pure ML-DSA, empty context).
+// jwt.SigningMethod for FIPS 204 ML-DSA parameter sets (delegated to controller/jwtsigner).
 var (
-	SigningMethodMLDSA44 jwt.SigningMethod = signingMethodMLDSA44{alg: AlgMLDSA44}
-	SigningMethodMLDSA65 jwt.SigningMethod = signingMethodMLDSA65{alg: AlgMLDSA65}
-	SigningMethodMLDSA87 jwt.SigningMethod = signingMethodMLDSA87{alg: AlgMLDSA87}
+	SigningMethodMLDSA44 jwt.SigningMethod = jwtsigner.SigningMethodMLDSA44
+	SigningMethodMLDSA65 jwt.SigningMethod = jwtsigner.SigningMethodMLDSA65
+	SigningMethodMLDSA87 jwt.SigningMethod = jwtsigner.SigningMethodMLDSA87
 )
-
-func init() {
-	jwt.RegisterSigningMethod(AlgMLDSA44, func() jwt.SigningMethod { return SigningMethodMLDSA44 })
-	jwt.RegisterSigningMethod(AlgMLDSA65, func() jwt.SigningMethod { return SigningMethodMLDSA65 })
-	jwt.RegisterSigningMethod(AlgMLDSA87, func() jwt.SigningMethod { return SigningMethodMLDSA87 })
-	jwt.RegisterSigningMethod("ML-DSA-44", func() jwt.SigningMethod { return signingMethodMLDSA44{alg: "ML-DSA-44"} })
-	jwt.RegisterSigningMethod("ML-DSA-65", func() jwt.SigningMethod { return signingMethodMLDSA65{alg: "ML-DSA-65"} })
-	jwt.RegisterSigningMethod("ML-DSA-87", func() jwt.SigningMethod { return signingMethodMLDSA87{alg: "ML-DSA-87"} })
-}
-
-func (m signingMethodMLDSA44) Alg() string { return m.alg }
-
-func (signingMethodMLDSA44) Sign(signingString string, key any) ([]byte, error) {
-	sk, ok := key.(*mldsa44.PrivateKey)
-	if !ok {
-		return nil, jwt.ErrInvalidKeyType
-	}
-	sig := make([]byte, mldsa44.SignatureSize)
-	if err := mldsa44.SignTo(sk, []byte(signingString), nil, false, sig); err != nil {
-		return nil, err
-	}
-	return sig, nil
-}
-
-func (signingMethodMLDSA44) Verify(signingString string, sig []byte, key any) error {
-	pk, ok := key.(*mldsa44.PublicKey)
-	if !ok {
-		return jwt.ErrInvalidKeyType
-	}
-	if len(sig) != mldsa44.SignatureSize {
-		return jwt.ErrSignatureInvalid
-	}
-	if !mldsa44.Verify(pk, []byte(signingString), nil, sig) {
-		return jwt.ErrSignatureInvalid
-	}
-	return nil
-}
-
-func (m signingMethodMLDSA65) Alg() string { return m.alg }
-
-func (signingMethodMLDSA65) Sign(signingString string, key any) ([]byte, error) {
-	sk, ok := key.(*mldsa65.PrivateKey)
-	if !ok {
-		return nil, jwt.ErrInvalidKeyType
-	}
-	sig := make([]byte, mldsa65.SignatureSize)
-	if err := mldsa65.SignTo(sk, []byte(signingString), nil, false, sig); err != nil {
-		return nil, err
-	}
-	return sig, nil
-}
-
-func (signingMethodMLDSA65) Verify(signingString string, sig []byte, key any) error {
-	pk, ok := key.(*mldsa65.PublicKey)
-	if !ok {
-		return jwt.ErrInvalidKeyType
-	}
-	if len(sig) != mldsa65.SignatureSize {
-		return jwt.ErrSignatureInvalid
-	}
-	if !mldsa65.Verify(pk, []byte(signingString), nil, sig) {
-		return jwt.ErrSignatureInvalid
-	}
-	return nil
-}
-
-func (m signingMethodMLDSA87) Alg() string { return m.alg }
-
-func (signingMethodMLDSA87) Sign(signingString string, key any) ([]byte, error) {
-	sk, ok := key.(*mldsa87.PrivateKey)
-	if !ok {
-		return nil, jwt.ErrInvalidKeyType
-	}
-	sig := make([]byte, mldsa87.SignatureSize)
-	if err := mldsa87.SignTo(sk, []byte(signingString), nil, false, sig); err != nil {
-		return nil, err
-	}
-	return sig, nil
-}
-
-func (signingMethodMLDSA87) Verify(signingString string, sig []byte, key any) error {
-	pk, ok := key.(*mldsa87.PublicKey)
-	if !ok {
-		return jwt.ErrInvalidKeyType
-	}
-	if len(sig) != mldsa87.SignatureSize {
-		return jwt.ErrSignatureInvalid
-	}
-	if !mldsa87.Verify(pk, []byte(signingString), nil, sig) {
-		return jwt.ErrSignatureInvalid
-	}
-	return nil
-}
 
 // jwkToPublicKey converts a JWK into a Go public key for JWT signature verification.
 // Supports FIPS 204 ML-DSA (kty="MLDSA", alg=MLDSA44/MLDSA65/MLDSA87), RSA, and

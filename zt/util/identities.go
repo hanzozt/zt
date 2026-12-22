@@ -2,6 +2,7 @@ package util
 
 import (
 	"crypto/tls"
+	"github.com/hanzozt/zt/v2/common/pqtls"
 	"crypto/x509"
 	"encoding/json"
 	"fmt"
@@ -114,9 +115,9 @@ func (self *RestClientEdgeIdentity) NewTlsClientConfig() (*tls.Config, error) {
 		}
 	}
 
-	return &tls.Config{
+	return pqtls.EnforceStrictPQ(&tls.Config{
 		RootCAs: rootCaPool,
-	}, nil
+	}), nil
 }
 
 func (self *RestClientEdgeIdentity) NewClient(timeout time.Duration, verbose bool) (*resty.Client, error) {

@@ -31,8 +31,10 @@ import (
 
 	"github.com/hanzozt/agent"
 	"github.com/hanzozt/foundation/v2/errorz"
+	"github.com/hanzozt/storage/boltz"
 	"github.com/hanzozt/zt/v2/common/version"
 	"github.com/hanzozt/zt/v2/controller"
+	"github.com/hanzozt/zt/v2/controller/quasarha"
 	"github.com/hanzozt/zt/v2/controller/server"
 	"github.com/michaelquigley/pfxlog"
 	"github.com/sirupsen/logrus"
@@ -91,6 +93,44 @@ type ControllerAction struct {
 }
 
 func (self *ControllerAction) Run(cmd *cobra.Command, args []string) {
+	if quasarha.Enabled() {
+		haCfg, err := quasarha.ConfigFromEnv()
+		if err != nil {
+			logrus.WithError(err).Error("invalid hanzod Quasar HA configuration")
+			os.Exit(1)
+		}
+		dbPath, err := quasarha.DBPathFromConfig(args[0])
+		if err != nil {
+			logrus.WithError(err).Error("unable to resolve controller db path for Quasar HA")
+			os.Exit(1)
+		}
+		sup, err := quasarha.NewSupervisor(haCfg, dbPath)
+		if err != nil {
+			logrus.WithError(err).Error("unable to initialize hanzod Quasar HA supervisor")
+			os.Exit(1)
+		}
+		sigCtx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		if err := sup.Run(sigCtx, func(leaderCtx context.Context, onDBReady func(db boltz.Db)) error {
+			return (&ControllerAction{Options: self.Options}).RunWithContext(leaderCtx, args[0], onDBReady)
+		}); err != nil {
+			logrus.WithError(err).Error("hanzod Quasar HA supervisor exited with error")
+			os.Exit(1)
+		}
+		return
+	}
+
+	sigCtx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := self.RunWithContext(sigCtx, args[0], nil); err != nil {
+		os.Exit(1)
+	}
+}
+
+// RunWithContext executes one controller lifecycle under ctx and shuts down
+// cleanly when ctx is cancelled. If onDBReady is non-nil, it is invoked once
+// the controller's boltz.Db is initialized.
+func (self *ControllerAction) RunWithContext(ctx context.Context, cfgPath string, onDBReady func(db boltz.Db)) error {
 	startLogger :=
 		logrus.WithField("version", version.GetVersion()).
 			WithField("go-version", version.GetGoVersion()).
@@ -112,10 +152,10 @@ func (self *ControllerAction) Run(cmd *cobra.Command, args []string) {
 		time.Sleep(time.Duration(delaySeconds) * time.Second)
 	}
 
-	ctrlConfig, err := config.LoadConfig(args[0])
+	ctrlConfig, err := config.LoadConfig(cfgPath)
 	if err != nil {
 		startLogger.WithError(err).Error("error starting zt-controller")
-		os.Exit(1)
+		return err
 	}
 
 	startLogger = startLogger.WithField("nodeId", ctrlConfig.Id.Token)
@@ -126,7 +166,7 @@ func (self *ControllerAction) Run(cmd *cobra.Command, args []string) {
 		startLogger.WithError(err).
 			WithField("cause", cause).
 			Errorf("unable to create fabric controller (cause: %s)", cause)
-		os.Exit(1)
+		return err
 	}
 
 	self.edgeController, err = server.NewController(self.fabricController)
@@ -135,7 +175,8 @@ func (self *ControllerAction) Run(cmd *cobra.Command, args []string) {
 		startLogger.WithError(err).
 			WithField("cause", cause).
 			Errorf("unable to create edge controller (cause: %s)", cause)
-		os.Exit(1)
+		self.fabricController.Shutdown()
+		return err
 	}
 
 	self.edgeController.Initialize()
@@ -156,34 +197,33 @@ func (self *ControllerAction) Run(cmd *cobra.Command, args []string) {
 		}
 	}
 
-	go self.waitForShutdown(cmd.Context())
+	if onDBReady != nil {
+		onDBReady(self.fabricController.GetDb())
+	}
+
+	runCtx, cancelRun := context.WithCancel(ctx)
+	defer cancelRun()
+
+	shutdownDone := make(chan struct{})
+	go func() {
+		defer close(shutdownDone)
+		<-runCtx.Done()
+		pfxlog.Logger().Info("context cancelled, shutting down")
+		self.edgeController.Shutdown()
+		self.fabricController.Shutdown()
+		pfxlog.Logger().Info("shutdown complete")
+	}()
 
 	self.edgeController.Run()
-	if err := self.fabricController.Run(); err != nil {
-		cause := formatRootCause(err)
-		startLogger.WithError(err).
+	runErr := self.fabricController.Run()
+	cancelRun()
+	<-shutdownDone
+	if runErr != nil && ctx.Err() == nil {
+		cause := formatRootCause(runErr)
+		startLogger.WithError(runErr).
 			WithField("cause", cause).
 			Errorf("fabric controller exited with error (cause: %s)", cause)
-		os.Exit(1)
+		return runErr
 	}
-}
-
-func (self *ControllerAction) waitForShutdown(ctx context.Context) {
-	ch := make(chan os.Signal, 1)
-	signal.Notify(ch, os.Interrupt, syscall.SIGTERM)
-	defer signal.Stop(ch)
-
-	pfxlog.Logger().Info("waiting for shutdown signal or context cancel")
-
-	select {
-	case sig := <-ch:
-		pfxlog.Logger().Infof("received signal: %v", sig)
-	case <-ctx.Done():
-		pfxlog.Logger().Info("context cancelled, shutting down")
-	}
-
-	self.edgeController.Shutdown()
-	self.fabricController.Shutdown()
-
-	pfxlog.Logger().Info("shutdown complete")
+	return nil
 }

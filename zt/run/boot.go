@@ -1,6 +1,7 @@
 package run
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
@@ -8,11 +9,15 @@ import (
 	"io/fs"
 	"net"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"sync"
+	"syscall"
 	"time"
 
 	"github.com/hanzozt/sdk-golang/zt"
+	"github.com/hanzozt/storage/boltz"
 	"github.com/hanzozt/zt/v2/common/version"
 	"github.com/hanzozt/zt/v2/controller"
 	"github.com/hanzozt/zt/v2/controller/change"
@@ -21,6 +26,7 @@ import (
 	"github.com/hanzozt/zt/v2/controller/fields"
 	"github.com/hanzozt/zt/v2/controller/model"
 	"github.com/hanzozt/zt/v2/controller/models"
+	"github.com/hanzozt/zt/v2/controller/quasarha"
 	"github.com/hanzozt/zt/v2/controller/server"
 	"github.com/hanzozt/zt/v2/router/enroll"
 	"github.com/hanzozt/zt/v2/router/env"
@@ -44,6 +50,7 @@ const (
 	iamJwks     = "ZT_IAM_JWKS"
 	iamAudience = "ZT_IAM_AUDIENCE"
 	iamAdmins   = "ZT_IAM_ADMINS"
+	edgeConfig  = "ZT_EDGE_CONFIG"
 
 	// iam names the ext-jwt signer and the auth policy that admits only it.
 	iam = "iam"
@@ -105,12 +112,136 @@ func Controller(cmd *cobra.Command, opts Options) error {
 		return err
 	}
 
+	edgeCfg := strings.TrimSpace(os.Getenv(edgeConfig))
+
+	if quasarha.Enabled() {
+		haCfg, err := quasarha.ConfigFromEnv()
+		if err != nil {
+			return err
+		}
+		dbPath, err := quasarha.DBPathFromConfig(cfg)
+		if err != nil {
+			return err
+		}
+		sup, err := quasarha.NewSupervisor(haCfg, dbPath)
+		if err != nil {
+			return err
+		}
+		sigCtx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+
+		ctrlOpts := opts
+		if edgeCfg != "" {
+			// Always-on in-process edge router owns the CLI agent socket so both
+			// standby and leader nodes answer `zt agent stats --pid 1` without collision.
+			ctrlOpts.CliAgentEnabled = false
+		}
+		ctrlFn := func(ctx context.Context) error {
+			return sup.Run(ctx, func(leaderCtx context.Context, onDBReady func(db boltz.Db)) error {
+				if err := seed(cfg, issuer, jwks, os.Getenv(iamAudience), admins, os.Getenv(constants.RouterNameVarName), home); err != nil {
+					return err
+				}
+				return (&ControllerAction{Options: ctrlOpts}).RunWithContext(leaderCtx, cfg, onDBReady)
+			})
+		}
+		if edgeCfg == "" {
+			return ctrlFn(sigCtx)
+		}
+		routerFn := func(ctx context.Context) error {
+			return runInProcessEdgeRouter(ctx, edgeCfg, opts)
+		}
+		return runUnifiedControllerAndRouter(sigCtx, ctrlFn, routerFn)
+	}
+
+	if edgeCfg != "" {
+		sigCtx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+		ctrlOpts := opts
+		ctrlOpts.CliAgentEnabled = false
+		ctrlFn := func(ctx context.Context) error {
+			if err := seed(cfg, issuer, jwks, os.Getenv(iamAudience), admins, os.Getenv(constants.RouterNameVarName), home); err != nil {
+				return err
+			}
+			return (&ControllerAction{Options: ctrlOpts}).RunWithContext(ctx, cfg, nil)
+		}
+		routerFn := func(ctx context.Context) error {
+			return runInProcessEdgeRouter(ctx, edgeCfg, opts)
+		}
+		return runUnifiedControllerAndRouter(sigCtx, ctrlFn, routerFn)
+	}
+
 	if err := seed(cfg, issuer, jwks, os.Getenv(iamAudience), admins, os.Getenv(constants.RouterNameVarName), home); err != nil {
 		return err
 	}
 
 	(&ControllerAction{Options: opts}).Run(cmd, []string{cfg})
 	return nil
+}
+
+// runInProcessEdgeRouter keeps the node-local edge router running continuously
+// alongside the active-standby controller supervisor until ctx is cancelled.
+func runInProcessEdgeRouter(ctx context.Context, cfgPath string, opts Options) error {
+	for {
+		if ctx.Err() != nil {
+			return nil
+		}
+		err := (&RouterAction{Options: opts}).RunWithContext(ctx, cfgPath)
+		if ctx.Err() != nil {
+			return nil
+		}
+		if err != nil {
+			pfxlog.Logger().WithError(err).WithField("config", cfgPath).Warn("in-process edge router exited; restarting in 2s")
+		}
+		t := time.NewTimer(2 * time.Second)
+		select {
+		case <-ctx.Done():
+			t.Stop()
+			return nil
+		case <-t.C:
+		}
+	}
+}
+
+// runUnifiedControllerAndRouter supervises both the in-process edge router and
+// controller concurrently under one shared cancellation context.
+func runUnifiedControllerAndRouter(ctx context.Context, ctrlFn, routerFn func(context.Context) error) error {
+	runCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	var (
+		wg      sync.WaitGroup
+		errMu   sync.Mutex
+		firstEr error
+	)
+	recordErr := func(err error) {
+		if err == nil {
+			return
+		}
+		errMu.Lock()
+		if firstEr == nil {
+			firstEr = err
+		}
+		errMu.Unlock()
+	}
+
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		if err := routerFn(runCtx); err != nil && runCtx.Err() == nil {
+			recordErr(err)
+			cancel()
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		if err := ctrlFn(runCtx); err != nil && runCtx.Err() == nil {
+			recordErr(err)
+			cancel()
+		}
+	}()
+
+	wg.Wait()
+	return firstEr
 }
 
 // Router runs the router role beside its controller. Until the router holds a
