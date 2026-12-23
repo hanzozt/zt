@@ -34,11 +34,16 @@ type Supervisor struct {
 // NewSupervisor creates a Supervisor wired to hanzod's `/v1/ha/leases` HTTP API
 // and `:9182` Pure-PQ mTLS 1.3 Quasar ZAP coordination port.
 func NewSupervisor(cfg Config, dbPath string) (*Supervisor, error) {
-	leaseClient, err := NewHanzodLeaseClient(cfg)
+	tlsCfg, err := LoadPurePQTLSConfig(cfg.QuasarTLSDir, cfg.QuasarServerName)
 	if err != nil {
 		return nil, err
 	}
-	tlsCfg, err := LoadPurePQTLSConfig(cfg.QuasarTLSDir, cfg.QuasarServerName)
+	var leaseClient LeaseStore
+	if IsZAPLeaseEndpoints(cfg.Endpoints) {
+		leaseClient, err = NewQuasarZAPLeaseClient(cfg, tlsCfg)
+	} else {
+		leaseClient, err = NewHanzodLeaseClient(cfg)
+	}
 	if err != nil {
 		return nil, err
 	}
