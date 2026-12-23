@@ -18,7 +18,6 @@ package main
 
 import (
 	"github.com/hanzozt/transport/v2"
-	"github.com/hanzozt/transport/v2/dtls"
 	"github.com/hanzozt/transport/v2/tcp"
 	"github.com/hanzozt/transport/v2/tls"
 	"github.com/hanzozt/transport/v2/transwarp"
@@ -38,7 +37,6 @@ func init() {
 	pfxlog.GlobalInit(logrus.InfoLevel, options)
 
 	transport.AddAddressParser(tls.AddressParser{})
-	transport.AddAddressParser(dtls.AddressParser{})
 	transport.AddAddressParser(tcp.AddressParser{})
 	transport.AddAddressParser(transwarp.AddressParser{})
 	transport.AddAddressParser(transwarptls.AddressParser{})

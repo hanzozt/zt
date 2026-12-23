@@ -19,12 +19,10 @@ package handler_ctrl
 import (
 	"crypto/sha1"
 	"crypto/x509"
-	"errors"
 	"fmt"
 	"time"
 
 	"github.com/hanzozt/channel/v4"
-	"github.com/hanzozt/foundation/v2/stringz"
 	"github.com/hanzozt/identity"
 	"github.com/hanzozt/zt/v2/controller/network"
 	"github.com/michaelquigley/pfxlog"
@@ -64,33 +62,17 @@ func (self *ConnectHandler) HandleConnection(hello *channel.Hello, certificates 
 		KeyUsages:     []x509.ExtKeyUsage{x509.ExtKeyUsageAny},
 	}
 
-	var validFingerPrints []string
-	var errorList []error
-
-	for _, cert := range certificates {
-		if cert.IsCA {
-			opts.Intermediates.AddCert(cert)
-		}
+	// TLS proves possession of the leaf only. Every other presented
+	// certificate is an untrusted intermediate, never an identity.
+	for _, cert := range certificates[1:] {
+		opts.Intermediates.AddCert(cert)
 	}
-
-	for i, cert := range certificates {
-		if !cert.IsCA {
-			if _, err := cert.Verify(opts); err == nil {
-				fingerprint := fmt.Sprintf("%x", sha1.Sum(cert.Raw))
-				validFingerPrints = append(validFingerPrints, fingerprint)
-				log.Debugf("%d): peer certificate fingerprint [%s]", i, fingerprint)
-				log.Debugf("%d): peer common name [%s]", i, cert.Subject.CommonName)
-			} else {
-				errorList = append(errorList, err)
-			}
-		}
+	leaf := certificates[0]
+	if _, err := leaf.Verify(opts); err != nil {
+		return fmt.Errorf("router certificate does not verify, routerId: %v: %w", id, err)
 	}
-
-	if len(validFingerPrints) == 0 && len(errorList) > 0 {
-		return errors.Join(errorList...)
-	}
-
-	log.Debugf("peer has [%d] valid certificates out of [%v] submitted", len(validFingerPrints), len(certificates))
+	fingerprint := fmt.Sprintf("%x", sha1.Sum(leaf.Raw))
+	log.Debugf("peer certificate fingerprint [%s], common name [%s]", fingerprint, leaf.Subject.CommonName)
 
 	if router := self.network.GetConnectedRouter(id); router != nil {
 		if time.Since(router.ConnectTime) < self.network.GetOptions().RouterConnectChurnLimit {
@@ -105,9 +87,9 @@ func (self *ConnectHandler) HandleConnection(hello *channel.Hello, certificates 
 			log.Error("router enrollment incomplete")
 			return fmt.Errorf("router enrollment incomplete, routerId: %v", id)
 		}
-		if !stringz.Contains(validFingerPrints, *r.Fingerprint) {
-			log.WithField("fp", *r.Fingerprint).WithField("givenFps", validFingerPrints).Error("router fingerprint mismatch")
-			return fmt.Errorf("incorrect fingerprint/unenrolled router, routerId: %v, given fingerprints: %v", id, validFingerPrints)
+		if *r.Fingerprint != fingerprint {
+			log.WithField("fp", *r.Fingerprint).WithField("givenFp", fingerprint).Error("router fingerprint mismatch")
+			return fmt.Errorf("incorrect fingerprint/unenrolled router, routerId: %v, given fingerprint: %v", id, fingerprint)
 		}
 		if r.Disabled {
 			log.Error("router disabled")

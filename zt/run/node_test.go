@@ -2,6 +2,8 @@ package run
 
 import (
 	"context"
+	"net"
+	"path/filepath"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -11,27 +13,15 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestEnsureRouterBindPointFactoryPreservesControllerFactory(t *testing.T) {
-	orig := append([]xweb.BindPointListenerFactory(nil), xweb.BindPointListenerFactoryRegistry...)
-	defer func() { xweb.BindPointListenerFactoryRegistry = orig }()
-
-	// When controller factory is already registered, router must NOT append a second
-	// factory (otherwise xweb.Server.Start attempts to bind :1280 twice).
-	xweb.BindPointListenerFactoryRegistry = []xweb.BindPointListenerFactory{
-		&bindpoints.BindPointListenerFactory{},
-	}
-	ensureRouterBindPointFactory()
+// The controller package's init registers the one bind-point factory; the
+// in-process router must not add another, or xweb opens every bind point twice
+// and Server.Start panics ("handler for protocol[h2] already exists").
+func TestOneBindPointFactory(t *testing.T) {
+	err := (&RouterAction{}).RunWithContext(context.Background(), filepath.Join(t.TempDir(), "absent.yaml"))
+	require.Error(t, err)
 	require.Len(t, xweb.BindPointListenerFactoryRegistry, 1)
-	_, hasCtrl := xweb.BindPointListenerFactoryRegistry[0].(*bindpoints.BindPointListenerFactory)
-	require.True(t, hasCtrl, "controller BindPointListenerFactory must remain the sole factory")
-
-	// When empty (standalone router), legacy factory is registered once.
-	xweb.BindPointListenerFactoryRegistry = nil
-	ensureRouterBindPointFactory()
-	ensureRouterBindPointFactory()
-	require.Len(t, xweb.BindPointListenerFactoryRegistry, 1)
-	_, hasRouter := xweb.BindPointListenerFactoryRegistry[0].(*bindpoints.LegacyBindPointListenerFactory)
-	require.True(t, hasRouter, "standalone router must register LegacyBindPointListenerFactory")
+	_, ok := xweb.BindPointListenerFactoryRegistry[0].(*bindpoints.BindPointListenerFactory)
+	require.True(t, ok)
 }
 
 func TestUnifiedControllerAndRouterLifecycle(t *testing.T) {
@@ -66,4 +56,23 @@ func TestUnifiedControllerAndRouterLifecycle(t *testing.T) {
 	require.NoError(t, <-done)
 	require.True(t, routerStopped.Load())
 	require.True(t, ctrlStopped.Load())
+}
+
+func TestListenersAccept(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	_, open, _ := net.SplitHostPort(ln.Addr().String())
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			_ = c.Close()
+		}
+	}()
+	require.NoError(t, listenersAccept(open)(context.Background()))
+
+	require.NoError(t, ln.Close())
+	require.Error(t, listenersAccept(open)(context.Background()))
 }

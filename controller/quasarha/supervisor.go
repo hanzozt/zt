@@ -29,6 +29,15 @@ type Supervisor struct {
 	dbPath    string
 	now       func() time.Time
 	log       *logrus.Entry
+	healthy   func(ctx context.Context) error
+}
+
+// WithHealth sets the check the leader runs before each lease renew. A leader
+// whose controller fails it for half a lease TTL gives the lease up, so a
+// controller that is up but not serving cannot hold the mesh.
+func (s *Supervisor) WithHealth(check func(ctx context.Context) error) *Supervisor {
+	s.healthy = check
+	return s
 }
 
 // NewSupervisor creates a Supervisor wired to hanzod's `/v1/ha/leases` HTTP API
@@ -132,11 +141,17 @@ func (s *Supervisor) Run(ctx context.Context, runActive ActiveRunner) error {
 			"mod_rev": rec.ModRev,
 		}).Info("acquired hanzod Quasar controller leader lease")
 
-		if err := s.runAsLeader(ctx, rec, runActive); err != nil {
+		err = s.runAsLeader(ctx, rec, runActive)
+		if err != nil {
 			s.log.WithError(err).Warn("active leader term ended")
 		}
 
 		if ctx.Err() != nil {
+			return nil
+		}
+		// A node that gave the lease up because its controller stopped serving
+		// waits a full TTL so a healthy standby takes it first.
+		if errors.Is(err, ErrUnserved) && !sleepCtx(ctx, s.cfg.LeaseTTL) {
 			return nil
 		}
 		// Brief cool-down after demotion so sockets close cleanly before re-entering standby.
@@ -168,6 +183,8 @@ func (s *Supervisor) runAsLeader(parentCtx context.Context, initial LeaseRecord,
 		dirty       atomic.Bool
 		lastSentSHA string
 		fenced      atomic.Bool
+		dbReadyAt   atomic.Int64
+		unserved    atomic.Bool
 	)
 	// Trigger an initial snapshot push once DB is ready so fresh clusters publish immediately.
 	dirty.Store(true)
@@ -232,6 +249,7 @@ func (s *Supervisor) runAsLeader(parentCtx context.Context, initial LeaseRecord,
 		if safetyMargin < time.Second {
 			safetyMargin = time.Second
 		}
+		var sickSince time.Time
 
 		for {
 			select {
@@ -240,6 +258,12 @@ func (s *Supervisor) runAsLeader(parentCtx context.Context, initial LeaseRecord,
 			case <-leaderCtx.Done():
 				return
 			case <-ticker.C:
+				if s.unservedTooLong(leaderCtx, dbReadyAt.Load(), &sickSince) {
+					unserved.Store(true)
+					cancelLeader()
+					return
+				}
+
 				heldMu.Lock()
 				cur := held
 				heldMu.Unlock()
@@ -310,6 +334,7 @@ func (s *Supervisor) runAsLeader(parentCtx context.Context, initial LeaseRecord,
 		dbMu.Lock()
 		activeDB = db
 		dbMu.Unlock()
+		dbReadyAt.Store(s.now().UnixNano())
 		db.AddTxCompleteListener(func(_ boltz.MutateContext) {
 			dirty.Store(true)
 		})
@@ -335,7 +360,42 @@ func (s *Supervisor) runAsLeader(parentCtx context.Context, initial LeaseRecord,
 		}
 		cancel()
 	}
+	if unserved.Load() {
+		return ErrUnserved
+	}
 	return runErr
+}
+
+// ErrUnserved ends a leader term whose controller stopped serving.
+var ErrUnserved = errors.New("quasarha: local controller not serving")
+
+// unservedTooLong runs the health check once the controller has had a lease TTL
+// to start serving. It reports true when the check has failed continuously for
+// half a lease TTL; the caller then demotes and releases the lease.
+func (s *Supervisor) unservedTooLong(ctx context.Context, readyAt int64, sickSince *time.Time) bool {
+	if s.healthy == nil || readyAt == 0 {
+		return false
+	}
+	now := s.now()
+	if now.Sub(time.Unix(0, readyAt)) < s.cfg.LeaseTTL {
+		return false
+	}
+	hctx, cancel := context.WithTimeout(ctx, s.cfg.RPCTimeout)
+	err := s.healthy(hctx)
+	cancel()
+	if err == nil {
+		*sickSince = time.Time{}
+		return false
+	}
+	if sickSince.IsZero() {
+		*sickSince = now
+	}
+	s.log.WithError(err).WithField("since", sickSince.UTC()).Warn("local controller is not serving")
+	if now.Sub(*sickSince) < s.cfg.LeaseTTL/2 {
+		return false
+	}
+	s.log.Error("local controller not serving for half a lease TTL; releasing the lease")
+	return true
 }
 
 func (s *Supervisor) restoreBeforeBoot(ctx context.Context) error {

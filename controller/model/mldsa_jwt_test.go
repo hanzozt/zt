@@ -136,12 +136,13 @@ func TestMLDSA_JWKSResolveAndVerifyAllParameterSets(t *testing.T) {
 		kid    string
 		method jwt.SigningMethod
 		key    any
+		ok     bool
 	}{
-		{"MLDSA44", "cert-mldsa44", SigningMethodMLDSA44, sk44},
-		{"MLDSA65", "cert-mldsa65", SigningMethodMLDSA65, sk65},
-		{"MLDSA87", "cert-mldsa87", SigningMethodMLDSA87, sk87},
-		{"ML-DSA-65 alias", "cert-mldsa65", jwt.GetSigningMethod("ML-DSA-65"), sk65},
-		{"RS256 preserved", "cert-hanzo", jwt.SigningMethodRS256, rsaKey},
+		{"MLDSA44 refused", "cert-mldsa44", SigningMethodMLDSA44, sk44, false},
+		{"MLDSA65", "cert-mldsa65", SigningMethodMLDSA65, sk65, true},
+		{"MLDSA87 refused", "cert-mldsa87", SigningMethodMLDSA87, sk87, false},
+		{"ML-DSA-65 alias", "cert-mldsa65", jwt.GetSigningMethod("ML-DSA-65"), sk65, true},
+		{"RS256 refused", "cert-hanzo", jwt.SigningMethodRS256, rsaKey, false},
 	}
 
 	for _, tc := range cases {
@@ -156,6 +157,14 @@ func TestMLDSA_JWKSResolveAndVerifyAllParameterSets(t *testing.T) {
 			tok.Header["kid"] = tc.kid
 			signed, err := tok.SignedString(tc.key)
 			req.NoError(err)
+
+			if !tc.ok {
+				_, err = cache.VerifyTokenByInspection(signed)
+				req.Error(err)
+				_, err = extIssuer.VerifyToken(signed)
+				req.Error(err)
+				return
+			}
 
 			// Verify via TokenIssuerCache.VerifyTokenByInspection
 			res, err := cache.VerifyTokenByInspection(signed)

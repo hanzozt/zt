@@ -54,15 +54,11 @@ func (self *ConnectionHandler) HandleConnection(hello *channel.Hello, certificat
 		}
 	}
 
-	var errorList []error
-
-	for _, cert := range certificates {
-		if _, err := cert.Verify(opts); err == nil {
-			return nil
-		} else {
-			errorList = append(errorList, err)
-		}
+	// TLS proves possession of the leaf only. Every other presented
+	// certificate is an untrusted intermediate, never an identity.
+	for _, cert := range certificates[1:] {
+		opts.Intermediates.AddCert(cert)
 	}
-
-	return errors.Join(errorList...)
+	_, err := certificates[0].Verify(opts)
+	return err
 }

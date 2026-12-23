@@ -4,6 +4,7 @@
 package quasarha
 
 import (
+	"errors"
 	"bytes"
 	"context"
 	"crypto/mldsa"
@@ -624,5 +625,77 @@ func TestSupervisor_GracefulHandoffAndFailClosedDemotion(t *testing.T) {
 	require.Eventually(t, bDemoted.Load, 4*time.Second, 50*time.Millisecond, "node-b must demote fail-closed on quorum loss")
 
 	cancelB()
+	require.NoError(t, <-doneB)
+}
+
+// A leader whose controller is up but not serving gives the lease up, and a
+// healthy standby takes it.
+func TestSupervisor_UnservedLeaderHandsOff(t *testing.T) {
+	leases := newMemLeaseStore()
+	snaps := newMemSnapshotStore()
+	cfg := Config{
+		LeaseKey:         DefaultLeaseKey,
+		SnapshotPath:     DefaultSnapshotPath,
+		LeaseTTL:         600 * time.Millisecond,
+		RenewInterval:    50 * time.Millisecond,
+		AcquireInterval:  20 * time.Millisecond,
+		SnapshotInterval: time.Hour,
+		RPCTimeout:       time.Second,
+	}
+	cfgA, cfgB := cfg, cfg
+	cfgA.NodeID, cfgA.NodeAddr = "node-a", "10.0.0.1:6262"
+	cfgB.NodeID, cfgB.NodeAddr = "node-b", "10.0.0.2:6262"
+
+	sick := errors.New("edge api refused")
+	supA := NewSupervisorWithStores(cfgA, filepath.Join(t.TempDir(), "ctrl.db"), leases, snaps).
+		WithHealth(func(context.Context) error { return sick })
+	supB := NewSupervisorWithStores(cfgB, filepath.Join(t.TempDir(), "ctrl.db"), leases, snaps).
+		WithHealth(func(context.Context) error { return nil })
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	run := func(sup *Supervisor, path string, led chan<- struct{}) chan error {
+		done := make(chan error, 1)
+		go func() {
+			done <- sup.Run(ctx, func(leaderCtx context.Context, onDBReady func(db boltz.Db)) error {
+				bdb, err := bbolt.Open(path, 0o600, nil)
+				if err != nil {
+					return err
+				}
+				defer bdb.Close()
+				onDBReady(&fakeBoltzDB{bdb: bdb})
+				select {
+				case led <- struct{}{}:
+				default:
+				}
+				<-leaderCtx.Done()
+				return nil
+			})
+		}()
+		return done
+	}
+
+	aLed := make(chan struct{}, 1)
+	bLed := make(chan struct{}, 1)
+	doneA := run(supA, filepath.Join(t.TempDir(), "a.db"), aLed)
+	select {
+	case <-aLed:
+	case <-time.After(2 * time.Second):
+		t.Fatal("node-a never led")
+	}
+	doneB := run(supB, filepath.Join(t.TempDir(), "b.db"), bLed)
+
+	select {
+	case <-bLed:
+	case <-time.After(5 * time.Second):
+		t.Fatal("node-b never took the lease from an unserved leader")
+	}
+	rec, err := leases.Get(ctx, DefaultLeaseKey)
+	require.NoError(t, err)
+	require.Equal(t, "node-b", rec.Lease.Node)
+
+	cancel()
+	require.NoError(t, <-doneA)
 	require.NoError(t, <-doneB)
 }

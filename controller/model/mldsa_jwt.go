@@ -45,17 +45,10 @@ const (
 // ErrUnsupportedP256 is returned when a P-256 / ES256 key or token is encountered.
 var ErrUnsupportedP256 = errors.New("unsupported elliptic curve: P-256 is rejected")
 
-// extJwtValidMethods is the explicit allowlist of JWT signing algorithms accepted
-// from external JWT signers: FIPS 204 ML-DSA (44/65/87), classical RSA (RS*/PS*),
-// higher-strength ECDSA (ES384/ES512), and EdDSA. ES256 (P-256), HMAC, and none are rejected.
-var extJwtValidMethods = []string{
-	AlgMLDSA44, AlgMLDSA65, AlgMLDSA87,
-	"ML-DSA-44", "ML-DSA-65", "ML-DSA-87",
-	"RS256", "RS384", "RS512",
-	"PS256", "PS384", "PS512",
-	"ES384", "ES512",
-	"EdDSA",
-}
+// extJwtValidMethods is the allowlist of JWT algorithms accepted from external
+// JWT signers. Hanzo IAM signs with FIPS 204 ML-DSA-65 only, so that is the only
+// algorithm accepted; every classical algorithm and every other ML-DSA set is refused.
+var extJwtValidMethods = []string{AlgMLDSA65, "ML-DSA-65"}
 
 // SigningMethodMLDSA44, SigningMethodMLDSA65, and SigningMethodMLDSA87 implement
 // jwt.SigningMethod for FIPS 204 ML-DSA parameter sets (delegated to controller/jwtsigner).

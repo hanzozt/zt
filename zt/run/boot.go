@@ -127,6 +127,7 @@ func Controller(cmd *cobra.Command, opts Options) error {
 		if err != nil {
 			return err
 		}
+		sup.WithHealth(listenersAccept(apiPort, ctrlPort))
 		sigCtx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
 

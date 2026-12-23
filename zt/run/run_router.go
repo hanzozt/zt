@@ -21,35 +21,14 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
-	"sync"
 	"syscall"
 
-	"github.com/hanzozt/xweb/v3"
-	"github.com/hanzozt/zt/v2/common/bindpoints"
 	"github.com/hanzozt/zt/v2/common/version"
 	"github.com/hanzozt/zt/v2/router"
 	"github.com/hanzozt/zt/v2/router/env"
 	"github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
 )
-
-var routerBindPointMu sync.Mutex
-
-// ensureRouterBindPointFactory registers the router's legacy bind-point factory
-// only when no factory is already registered. Registering a second factory when
-// an in-process controller already registered BindPointListenerFactory causes
-// xweb.Server.Start() to open every bind point twice ("handler for protocol[h2]
-// already exists").
-func ensureRouterBindPointFactory() {
-	routerBindPointMu.Lock()
-	defer routerBindPointMu.Unlock()
-	if len(xweb.BindPointListenerFactoryRegistry) > 0 {
-		return
-	}
-	xweb.BindPointListenerFactoryRegistry = []xweb.BindPointListenerFactory{
-		&bindpoints.LegacyBindPointListenerFactory{},
-	}
-}
 
 func NewRunRouterCmd() *cobra.Command {
 	action := &RouterAction{}
@@ -90,7 +69,6 @@ func (self *RouterAction) Run(cmd *cobra.Command, args []string) {
 // RunWithContext runs one router lifecycle bound to ctx and shuts down cleanly
 // when ctx is cancelled. Safe to run concurrently alongside an in-process controller.
 func (self *RouterAction) RunWithContext(ctx context.Context, cfgPath string) error {
-	ensureRouterBindPointFactory()
 	startLogger := logrus.WithField("version", version.GetVersion()).
 		WithField("go-version", version.GetGoVersion()).
 		WithField("os", version.GetOS()).
