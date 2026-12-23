@@ -244,7 +244,8 @@ func (s *Supervisor) runAsLeader(parentCtx context.Context, initial LeaseRecord,
 				cur := held
 				heldMu.Unlock()
 
-				rctx, cancel := context.WithTimeout(leaderCtx, s.cfg.RPCTimeout)
+				// a renew must return early enough to leave time to demote before expiry
+				rctx, cancel := context.WithTimeout(leaderCtx, min(s.cfg.RPCTimeout, safetyMargin/2))
 				next, err := Renew(rctx, s.leases, cur, s.cfg.LeaseTTL, s.now())
 				cancel()
 				if err == nil {
