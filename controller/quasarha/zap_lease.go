@@ -95,6 +95,10 @@ type QuasarZAPLeaseClient struct {
 	mu     sync.Mutex
 	idx    int
 	corrID atomic.Uint32
+
+	connMu   sync.Mutex
+	conn     net.Conn
+	connAddr string
 }
 
 // NewQuasarZAPLeaseClient creates a native binary Pure-PQ ZAP LeaseStore.
@@ -188,39 +192,66 @@ func (c *QuasarZAPLeaseClient) doRPC(ctx context.Context, reqOp, expectedRespOp 
 	return zapLeaseWireResp{}, fmt.Errorf("%w: %v", ErrQuorumLost, lastErr)
 }
 
-func (c *QuasarZAPLeaseClient) doSingle(ctx context.Context, addr string, reqOp, expectedRespOp uint16, payload []byte) (zapLeaseWireResp, error) {
+func (c *QuasarZAPLeaseClient) closeConnLocked() {
+	if c.conn != nil {
+		_ = c.conn.Close()
+		c.conn = nil
+		c.connAddr = ""
+	}
+}
+
+// Close closes any cached persistent Pure-PQ ZAP connection.
+func (c *QuasarZAPLeaseClient) Close() error {
+	c.connMu.Lock()
+	c.closeConnLocked()
+	c.connMu.Unlock()
+	return nil
+}
+
+func (c *QuasarZAPLeaseClient) dialConnLocked(ctx context.Context, addr string) (net.Conn, error) {
 	deadline := time.Now().Add(c.timeout)
 	if dl, ok := ctx.Deadline(); ok && dl.Before(deadline) {
 		deadline = dl
 	}
 	dialer := &tls.Dialer{
-		NetDialer: &net.Dialer{Timeout: c.timeout},
+		NetDialer: &net.Dialer{Timeout: c.timeout, KeepAlive: 30 * time.Second},
 		Config:    c.tlsConfig.Clone(),
 	}
 	conn, err := dialer.DialContext(ctx, "tcp", addr)
 	if err != nil {
-		return zapLeaseWireResp{}, fmt.Errorf("dial Pure-PQ ZAP: %w", err)
+		return nil, fmt.Errorf("dial Pure-PQ ZAP: %w", err)
 	}
-	defer conn.Close()
 	_ = conn.SetDeadline(deadline)
-
 	if err := writeLEFrame(conn, encodeZAPNodeIDHandshake(c.nodeID)); err != nil {
-		return zapLeaseWireResp{}, fmt.Errorf("send ZAP handshake: %w", err)
+		_ = conn.Close()
+		return nil, fmt.Errorf("write ZAP handshake: %w", err)
 	}
 	peerHS, err := readLEFrame(conn)
 	if err != nil {
-		return zapLeaseWireResp{}, fmt.Errorf("read ZAP handshake: %w", err)
+		_ = conn.Close()
+		return nil, fmt.Errorf("read ZAP handshake: %w", err)
 	}
 	if _, ok := decodeZAPNodeIDHandshake(peerHS); !ok {
-		return zapLeaseWireResp{}, errors.New("invalid ZAP peer handshake")
+		_ = conn.Close()
+		return nil, errors.New("invalid ZAP peer handshake")
 	}
+	_ = conn.SetDeadline(time.Time{})
+	return conn, nil
+}
+
+func (c *QuasarZAPLeaseClient) exchangeLocked(ctx context.Context, conn net.Conn, reqOp, expectedRespOp uint16, payload []byte) (zapLeaseWireResp, error) {
+	deadline := time.Now().Add(c.timeout)
+	if dl, ok := ctx.Deadline(); ok && dl.Before(deadline) {
+		deadline = dl
+	}
+	_ = conn.SetDeadline(deadline)
+	defer func() { _ = conn.SetDeadline(time.Time{}) }()
 
 	corrID := c.corrID.Add(1)
 	frame := wrapZAPCorrelated(corrID, zapReqFlagReq, encodeZAPRaw(reqOp, payload))
 	if err := writeLEFrame(conn, frame); err != nil {
-		return zapLeaseWireResp{}, fmt.Errorf("send ZAP lease req 0x%x: %w", reqOp, err)
+		return zapLeaseWireResp{}, fmt.Errorf("write ZAP lease req 0x%x: %w", reqOp, err)
 	}
-
 	for {
 		raw, err := readLEFrame(conn)
 		if err != nil {
@@ -243,6 +274,35 @@ func (c *QuasarZAPLeaseClient) doSingle(ctx context.Context, addr string, reqOp,
 		}
 		return parsed, nil
 	}
+}
+
+func (c *QuasarZAPLeaseClient) doSingle(ctx context.Context, addr string, reqOp, expectedRespOp uint16, payload []byte) (zapLeaseWireResp, error) {
+	c.connMu.Lock()
+	defer c.connMu.Unlock()
+
+	for attempt := 0; attempt < 2; attempt++ {
+		reused := false
+		if c.conn == nil || c.connAddr != addr {
+			c.closeConnLocked()
+			conn, err := c.dialConnLocked(ctx, addr)
+			if err != nil {
+				return zapLeaseWireResp{}, err
+			}
+			c.conn = conn
+			c.connAddr = addr
+		} else {
+			reused = true
+		}
+		resp, err := c.exchangeLocked(ctx, c.conn, reqOp, expectedRespOp, payload)
+		if err == nil {
+			return resp, nil
+		}
+		c.closeConnLocked()
+		if !reused || ctx.Err() != nil {
+			return zapLeaseWireResp{}, err
+		}
+	}
+	return zapLeaseWireResp{}, errors.New("zap lease rpc failed after reconnect")
 }
 
 func decodeZAPLeaseRecord(resp zapLeaseWireResp) (LeaseRecord, error) {
