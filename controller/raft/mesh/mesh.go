@@ -524,9 +524,9 @@ func (self *impl) GetOrConnectPeer(address string, timeout time.Duration) (*Peer
 }
 
 // peerSigningCerts returns the signing certificate a dialing peer names in its hello headers, provided it
-// carries that peer's SPIFFE id and chains to this controller's CA. The peer's TLS client certificate is
-// not a signing certificate.
-func peerSigningCerts(caPool *identity.CaPool, header []byte, peerId string) []*x509.Certificate {
+// carries that peer's SPIFFE id and is a server certificate under this controller's CA bundle, by way of
+// any intermediates the peer presented. The peer's TLS client certificate is not a signing certificate.
+func peerSigningCerts(roots *x509.CertPool, presented []*x509.Certificate, header []byte, peerId string) []*x509.Certificate {
 	cert, err := x509.ParseCertificate(header)
 
 	if err == nil {
@@ -537,7 +537,16 @@ func peerSigningCerts(caPool *identity.CaPool, header []byte, peerId string) []*
 	}
 
 	if err == nil {
-		_, err = caPool.VerifyToRoot(cert)
+		intermediates := x509.NewCertPool()
+		for i := 1; i < len(presented); i++ {
+			intermediates.AddCert(presented[i])
+		}
+
+		_, err = cert.Verify(x509.VerifyOptions{
+			Roots:         roots,
+			Intermediates: intermediates,
+			KeyUsages:     []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		})
 	}
 
 	if err != nil {
@@ -826,7 +835,7 @@ func (self *impl) AcceptUnderlay(underlay channel.Underlay) error {
 			return errors.Wrap(err, "can't decode version from returned from dialing peer")
 		}
 
-		peer.SigningCerts = peerSigningCerts(self.env.GetNodeId().CaPool(), ch.Underlay().Headers()[SigningCertHeader], id)
+		peer.SigningCerts = peerSigningCerts(self.env.GetNodeId().CA(), underlay.Certificates(), ch.Underlay().Headers()[SigningCertHeader], id)
 
 		apiAddressesHeader, found := ch.Underlay().Headers()[ApiAddressesHeader]
 		if found {

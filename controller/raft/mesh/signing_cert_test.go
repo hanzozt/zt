@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzozt/identity"
 	"github.com/stretchr/testify/require"
 )
 
@@ -54,15 +53,42 @@ func newControllerCert(t *testing.T, id string, ca *x509.Certificate, caKey *ecd
 	return cert
 }
 
+func pool(certs ...*x509.Certificate) *x509.CertPool {
+	result := x509.NewCertPool()
+	for _, cert := range certs {
+		result.AddCert(cert)
+	}
+	return result
+}
+
 func Test_PeerSigningCerts(t *testing.T) {
 	ca, caKey := newCa(t)
 	foreignCa, foreignKey := newCa(t)
-	caPool := identity.NewCaPool([]*x509.Certificate{ca})
 
 	server := newControllerCert(t, "ctrl2", ca, caKey)
 
-	require.Equal(t, []*x509.Certificate{server}, peerSigningCerts(caPool, server.Raw, "ctrl2"))
-	require.Empty(t, peerSigningCerts(caPool, server.Raw, "ctrl3"))
-	require.Empty(t, peerSigningCerts(caPool, newControllerCert(t, "ctrl2", foreignCa, foreignKey).Raw, "ctrl2"))
-	require.Empty(t, peerSigningCerts(caPool, nil, "ctrl2"))
+	require.Equal(t, []*x509.Certificate{server}, peerSigningCerts(pool(ca), nil, server.Raw, "ctrl2"))
+	require.Empty(t, peerSigningCerts(pool(ca), nil, server.Raw, "ctrl3"))
+	require.Empty(t, peerSigningCerts(pool(ca), nil, newControllerCert(t, "ctrl2", foreignCa, foreignKey).Raw, "ctrl2"))
+	require.Empty(t, peerSigningCerts(pool(ca), nil, nil, "ctrl2"))
+}
+
+func Test_PeerSigningCertsThroughIntermediates(t *testing.T) {
+	root, rootKey := newCa(t)
+	intermediate, intermediateKey := newCert(t, &x509.Certificate{
+		SerialNumber:          big.NewInt(3),
+		Subject:               pkix.Name{CommonName: "intermediate"},
+		IsCA:                  true,
+		BasicConstraintsValid: true,
+		KeyUsage:              x509.KeyUsageCertSign,
+	}, root, rootKey)
+
+	server := newControllerCert(t, "ctrl2", intermediate, intermediateKey)
+	client := newControllerCert(t, "ctrl2", intermediate, intermediateKey)
+
+	// a bundle holding only the intermediate
+	require.Len(t, peerSigningCerts(pool(intermediate), nil, server.Raw, "ctrl2"), 1)
+
+	// an intermediate only the peer presents
+	require.Len(t, peerSigningCerts(pool(root), []*x509.Certificate{client, intermediate}, server.Raw, "ctrl2"), 1)
 }
