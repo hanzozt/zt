@@ -523,6 +523,31 @@ func (self *impl) GetOrConnectPeer(address string, timeout time.Duration) (*Peer
 	return peer, nil
 }
 
+// peerSigningCerts returns the signing certificate a dialing peer names in its hello headers, provided it
+// carries that peer's SPIFFE id and chains to this controller's CA. The peer's TLS client certificate is
+// not a signing certificate.
+func peerSigningCerts(caPool *identity.CaPool, header []byte, peerId string) []*x509.Certificate {
+	cert, err := x509.ParseCertificate(header)
+
+	if err == nil {
+		var id string
+		if id, err = ExtractSpiffeId([]*x509.Certificate{cert}); err == nil && id != peerId {
+			err = fmt.Errorf("certificate names controller %s", id)
+		}
+	}
+
+	if err == nil {
+		_, err = caPool.VerifyToRoot(cert)
+	}
+
+	if err != nil {
+		pfxlog.Logger().WithError(err).WithField("peerId", peerId).Warn("peer named no usable signing certificate")
+		return nil
+	}
+
+	return []*x509.Certificate{cert}
+}
+
 func (self *impl) validateConnection(ch channel.Channel) error {
 	if err := self.checkClusterIds(ch); err != nil {
 		return err
@@ -801,12 +826,7 @@ func (self *impl) AcceptUnderlay(underlay channel.Underlay) error {
 			return errors.Wrap(err, "can't decode version from returned from dialing peer")
 		}
 
-		certHeader, found := ch.Underlay().Headers()[SigningCertHeader]
-		if found {
-			if cert, err := x509.ParseCertificate(certHeader); err == nil {
-				peer.SigningCerts = append(peer.SigningCerts, cert)
-			}
-		}
+		peer.SigningCerts = peerSigningCerts(self.env.GetNodeId().CaPool(), ch.Underlay().Headers()[SigningCertHeader], id)
 
 		apiAddressesHeader, found := ch.Underlay().Headers()[ApiAddressesHeader]
 		if found {
@@ -820,7 +840,6 @@ func (self *impl) AcceptUnderlay(underlay channel.Underlay) error {
 		}
 
 		peer.Version = versionInfo
-		peer.SigningCerts = []*x509.Certificate{underlay.Certificates()[0]}
 
 		binding.AddReceiveHandlerF(RaftDataType, peer.handleReceiveData)
 		binding.AddReceiveHandlerF(RaftConnectType, peer.handleReceiveConnect)
