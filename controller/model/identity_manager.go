@@ -275,6 +275,28 @@ func (self *IdentityManager) ReadDefaultAdmin() (*Identity, error) {
 	return self.ReadOneByQuery("isDefaultAdmin = true")
 }
 
+// DeleteDefaultAdmin removes the default admin, with its password authenticator
+// and sessions. The store refuses to delete an identity flagged as default
+// admin, so the flag goes first.
+func (self *IdentityManager) DeleteDefaultAdmin(ctx *change.Context) error {
+	admin, err := self.ReadDefaultAdmin()
+	if err != nil || admin == nil {
+		return err
+	}
+	store := self.env.GetStores().Identity
+	if err := self.env.GetDb().Update(ctx.NewMutateContext(), func(mc boltz.MutateContext) error {
+		entity, err := store.LoadById(mc.Tx(), admin.Id)
+		if err != nil {
+			return err
+		}
+		entity.IsDefaultAdmin = false
+		return store.Update(mc, entity, boltz.MapFieldChecker{db.FieldIdentityIsDefaultAdmin: struct{}{}})
+	}); err != nil {
+		return err
+	}
+	return self.Delete(admin.Id, ctx)
+}
+
 func (self *IdentityManager) ReadOneByQuery(query string) (*Identity, error) {
 	result, err := self.readEntityByQuery(query)
 	if err != nil {
@@ -287,6 +309,9 @@ func (self *IdentityManager) ReadOneByQuery(query string) (*Identity, error) {
 }
 
 func (self *IdentityManager) InitializeDefaultAdmin(username, password, name string) error {
+	if SuperAdminPinned() {
+		return errors.New("there is no default admin: IAM SuperAdmins administer this controller")
+	}
 	if len(username) < minDefaultAdminUsernameLength {
 		return errorz.NewFieldError(fmt.Sprintf("username must be at least %v characters", minDefaultAdminUsernameLength), "username", username)
 	}

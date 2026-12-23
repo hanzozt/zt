@@ -71,6 +71,10 @@ func MapToCurrentApiSessionRestModel(ae *env.AppEnv, rc *response.RequestContext
 	}
 	expiresAt := strfmt.DateTime(time.Time(detail.LastActivityAt).Add(sessionTimeout))
 	expirationSeconds := int64(rc.ApiSession.ExpirationDuration.Seconds())
+	if until := rc.ApiSession.AdminUntil; !until.IsZero() && until.Before(time.Time(expiresAt)) {
+		expiresAt = strfmt.DateTime(until)
+		expirationSeconds = int64(time.Until(until).Seconds())
+	}
 
 	ret := &rest_model.CurrentAPISessionDetail{
 		APISessionDetail:  *detail,

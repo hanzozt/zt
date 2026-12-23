@@ -116,15 +116,20 @@ truly global, scalable network browse over [the Hanzo AI web site](https://hanzo
 One image, `ghcr.io/hanzozt/zt`, runs either role. In production both run in one
 pod sharing a volume at `/state`: `args: [controller]` and `args: [router]`.
 
-On first boot the controller creates its PKI, config and database, then trusts
-Hanzo IAM as its only way in: an external JWT signer for `ZT_IAM_ISSUER` (keys
-from `ZT_IAM_JWKS`, identity from the token's `sub`), an auth policy admitting
-only that signer, and an admin identity for each subject in `ZT_IAM_ADMINS`.
-The database's default admin has a random password nobody holds, and password
-login is refused by policy. It also creates the edge router named by
-`ZT_ROUTER_NAME` and writes its enrollment token to `/state`; the router role
-enrolls from it over loopback and deletes it. Restarts create only what is
-missing.
+On first boot the controller creates its PKI, config and database. Every boot
+makes Hanzo IAM the only way in: an external JWT signer for `ZT_IAM_ISSUER` (keys
+from `ZT_IAM_JWKS`, identity from the token's `sub`) and an auth policy admitting
+only that signer. There is no password account.
+
+A caller administers the network when its token's `owner` is `admin` and it is
+signed by a key listed in `ZT_IAM_ADMIN_KIDS`. The first such login makes the
+identity; every login sets its admin flag from the token. The admin session ends
+when the token does. A new or lost database needs nothing else: sign in with such
+a token.
+
+It also creates the edge router named by `ZT_ROUTER_NAME` and writes its
+enrollment token to `/state`; the router role enrolls from it over loopback and
+deletes it.
 
 `zt controller --help` and `zt router --help` list every variable.
 

@@ -233,14 +233,14 @@ func (a *TokenIssuerCache) pubKeyLookup(token *jwt.Token) (interface{}, error) {
 	if tokenIssuer == nil {
 		issuers := a.GetIssuerStrings()
 		logger.WithField("knownIssuers", issuers).Error("issuer not found, issuers are bit-for-bit compared, they must match exactly")
-		return nil, apierror.NewInvalidAuth()
+		return nil, fmt.Errorf("issuer %q is not the trusted issuer", issuer)
 	}
 
 	logger = logger.WithField("issuerType", tokenIssuer.TypeName()).WithField("tokenIssuerName", tokenIssuer.Name())
 
 	if !tokenIssuer.IsEnabled() {
 		logger.Error("token issuer is disabled")
-		return nil, apierror.NewInvalidAuth()
+		return nil, errors.New("token issuer is disabled")
 	}
 
 	audiences, err := token.Claims.GetAudience()
@@ -254,7 +254,7 @@ func (a *TokenIssuerCache) pubKeyLookup(token *jwt.Token) (interface{}, error) {
 	// issues tokens to many clients, and issuer plus signature is the check.
 	if expected := tokenIssuer.ExpectedAudience(); expected != "" && !slices.Contains(audiences, expected) {
 		logger.Errorf("token audience does not match expected audience, expected %s, got %s", expected, audiences)
-		return nil, apierror.NewInvalidAuth()
+		return nil, errors.New("token audience does not match the expected audience")
 	}
 
 	_ = tokenIssuer.Resolve(false)

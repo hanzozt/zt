@@ -150,6 +150,9 @@ func (rc *RequestContext) NewChangeContext() *change.Context {
 		changeCtx.SetChangeAuthorType(change.AuthorTypeIdentity).
 			SetChangeAuthorId(rc.Identity.Id).
 			SetChangeAuthorName(rc.Identity.Name)
+		if rc.Identity.ExternalId != nil {
+			changeCtx.SetChangeAuthorSubject(*rc.Identity.ExternalId)
+		}
 	} else {
 		changeCtx.SetChangeAuthorType(change.AuthorTypeUnattributed)
 	}

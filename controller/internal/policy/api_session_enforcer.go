@@ -70,6 +70,10 @@ func (s *ApiSessionEnforcer) Run() error {
 	query := fmt.Sprintf("lastActivityAt < datetime(%s) limit %d", oldest.UTC().Format(time.RFC3339), maxDeletePerIteration)
 
 	log := pfxlog.Logger()
+
+	// A SuperAdmin's session ends with the token it was opened with, however busy.
+	s.deleteExpiredAdminSessions()
+
 	for i := 0; i < maxIterations; i++ {
 		ids := make([]string, 0, maxDeletePerIteration)
 
@@ -113,4 +117,23 @@ func (s *ApiSessionEnforcer) Run() error {
 	}
 
 	return nil
+}
+
+func (s *ApiSessionEnforcer) deleteExpiredAdminSessions() {
+	query := fmt.Sprintf("adminUntil < datetime(%s) limit %d", time.Now().UTC().Format(time.RFC3339), maxDeletePerIteration)
+	var ids []string
+	if err := s.appEnv.GetManagers().ApiSession.StreamIds(query, func(id string, _ error) error {
+		ids = append(ids, id)
+		return nil
+	}); err != nil {
+		pfxlog.Logger().WithError(err).Error("could not query expired admin api sessions")
+		return
+	}
+	if len(ids) == 0 {
+		return
+	}
+	ctx := change.New().SetSourceType("api-session.enforcer").SetChangeAuthorType(change.AuthorTypeController)
+	if err := s.appEnv.GetManagers().ApiSession.DeleteBatch(ids, ctx); err != nil {
+		pfxlog.Logger().WithError(err).Error("could not delete expired admin api sessions")
+	}
 }

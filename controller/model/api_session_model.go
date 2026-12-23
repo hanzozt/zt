@@ -44,6 +44,8 @@ type ApiSession struct {
 	IsCertExtendRequested   bool
 	IsCertKeyRollRequested  bool
 	ImproperClientCertChain bool
+	// AdminUntil is set on a SuperAdmin's session, which ends then.
+	AdminUntil time.Time
 }
 
 func (entity *ApiSession) toBoltEntity(tx *bbolt.Tx, env Env) (*db.ApiSession, error) {
@@ -63,6 +65,9 @@ func (entity *ApiSession) toBoltEntity(tx *bbolt.Tx, env Env) (*db.ApiSession, e
 		LastActivityAt:          entity.LastActivityAt,
 		IsCertExtendable:        entity.IsCertExtendable,
 		ImproperClientCertChain: entity.ImproperClientCertChain,
+	}
+	if !entity.AdminUntil.IsZero() {
+		boltEntity.AdminUntil = &entity.AdminUntil
 	}
 
 	return boltEntity, nil
@@ -86,6 +91,12 @@ func (entity *ApiSession) fillFrom(env Env, tx *bbolt.Tx, boltApiSession *db.Api
 	entity.MfaComplete = boltApiSession.MfaComplete
 	entity.ExpiresAt = entity.UpdatedAt.Add(env.GetConfig().Edge.Api.SessionTimeout)
 	entity.ExpirationDuration = env.GetConfig().Edge.Api.SessionTimeout
+	if boltApiSession.AdminUntil != nil {
+		entity.AdminUntil = *boltApiSession.AdminUntil
+		if entity.AdminUntil.Before(entity.ExpiresAt) {
+			entity.ExpiresAt = entity.AdminUntil
+		}
+	}
 	entity.LastActivityAt = boltApiSession.LastActivityAt
 	entity.AuthenticatorId = boltApiSession.AuthenticatorId
 	entity.IsCertExtendable = boltApiSession.IsCertExtendable

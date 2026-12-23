@@ -44,6 +44,7 @@ const (
 	FieldApiSessionAuthenticator           = "authenticator"
 	FieldApiSessionIsCertExtendable        = "isCertExtendable"
 	FieldApiSessionImproperClientCertChain = "improperClientCertChain"
+	FieldApiSessionAdminUntil              = "adminUntil"
 
 	EventFullyAuthenticated events.EventName = "FULLY_AUTHENTICATED"
 
@@ -62,6 +63,8 @@ type ApiSession struct {
 	AuthenticatorId         string    `json:"authenticatorId"`
 	IsCertExtendable        bool      `json:"isCertExtendable"`
 	ImproperClientCertChain bool      `json:"improperClientCertChain"`
+	// AdminUntil is set on a SuperAdmin's session, which ends then.
+	AdminUntil *time.Time `json:"adminUntil,omitempty"`
 }
 
 func NewApiSession(identityId string) *ApiSession {
@@ -121,6 +124,7 @@ func (store *apiSessionStoreImpl) FillEntity(entity *ApiSession, bucket *boltz.T
 	entity.AuthenticatorId = bucket.GetStringWithDefault(FieldApiSessionAuthenticator, "")
 	entity.IsCertExtendable = bucket.GetBoolWithDefault(FieldApiSessionIsCertExtendable, false)
 	entity.ImproperClientCertChain = bucket.GetBoolWithDefault(FieldApiSessionImproperClientCertChain, false)
+	entity.AdminUntil = bucket.GetTime(FieldApiSessionAdminUntil)
 	lastActivityAt := bucket.GetTime(FieldApiSessionLastActivityAt) //not orError due to migration v18
 
 	if lastActivityAt != nil {
@@ -140,6 +144,7 @@ func (store *apiSessionStoreImpl) PersistEntity(entity *ApiSession, ctx *boltz.P
 	ctx.SetTimeP(FieldApiSessionLastActivityAt, &entity.LastActivityAt)
 	ctx.SetBool(FieldApiSessionIsCertExtendable, entity.IsCertExtendable)
 	ctx.SetBool(FieldApiSessionImproperClientCertChain, entity.ImproperClientCertChain)
+	ctx.SetTimeP(FieldApiSessionAdminUntil, entity.AdminUntil)
 }
 
 func (store *apiSessionStoreImpl) GetEventsEmitter() events.EventEmmiter {
@@ -272,6 +277,7 @@ func (store *apiSessionStoreImpl) initializeLocal() {
 	store.indexToken = store.AddUniqueIndex(symbolToken)
 	store.symbolIdentity = store.AddFkSymbol(FieldApiSessionIdentity, store.stores.identity)
 	store.AddSymbol(FieldApiSessionLastActivityAt, ast.NodeTypeDatetime)
+	store.AddSymbol(FieldApiSessionAdminUntil, ast.NodeTypeDatetime)
 	store.AddSymbol(FieldApiSessionAuthenticator, ast.NodeTypeString)
 	store.AddSymbol(FieldApiSessionIdentity, ast.NodeTypeString)
 	store.AddSymbol(FieldApiSessionIPAddress, ast.NodeTypeString)

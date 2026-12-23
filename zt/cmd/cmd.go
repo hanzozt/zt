@@ -360,10 +360,11 @@ way in, then runs.
   ZT_CTRL_EDGE_CLIENT_PORT     port of a second listener that serves only the APIs an
                                identity signs in with, at the first of those names;
                                unset, none
-  ZT_IAM_ISSUER                IAM issuer, e.g. https://hanzo.id
+  ZT_IAM_ISSUER                the one iss value accepted from IAM
   ZT_IAM_JWKS                  IAM JWKS URL
   ZT_IAM_AUDIENCE              audience tokens must carry; unset accepts any
-  ZT_IAM_ADMINS                comma-separated IAM subjects made admins
+  ZT_IAM_ADMIN_KIDS            comma-separated JWKS key ids; a token one of them
+                               signed with owner "admin" administers the network
   ZT_ROUTER_NAME               edge router to create; its token goes to ZT_HOME`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {

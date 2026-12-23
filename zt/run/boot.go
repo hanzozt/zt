@@ -2,8 +2,6 @@ package run
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -49,7 +47,7 @@ const (
 	iamIssuer   = "ZT_IAM_ISSUER"
 	iamJwks     = "ZT_IAM_JWKS"
 	iamAudience = "ZT_IAM_AUDIENCE"
-	iamAdmins   = "ZT_IAM_ADMINS"
+	iamKids     = "ZT_IAM_ADMIN_KIDS"
 	edgeConfig  = "ZT_EDGE_CONFIG"
 
 	// iam names the ext-jwt signer and the auth policy that admits only it.
@@ -72,23 +70,12 @@ func Controller(cmd *cobra.Command, opts Options) error {
 	if port == "" {
 		port = apiPort
 	}
-	issuer, err := need(iamIssuer)
+	issuer, jwks, kids, err := iamTrust()
 	if err != nil {
 		return err
 	}
-	jwks, err := need(iamJwks)
-	if err != nil {
-		return err
-	}
-	var admins []string
-	for _, s := range strings.Split(os.Getenv(iamAdmins), ",") {
-		if s = strings.TrimSpace(s); s != "" {
-			admins = append(admins, s)
-		}
-	}
-	if len(admins) == 0 {
-		return fmt.Errorf("%s names no subject, so nobody could administer the network", iamAdmins)
-	}
+	// SuperAdmins of this IAM signer are the only administrators.
+	model.PinSuperAdmin(&model.SuperAdminPin{SignerId: iam, Issuer: issuer, Jwks: jwks, Kids: kids})
 
 	cfg := filepath.Join(home, "ctrl.yaml")
 	pki := &QuickstartOpts{Home: home, TrustDomain: "zt", InstanceID: "ctrl", out: os.Stdout, errOut: os.Stderr}
@@ -138,7 +125,7 @@ func Controller(cmd *cobra.Command, opts Options) error {
 		}
 		ctrlFn := func(ctx context.Context) error {
 			return sup.Run(ctx, func(leaderCtx context.Context, onDBReady func(db boltz.Db)) error {
-				if err := seed(cfg, issuer, jwks, os.Getenv(iamAudience), admins, os.Getenv(constants.RouterNameVarName), home); err != nil {
+				if err := seed(cfg, issuer, jwks, os.Getenv(iamAudience), os.Getenv(constants.RouterNameVarName), home); err != nil {
 					return err
 				}
 				return (&ControllerAction{Options: ctrlOpts}).RunWithContext(leaderCtx, cfg, onDBReady)
@@ -159,7 +146,7 @@ func Controller(cmd *cobra.Command, opts Options) error {
 		ctrlOpts := opts
 		ctrlOpts.CliAgentEnabled = false
 		ctrlFn := func(ctx context.Context) error {
-			if err := seed(cfg, issuer, jwks, os.Getenv(iamAudience), admins, os.Getenv(constants.RouterNameVarName), home); err != nil {
+			if err := seed(cfg, issuer, jwks, os.Getenv(iamAudience), os.Getenv(constants.RouterNameVarName), home); err != nil {
 				return err
 			}
 			return (&ControllerAction{Options: ctrlOpts}).RunWithContext(ctx, cfg, nil)
@@ -170,7 +157,7 @@ func Controller(cmd *cobra.Command, opts Options) error {
 		return runUnifiedControllerAndRouter(sigCtx, ctrlFn, routerFn)
 	}
 
-	if err := seed(cfg, issuer, jwks, os.Getenv(iamAudience), admins, os.Getenv(constants.RouterNameVarName), home); err != nil {
+	if err := seed(cfg, issuer, jwks, os.Getenv(iamAudience), os.Getenv(constants.RouterNameVarName), home); err != nil {
 		return err
 	}
 
@@ -347,11 +334,34 @@ func writeControllerConfig(cfg, addr, port string) error {
 	return c.Execute()
 }
 
-// seed creates what is missing and leaves what exists untouched: the default
-// admin the database requires, the IAM signer, the auth policy that admits
-// only it, an admin identity per IAM subject, and the edge router with its
-// enrollment token.
-func seed(cfg, issuer, jwks, audience string, admins []string, router, home string) error {
+// iamTrust reads what the controller trusts IAM by: one issuer, its key set,
+// and the ids of the keys whose SuperAdmin tokens administer the network.
+func iamTrust() (issuer, jwks string, kids []string, err error) {
+	if issuer, err = need(iamIssuer); err != nil {
+		return
+	}
+	if strings.ContainsAny(issuer, ", \t\n") {
+		err = fmt.Errorf("%s takes exactly one issuer", iamIssuer)
+		return
+	}
+	if jwks, err = need(iamJwks); err != nil {
+		return
+	}
+	for _, k := range strings.Split(os.Getenv(iamKids), ",") {
+		if k = strings.TrimSpace(k); k != "" {
+			kids = append(kids, k)
+		}
+	}
+	if len(kids) == 0 {
+		err = fmt.Errorf("%s names no key, so nobody could administer the network", iamKids)
+	}
+	return
+}
+
+// seed converges the database on IAM being the only way in: the IAM signer, the
+// auth policy that admits only it, no default admin, and the edge router with
+// its enrollment token. Admin identities are made at login, from the token.
+func seed(cfg, issuer, jwks, audience, router, home string) error {
 	c, err := config.LoadConfig(cfg)
 	if err != nil {
 		return err
@@ -370,18 +380,10 @@ func seed(cfg, issuer, jwks, audience string, admins []string, router, home stri
 	m := edge.AppEnv.Managers
 	ctx := change.New().SetSourceType("boot").SetChangeAuthorType(change.AuthorTypeController)
 
-	// The database will not run without a default admin. Its password is
-	// random, exists only as the database's hash, and is never used.
-	if admin, err := m.Identity.ReadDefaultAdmin(); err != nil {
-		return err
-	} else if admin == nil {
-		secret := make([]byte, 32)
-		if _, err := rand.Read(secret); err != nil {
-			return err
-		}
-		if err := m.Identity.InitializeDefaultAdmin("admin", base64.RawURLEncoding.EncodeToString(secret), "Default Admin"); err != nil {
-			return err
-		}
+	// A password account is a back door beside IAM, so none is made and one an
+	// earlier release made is removed, on every boot.
+	if err := m.Identity.DeleteDefaultAdmin(ctx); err != nil {
+		return fmt.Errorf("could not remove the default admin: %w", err)
 	}
 
 	// Passwords are never a way in.
@@ -409,9 +411,7 @@ func seed(cfg, issuer, jwks, audience string, admins []string, router, home stri
 	if audience != "" {
 		signer.Audience = &audience
 	}
-	if err := ensure(m.ExternalJwtSigner.IsEntityPresent, iam, func() error {
-		return m.ExternalJwtSigner.Create(signer, ctx)
-	}); err != nil {
+	if err := convergeSigner(m, signer, ctx); err != nil {
 		return err
 	}
 	if err := ensure(m.AuthPolicy.IsEntityPresent, iam, func() error {
@@ -424,23 +424,6 @@ func seed(cfg, issuer, jwks, audience string, admins []string, router, home stri
 		}, ctx)
 	}); err != nil {
 		return err
-	}
-
-	for _, sub := range admins {
-		if found, err := m.Identity.ReadByExternalId(sub); err != nil {
-			return err
-		} else if found != nil {
-			continue
-		}
-		if err := m.Identity.Create(&model.Identity{
-			Name:           sub,
-			IdentityTypeId: db.DefaultIdentityType,
-			IsAdmin:        true,
-			ExternalId:     &sub,
-			AuthPolicyId:   iam,
-		}, ctx); err != nil {
-			return err
-		}
 	}
 
 	if router == "" {
@@ -485,6 +468,25 @@ func seed(cfg, issuer, jwks, audience string, admins []string, router, home stri
 		return err
 	}
 	return os.Rename(path+".tmp", path)
+}
+
+// convergeSigner creates the IAM signer, or brings the one an earlier boot made
+// to the configured issuer, keys and audience.
+func convergeSigner(m *model.Managers, want *model.ExternalJwtSigner, ctx *change.Context) error {
+	present, err := m.ExternalJwtSigner.IsEntityPresent(want.Id)
+	if err != nil {
+		return err
+	}
+	if !present {
+		return m.ExternalJwtSigner.Create(want, ctx)
+	}
+	have, err := m.ExternalJwtSigner.Read(want.Id)
+	if err != nil {
+		return err
+	}
+	have.Issuer, have.JwksEndpoint, have.Audience, have.CertPem = want.Issuer, want.JwksEndpoint, want.Audience, nil
+	have.ClaimsProperty, have.UseExternalId, have.Enabled = want.ClaimsProperty, true, true
+	return m.ExternalJwtSigner.Update(have, nil, ctx)
 }
 
 // ensure creates the entity named id unless it is already present.

@@ -80,6 +80,9 @@ type CustomClaims struct {
 	IsCertExtendRequested   bool                `json:"z_cer"`
 	IsCertKeyRollRequested  bool                `json:"z_ckrr"`
 	ImproperClientCertChain bool                `json:"z_iccc"`
+	// AdminUntil is the unix expiry of the SuperAdmin token the session was
+	// opened with; no token of the session outlives it.
+	AdminUntil int64 `json:"z_au,omitempty"`
 }
 
 func (c *CustomClaims) ToMap() (map[string]any, error) {

@@ -166,6 +166,12 @@ func (self *FabricManagementApiHandler) handleWebSocket(writer http.ResponseWrit
 	id := &identity.TokenId{Token: "mgmt"}
 	underlayFactory := websockets.NewUnderlayFactory(id, conn, certs)
 
+	// The channel outlives the request that opened it, so a SuperAdmin's is
+	// closed when the token behind it expires.
+	if rc, _ := env.GetRequestContextFromHttpContext(request); rc != nil && rc.ApiSession != nil && !rc.ApiSession.AdminUntil.IsZero() {
+		time.AfterFunc(time.Until(rc.ApiSession.AdminUntil), func() { _ = conn.Close() })
+	}
+
 	_, err = channel.NewChannel("mgmt", underlayFactory, self.bindHandler, nil)
 	if err != nil {
 		log.WithError(err).Error("unable to create channel over websocket")
@@ -221,6 +227,11 @@ func (self *FabricManagementApiHandler) WrapWsHandler(handler http.Handler) http
 			rc.RespondWithApiError(errorz.NewUnauthorized())
 			return
 		}
+
+		if check := permissions.IsAdmin(); check.IsAllowed(rc) {
+			env.AuditAdmin(rc)
+		}
+		api.AddRequestContextToHttpContext(r, rc)
 
 		handler.ServeHTTP(rw, r)
 	})

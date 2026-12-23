@@ -57,6 +57,8 @@ type AuthTokenVerificationResult struct {
 	Error      error
 	AuthPolicy *AuthPolicy
 	Identity   *Identity
+	// AdminUntil is the token's expiry when it is a SuperAdmin's, else zero.
+	AdminUntil time.Time
 }
 
 // LogResult logs the authentication verification result with contextual fields.
@@ -168,7 +170,15 @@ func (a *AuthResultIssuer) Authenticator() *Authenticator {
 // process attempts to locate a JWT and ExtJwtSigner that  verifies it. If context.GetPrimaryIdentity()==nil, this will be
 // processed as a secondary authentication factor.
 func (a *AuthModuleExtJwt) process(context AuthContext) (AuthResult, error) {
-	logger := pfxlog.Logger().WithField("authMethod", AuthMethodExtJwt)
+	// Behind a proxy the remote address is the proxy's, so what it forwards is
+	// logged beside it. Neither is used to decide anything.
+	logger := pfxlog.Logger().WithField("authMethod", AuthMethodExtJwt).
+		WithField("remoteAddr", context.GetRemoteAddr())
+	for _, h := range []string{"Cf-Connecting-Ip", "X-Forwarded-For"} {
+		if v, ok := context.GetHeaders()[h]; ok {
+			logger = logger.WithField(h, v)
+		}
+	}
 
 	bundle := &AuthBundle{
 		Identity: context.GetPrimaryIdentity(),
@@ -214,6 +224,7 @@ func (a *AuthModuleExtJwt) process(context AuthContext) (AuthResult, error) {
 				AuthResultBase: AuthResultBase{
 					authPolicy: verifyResult.AuthPolicy,
 					identity:   verifyResult.Identity,
+					adminUntil: verifyResult.AdminUntil,
 					env:        a.env,
 				},
 				Issuer: verifyResult.TokenIssuer,
@@ -282,6 +293,14 @@ func (a *AuthModuleExtJwt) verify(context AuthContext, jwtStr string) *AuthToken
 	if !result.IsValid() {
 		result.Error = errors.New("authorization failed, jwt did not pass verification")
 		return result
+	}
+
+	if isPrimary {
+		result.AdminUntil = superAdminUntil(result.TokenVerificationResult)
+		if err = converge(a.env, result.TokenVerificationResult, result.AdminUntil, context.GetRemoteAddr()); err != nil {
+			result.Error = err
+			return result
+		}
 	}
 
 	var authPolicy *AuthPolicy

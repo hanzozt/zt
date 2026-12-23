@@ -30,6 +30,7 @@ const (
 
 	AuthorIdKey   = "authorId"
 	AuthorNameKey = "authorName"
+	AuthorSubKey  = "authorSub"
 	AuthorTypeKey = "authorType"
 	TraceIdKey    = "traceId"
 	SourceType    = "src.type"
@@ -71,6 +72,8 @@ type Author struct {
 	Type string `json:"type"`
 	Id   string `json:"id,omitempty"`
 	Name string `json:"name,omitempty"`
+	// Subject is the author's IAM `sub`.
+	Subject string `json:"subject,omitempty"`
 }
 
 type Source struct {
@@ -93,6 +96,11 @@ func (self *Context) SetChangeAuthorId(val string) *Context {
 
 func (self *Context) SetChangeAuthorName(val string) *Context {
 	self.Attributes[AuthorNameKey] = val
+	return self
+}
+
+func (self *Context) SetChangeAuthorSubject(val string) *Context {
+	self.Attributes[AuthorSubKey] = val
 	return self
 }
 
@@ -131,9 +139,10 @@ func (self *Context) GetAuthor() *Author {
 		return nil
 	}
 	return &Author{
-		Type: self.Attributes[AuthorTypeKey],
-		Id:   self.Attributes[AuthorIdKey],
-		Name: self.Attributes[AuthorNameKey],
+		Type:    self.Attributes[AuthorTypeKey],
+		Id:      self.Attributes[AuthorIdKey],
+		Name:    self.Attributes[AuthorNameKey],
+		Subject: self.Attributes[AuthorSubKey],
 	}
 }
 

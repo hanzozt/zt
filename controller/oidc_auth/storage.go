@@ -376,6 +376,7 @@ func (s *HybridStorage) Authenticate(authCtx model.AuthContext, id string, confi
 	}
 
 	authRequest.AuthenticatorId = result.AuthenticatorId()
+	authRequest.AdminUntil = result.AdminUntil()
 
 	return authRequest, nil
 }
@@ -588,6 +589,9 @@ func (s *HybridStorage) createAccessToken(ctx context.Context, request op.TokenR
 		claims.CustomClaims.IsCertKeyRollRequested = req.IsCertKeyRollRequested
 		claims.CustomClaims.ImproperClientCertChain = req.ImproperClientCertChain
 		claims.CustomClaims.AuthenticatorId = req.AuthenticatorId
+		if !req.AdminUntil.IsZero() {
+			claims.CustomClaims.AdminUntil = req.AdminUntil.Unix()
+		}
 		claims.AuthTime = oidc.Time(req.AuthTime.Unix())
 		claims.AccessTokenClaims.AuthenticationMethodsReferences = req.GetAMR()
 		claims.ClientID = req.ClientID
@@ -647,7 +651,12 @@ func (s *HybridStorage) createAccessToken(ctx context.Context, request op.TokenR
 		return "", nil, fmt.Errorf("identity not found: %s", request.GetSubject())
 	}
 
-	claims.CustomClaims.IsAdmin = identity.IsAdmin
+	var adminUntil time.Time
+	if claims.CustomClaims.AdminUntil != 0 {
+		adminUntil = time.Unix(claims.CustomClaims.AdminUntil, 0)
+		claims.Expiration = capExpiry(claims.Expiration, claims.CustomClaims.AdminUntil)
+	}
+	claims.CustomClaims.IsAdmin = model.IsAdmin(identity, adminUntil)
 	claims.CustomClaims.ExternalId = stringz.OrEmpty(identity.ExternalId)
 
 	ipAddr := ""
@@ -966,12 +975,21 @@ func (s *HybridStorage) createRefreshClaims(accessClaims *common.AccessClaims) (
 		CustomClaims: accessClaims.CustomClaims,
 	}
 
-	claims.Expiration = oidc.Time(time.Now().Add(s.config.RefreshTokenDuration).Unix())
+	claims.Expiration = capExpiry(oidc.Time(time.Now().Add(s.config.RefreshTokenDuration).Unix()), claims.AdminUntil)
 	claims.Type = common.TokenTypeRefresh
 
 	token, _ := s.env.GetRootTlsJwtSigner().Generate(claims)
 
 	return token, claims, nil
+}
+
+// capExpiry ends a SuperAdmin session's token no later than the IAM token the
+// session was opened with.
+func capExpiry(exp oidc.Time, adminUntil int64) oidc.Time {
+	if adminUntil != 0 && oidc.Time(adminUntil) < exp {
+		return oidc.Time(adminUntil)
+	}
+	return exp
 }
 
 func (s *HybridStorage) saveRevocation(revocation *model.Revocation) error {
@@ -997,7 +1015,7 @@ func (s *HybridStorage) renewRefreshToken(currentRefreshToken string) (string, *
 	newRefreshClaims.JWTID = uuid.NewString()
 	newRefreshClaims.IssuedAt = oidc.Time(now.Unix())
 	newRefreshClaims.NotBefore = oidc.Time(now.Unix())
-	newRefreshClaims.Expiration = oidc.Time(now.Add(s.config.RefreshTokenDuration).Unix())
+	newRefreshClaims.Expiration = capExpiry(oidc.Time(now.Add(s.config.RefreshTokenDuration).Unix()), newRefreshClaims.AdminUntil)
 
 	token, _ := s.env.GetRootTlsJwtSigner().Generate(newRefreshClaims)
 

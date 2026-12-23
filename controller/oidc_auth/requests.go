@@ -55,6 +55,8 @@ type AuthRequest struct {
 	IsCertKeyRollRequested  bool
 	AuthenticatorId         string
 	ImproperClientCertChain bool
+	// AdminUntil is the SuperAdmin token's expiry, zero for anyone else.
+	AdminUntil time.Time
 }
 
 // GetID returns an AuthRequest's ID and implements op.AuthRequest

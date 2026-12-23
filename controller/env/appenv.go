@@ -657,6 +657,12 @@ func (ae *AppEnv) ProcessZtSession(rc *response.RequestContext, ztSession string
 		}
 	}
 
+	if rc.ApiSession != nil && !rc.ApiSession.AdminUntil.IsZero() && !time.Now().Before(rc.ApiSession.AdminUntil) {
+		logger.Debugf("admin api session %s ended with its token", rc.ApiSession.Id)
+		rc.ApiSession = nil
+		rc.SessionToken = ""
+	}
+
 	if rc.ApiSession != nil {
 		//updates for api session timeouts
 		ae.GetManagers().ApiSession.MarkLastActivityById(rc.ApiSession.Id)
@@ -706,7 +712,11 @@ func (ae *AppEnv) ProcessZtSession(rc *response.RequestContext, ztSession string
 			rc.ActivePermissions[permissions.AuthenticatedPermission] = struct{}{}
 		}
 
-		if rc.Identity.IsAdmin || rc.Identity.IsDefaultAdmin {
+		var adminUntil time.Time
+		if rc.ApiSession != nil {
+			adminUntil = rc.ApiSession.AdminUntil
+		}
+		if model.IsAdmin(rc.Identity, adminUntil) {
 			rc.ActivePermissions[permissions.AdminPermission] = struct{}{}
 		}
 
@@ -775,6 +785,9 @@ func (ae *AppEnv) ProcessJwt(rc *response.RequestContext, token *jwt.Token) erro
 		IsCertKeyRollRequested:  rc.Claims.IsCertKeyRollRequested,
 		ImproperClientCertChain: rc.Claims.ImproperClientCertChain,
 	}
+	if rc.Claims.AdminUntil != 0 {
+		rc.ApiSession.AdminUntil = time.Unix(rc.Claims.AdminUntil, 0)
+	}
 
 	rc.AuthPolicy, err = ae.GetManagers().AuthPolicy.Read(rc.Identity.AuthPolicyId)
 
@@ -791,7 +804,7 @@ func (ae *AppEnv) ProcessJwt(rc *response.RequestContext, token *jwt.Token) erro
 
 	rc.ActivePermissions[permissions.AuthenticatedPermission] = struct{}{}
 
-	if rc.Identity.IsAdmin || rc.Identity.IsDefaultAdmin {
+	if model.IsAdmin(rc.Identity, rc.ApiSession.AdminUntil) {
 		rc.ActivePermissions[permissions.AdminPermission] = struct{}{}
 	}
 
@@ -1231,6 +1244,10 @@ func (ae *AppEnv) IsAllowed(responderFunc func(ae *AppEnv, rc *response.RequestC
 			}
 		}
 
+		if rc.HasPermission(AdminPermissionName) {
+			AuditAdmin(rc)
+		}
+
 		responderFunc(ae, rc)
 
 		if !rc.StartTime.IsZero() {
@@ -1256,6 +1273,29 @@ func (ae *AppEnv) IsAllowed(responderFunc func(ae *AppEnv, rc *response.RequestC
 			ae.GetEventDispatcher().AcceptConnectEvent(connectEvent)
 		}
 	})
+}
+
+// AdminPermissionName is the permission an admin request holds.
+const AdminPermissionName = permissions.AdminPermission
+
+// AuditAdmin records a request made with admin permission, naming the caller's
+// IAM subject.
+func AuditAdmin(rc *response.RequestContext) {
+	sub := ""
+	if rc.Identity != nil && rc.Identity.ExternalId != nil {
+		sub = *rc.Identity.ExternalId
+	}
+	fields := map[string]interface{}{
+		"audit":      "admin",
+		"sub":        sub,
+		"method":     rc.Request.Method,
+		"path":       rc.Request.URL.Path,
+		"remoteAddr": rc.Request.RemoteAddr,
+	}
+	if rc.Identity != nil {
+		fields["identityId"] = rc.Identity.Id
+	}
+	pfxlog.Logger().WithFields(fields).Info("admin request")
 }
 
 // HandleServiceEvent processes service change events and triggers identity refreshes.

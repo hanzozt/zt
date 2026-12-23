@@ -37,6 +37,9 @@ type AuthResult interface {
 	AuthPolicy() *AuthPolicy
 	IsSuccessful() bool
 	ImproperClientCertChain() bool
+	// AdminUntil is the expiry of the SuperAdmin token that authenticated, or
+	// zero when the login is not a SuperAdmin's.
+	AdminUntil() time.Time
 }
 
 type AuthProcessor interface {
@@ -200,7 +203,12 @@ type AuthResultBase struct {
 	sessionCerts            []*x509.Certificate
 	authPolicy              *AuthPolicy
 	improperClientCertChain bool
+	adminUntil              time.Time
 	env                     Env
+}
+
+func (a *AuthResultBase) AdminUntil() time.Time {
+	return a.adminUntil
 }
 
 func (a *AuthResultBase) AuthenticatorId() string {

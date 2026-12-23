@@ -243,6 +243,11 @@ func (c *Controller) Run() {
 func (c *Controller) checkEdgeInitialized() {
 	log := pfxlog.Logger()
 
+	// IAM SuperAdmins administer a pinned controller, so it needs no default admin.
+	if model.SuperAdminPinned() {
+		return
+	}
+
 	admin, err := c.AppEnv.Managers.Identity.ReadDefaultAdmin()
 
 	if err != nil {

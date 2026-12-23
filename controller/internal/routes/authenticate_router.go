@@ -133,6 +133,7 @@ func (ro *AuthRouter) authHandler(ae *env.AppEnv, rc *response.RequestContext, h
 		AuthenticatorId:         authResult.AuthenticatorId(),
 		LastActivityAt:          time.Now().UTC(),
 		ImproperClientCertChain: authResult.ImproperClientCertChain(),
+		AdminUntil:              authResult.AdminUntil(),
 	}
 
 	authenticator := authResult.Authenticator()
