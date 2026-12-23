@@ -235,7 +235,8 @@ func (strategy *InstantStrategy) Initialize(logSize uint64, bufferSize uint) err
 	controllerHandler := &constraintToIndexedEvents[*db.Controller]{
 		indexProvider: strategy.indexProvider,
 		createHandler: strategy.ControllerCreate,
-		updateHandler: strategy.ControllerUpdate,
+		changeHandler: strategy.ControllerUpdate,
+		deleteHandler: strategy.ControllerDelete,
 	}
 
 	strategy.ae.GetStores().Controller.AddEntityConstraint(controllerHandler)
@@ -901,37 +902,9 @@ func (strategy *InstantStrategy) BuildServicePolicies(tx *bbolt.Tx, rdm *common.
 	return nil
 }
 
+// BuildPublicKeys loads the CA keys first, then the server and controller keys, so that a certificate
+// present in both keeps the usages of a controller key.
 func (strategy *InstantStrategy) BuildPublicKeys(tx *bbolt.Tx, rdm *common.RouterDataModelSender) error {
-	serverTls := strategy.ae.HostController.Identity().ServerCert()
-
-	newModel := &edge_ctrl_pb.DataState_Event_PublicKey{PublicKey: newPublicKey(serverTls[0].Certificate[0], edge_ctrl_pb.DataState_PublicKey_X509CertDer, []edge_ctrl_pb.DataState_PublicKey_Usage{edge_ctrl_pb.DataState_PublicKey_JWTValidation, edge_ctrl_pb.DataState_PublicKey_ClientX509CertValidation})}
-	newEvent := &edge_ctrl_pb.DataState_Event{
-		Action:      edge_ctrl_pb.DataState_Create,
-		Model:       newModel,
-		IsSynthetic: true,
-	}
-	strategy.HandlePublicKeyEvent(newEvent, newModel)
-
-	for cursor := strategy.ae.GetStores().Controller.IterateIds(tx, ast.BoolNodeTrue); cursor.IsValid(); cursor.Next() {
-		currentBytes := cursor.Current()
-		currentId := string(currentBytes)
-
-		storeModel, err := strategy.ae.GetStores().Controller.LoadById(tx, currentId)
-
-		if err != nil {
-			return err
-		}
-		certs := nfPem.PemStringToCertificates(storeModel.CertPem)
-
-		newModel := &edge_ctrl_pb.DataState_Event_PublicKey{PublicKey: newPublicKey(certs[0].Raw, edge_ctrl_pb.DataState_PublicKey_X509CertDer, []edge_ctrl_pb.DataState_PublicKey_Usage{edge_ctrl_pb.DataState_PublicKey_JWTValidation, edge_ctrl_pb.DataState_PublicKey_ClientX509CertValidation})}
-		newEvent := &edge_ctrl_pb.DataState_Event{
-			Action:      edge_ctrl_pb.DataState_Create,
-			Model:       newModel,
-			IsSynthetic: true,
-		}
-		strategy.HandlePublicKeyEvent(newEvent, newModel)
-	}
-
 	caPEMs := strategy.ae.GetConfig().Edge.CaPems()
 	caCerts := nfPem.PemBytesToCertificates(caPEMs)
 
@@ -974,6 +947,36 @@ func (strategy *InstantStrategy) BuildPublicKeys(tx *bbolt.Tx, rdm *common.Route
 			IsSynthetic: true,
 		}
 		rdm.HandlePublicKeyEvent(newEvent, newModel)
+	}
+
+	serverTls := strategy.ae.HostController.Identity().ServerCert()
+
+	newModel := &edge_ctrl_pb.DataState_Event_PublicKey{PublicKey: newPublicKey(serverTls[0].Certificate[0], edge_ctrl_pb.DataState_PublicKey_X509CertDer, []edge_ctrl_pb.DataState_PublicKey_Usage{edge_ctrl_pb.DataState_PublicKey_JWTValidation, edge_ctrl_pb.DataState_PublicKey_ClientX509CertValidation})}
+	newEvent := &edge_ctrl_pb.DataState_Event{
+		Action:      edge_ctrl_pb.DataState_Create,
+		Model:       newModel,
+		IsSynthetic: true,
+	}
+	strategy.HandlePublicKeyEvent(newEvent, newModel)
+
+	for cursor := strategy.ae.GetStores().Controller.IterateIds(tx, ast.BoolNodeTrue); cursor.IsValid(); cursor.Next() {
+		currentBytes := cursor.Current()
+		currentId := string(currentBytes)
+
+		storeModel, err := strategy.ae.GetStores().Controller.LoadById(tx, currentId)
+
+		if err != nil {
+			return err
+		}
+		certs := nfPem.PemStringToCertificates(storeModel.CertPem)
+
+		newModel := &edge_ctrl_pb.DataState_Event_PublicKey{PublicKey: newPublicKey(certs[0].Raw, edge_ctrl_pb.DataState_PublicKey_X509CertDer, []edge_ctrl_pb.DataState_PublicKey_Usage{edge_ctrl_pb.DataState_PublicKey_JWTValidation, edge_ctrl_pb.DataState_PublicKey_ClientX509CertValidation})}
+		newEvent := &edge_ctrl_pb.DataState_Event{
+			Action:      edge_ctrl_pb.DataState_Create,
+			Model:       newModel,
+			IsSynthetic: true,
+		}
+		strategy.HandlePublicKeyEvent(newEvent, newModel)
 	}
 
 	return nil
@@ -1787,10 +1790,22 @@ func (strategy *InstantStrategy) ControllerCreate(index uint64, controller *db.C
 	strategy.handlePublicKey(index, edge_ctrl_pb.DataState_Create, newPublicKey(cert.Raw, edge_ctrl_pb.DataState_PublicKey_X509CertDer, []edge_ctrl_pb.DataState_PublicKey_Usage{edge_ctrl_pb.DataState_PublicKey_ClientX509CertValidation, edge_ctrl_pb.DataState_PublicKey_JWTValidation}))
 }
 
-func (strategy *InstantStrategy) ControllerUpdate(index uint64, controller *db.Controller) {
+// ControllerUpdate publishes the controller's key. When the certificate changed, the previous
+// certificate's key is removed.
+func (strategy *InstantStrategy) ControllerUpdate(index uint64, previous *db.Controller, controller *db.Controller) {
+	if previous.CertPem != controller.CertPem {
+		strategy.ControllerDelete(index, previous)
+	}
+	strategy.ControllerCreate(index, controller)
+}
+
+// ControllerDelete removes the key of the controller's certificate.
+func (strategy *InstantStrategy) ControllerDelete(index uint64, controller *db.Controller) {
 	certs := nfPem.PemStringToCertificates(controller.CertPem)
-	cert := certs[0]
-	strategy.handlePublicKey(index, edge_ctrl_pb.DataState_Create, newPublicKey(cert.Raw, edge_ctrl_pb.DataState_PublicKey_X509CertDer, []edge_ctrl_pb.DataState_PublicKey_Usage{edge_ctrl_pb.DataState_PublicKey_ClientX509CertValidation, edge_ctrl_pb.DataState_PublicKey_JWTValidation}))
+
+	if len(certs) > 0 {
+		strategy.handlePublicKey(index, edge_ctrl_pb.DataState_Delete, newPublicKey(certs[0].Raw, edge_ctrl_pb.DataState_PublicKey_X509CertDer, nil))
+	}
 }
 
 func (strategy *InstantStrategy) CaCreate(index uint64, ca *db.Ca) {
@@ -2096,6 +2111,9 @@ type constraintToIndexedEvents[E boltz.Entity] struct {
 	createHandler func(uint64, E)
 	updateHandler func(uint64, E)
 	deleteHandler func(uint64, E)
+
+	// changeHandler is an update handler which also receives the state from before the update
+	changeHandler func(index uint64, previous E, current E)
 }
 
 // ProcessPreCommit is a pass through to satisfy interface requirements.
@@ -2117,7 +2135,7 @@ func (h *constraintToIndexedEvents[E]) ProcessPostCommit(state *boltz.EntityChan
 			h.createHandler(index, state.FinalState)
 		}
 	case boltz.EntityUpdated:
-		if h.updateHandler != nil {
+		if h.updateHandler != nil || h.changeHandler != nil {
 			index, err := h.indexProvider.NextIndex(state.Ctx)
 
 			if err != nil {
@@ -2125,7 +2143,11 @@ func (h *constraintToIndexedEvents[E]) ProcessPostCommit(state *boltz.EntityChan
 				return
 			}
 
-			h.updateHandler(index, state.FinalState)
+			if h.changeHandler != nil {
+				h.changeHandler(index, state.InitialState, state.FinalState)
+			} else {
+				h.updateHandler(index, state.FinalState)
+			}
 		}
 	case boltz.EntityDeleted:
 		if h.deleteHandler != nil {

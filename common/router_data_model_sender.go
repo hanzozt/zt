@@ -20,6 +20,7 @@ import (
 	"crypto"
 	"crypto/x509"
 	"fmt"
+	"slices"
 	"sort"
 
 	"github.com/hanzozt/foundation/v2/concurrenz"
@@ -375,9 +376,15 @@ func (rdm *RouterDataModelSender) getPublicKeysAsCmap() cmap.ConcurrentMap[strin
 	return m
 }
 
+// recalculateCachedPublicKeys rebuilds the keys GetPublicKeys returns, which verify JWTs. Only keys
+// whose usages include JWTValidation are among them.
 func (rdm *RouterDataModelSender) recalculateCachedPublicKeys() {
 	publicKeys := map[string]crypto.PublicKey{}
 	rdm.PublicKeys.IterCb(func(kid string, pubKey *edge_ctrl_pb.DataState_PublicKey) {
+		if !slices.Contains(pubKey.Usages, edge_ctrl_pb.DataState_PublicKey_JWTValidation) {
+			return
+		}
+
 		log := pfxlog.Logger().WithField("format", pubKey.Format).WithField("kid", kid)
 
 		switch pubKey.Format {

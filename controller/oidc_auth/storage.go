@@ -34,6 +34,7 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/hanzozt/foundation/v2/stringz"
+	"github.com/hanzozt/storage/boltz"
 	"github.com/hanzozt/zt/v2/common"
 	"github.com/hanzozt/zt/v2/controller/apierror"
 	"github.com/hanzozt/zt/v2/controller/change"
@@ -706,7 +707,34 @@ func (s *HybridStorage) CreateAccessAndRefreshTokens(ctx context.Context, reques
 	return accessTokenId, refreshToken, accessClaims.Expiration.AsTime(), nil
 }
 
-// parseRefreshToken parses a JWT refresh token
+// checkRevoked refuses a token whose id is revoked, or whose identity was revoked after it was issued.
+func (s *HybridStorage) checkRevoked(tokenId string, identityId string, issuedAt time.Time) error {
+	revocations := s.env.GetManagers().Revocation
+
+	revocation, err := revocations.Read(tokenId)
+
+	if err != nil && !boltz.IsErrNotFoundErr(err) {
+		return err
+	}
+
+	if revocation != nil {
+		return errors.New("token has been revoked by id")
+	}
+
+	revocation, err = revocations.Read(identityId)
+
+	if err != nil && !boltz.IsErrNotFoundErr(err) {
+		return err
+	}
+
+	if revocation != nil && revocation.CreatedAt.After(issuedAt) {
+		return errors.New("token has been revoked by identity")
+	}
+
+	return nil
+}
+
+// parseRefreshToken parses a JWT refresh token and refuses a revoked one
 func (s *HybridStorage) parseRefreshToken(tokenStr string) (*jwt.Token, *common.RefreshClaims, error) {
 	refreshClaims := &common.RefreshClaims{}
 	parsedToken, err := jwt.ParseWithClaims(tokenStr, refreshClaims, s.env.JwtSignerKeyFunc)
@@ -721,6 +749,10 @@ func (s *HybridStorage) parseRefreshToken(tokenStr string) (*jwt.Token, *common.
 
 	if refreshClaims.Type != common.TokenTypeRefresh {
 		return nil, nil, errors.New("invalid token type")
+	}
+
+	if err = s.checkRevoked(refreshClaims.JWTID, refreshClaims.Subject, refreshClaims.IssuedAt.AsTime()); err != nil {
+		return nil, nil, err
 	}
 
 	return parsedToken, refreshClaims, nil
