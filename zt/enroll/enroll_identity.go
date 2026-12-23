@@ -156,7 +156,6 @@ func (e *IdentityEnrollAction) Run() error {
 
 	tokenStr, _ := os.ReadFile(e.JwtPath)
 
-	pfxlog.Logger().Debugf("jwt to parse: %s", tokenStr)
 	tkn, _, err := enroll.ParseToken(string(tokenStr))
 
 	if err != nil {

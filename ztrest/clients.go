@@ -107,7 +107,7 @@ func (self *Clients) Authenticate(user, password string) error {
 	}
 
 	self.SetSessionToken(*result.Payload.Data.Token)
-	pfxlog.Logger().WithField("token", self.token.Load()).Debug("authenticated successfully")
+	pfxlog.Logger().Debug("authenticated successfully")
 	self.lastAuth = time.Now()
 
 	return nil
