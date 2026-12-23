@@ -18,7 +18,6 @@ package model
 
 import (
 	"crypto/x509"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"slices"
@@ -44,6 +43,7 @@ import (
 type TokenIssuerCache struct {
 	issuers cmap.ConcurrentMap[string, TokenIssuer]
 	env     Env
+	saved   *savedJwks
 }
 
 // NewTokenIssuerCache creates a new TokenIssuerCache and loads existing issuers from the database.
@@ -52,6 +52,7 @@ func NewTokenIssuerCache(env Env) *TokenIssuerCache {
 	result := &TokenIssuerCache{
 		env:     env,
 		issuers: cmap.New[TokenIssuer](),
+		saved:   &savedJwks{db: env.GetDb()},
 	}
 
 	env.GetStores().ExternalJwtSigner.AddEntityEventListenerF(result.onExtJwtCreate, storage.EntityCreatedAsync)
@@ -64,7 +65,7 @@ func NewTokenIssuerCache(env Env) *TokenIssuerCache {
 }
 
 // onExtJwtCreate handles creation of new external JWT signers.
-// Creates and caches a TokenIssuerExtJwt, then resolves its keys in the background.
+// Creates and caches a TokenIssuerExtJwt on its saved keys, or else resolves them in the background.
 func (a *TokenIssuerCache) onExtJwtCreate(signer *db.ExternalJwtSigner) {
 	logger := pfxlog.Logger().WithFields(map[string]interface{}{
 		"id":           signer.Id,
@@ -82,9 +83,17 @@ func (a *TokenIssuerCache) onExtJwtCreate(signer *db.ExternalJwtSigner) {
 		externalJwtSigner: signer,
 		jwksResolver:      jwksFetcher{},
 		kidToPubKey:       map[string]IssuerPublicKey{},
+		saved:             a.saved,
 	}
 
+	saved := signerRec.useSaved()
 	a.issuers.Set(*signer.Issuer, signerRec)
+	if saved {
+		// The first token fetches a fresh set, and goes on with the saved one
+		// only if that fails.
+		logger.Info("started on the saved signer keys")
+		return
+	}
 
 	// The issuer may be served through the network this controller runs, so the
 	// controller never waits for it. A token that arrives first resolves the
@@ -116,6 +125,8 @@ func (a *TokenIssuerCache) onExtJwtUpdate(signer *db.ExternalJwtSigner) {
 // onExtJwtDelete handles deletion of external JWT signers.
 // Removes the signer from the cache.
 func (a *TokenIssuerCache) onExtJwtDelete(signer *db.ExternalJwtSigner) {
+	a.saved.remove(signer.Id)
+
 	logger := pfxlog.Logger().WithFields(map[string]interface{}{
 		"id":           signer.Id,
 		"name":         signer.Name,
@@ -131,8 +142,10 @@ func (a *TokenIssuerCache) onExtJwtDelete(signer *db.ExternalJwtSigner) {
 	a.issuers.Remove(*signer.Issuer)
 }
 
-// loadExisting loads all external JWT signers from the database during initialization.
+// loadExisting loads all external JWT signers from the database during initialization. Their keys are resolved
+// after the transaction ends, because that may wait on the network.
 func (a *TokenIssuerCache) loadExisting() {
+	var signers []*db.ExternalJwtSigner
 	err := a.env.GetDb().View(func(tx storage.Tx) error {
 		ids, _, err := a.env.GetStores().ExternalJwtSigner.QueryIds(tx, "")
 
@@ -146,7 +159,7 @@ func (a *TokenIssuerCache) loadExisting() {
 				return err
 			}
 
-			a.onExtJwtCreate(signer)
+			signers = append(signers, signer)
 		}
 
 		return nil
@@ -154,6 +167,10 @@ func (a *TokenIssuerCache) loadExisting() {
 
 	if err != nil {
 		pfxlog.Logger().Errorf("error loading external jwt signerByIssuer: %v", err)
+	}
+
+	for _, signer := range signers {
+		a.onExtJwtCreate(signer)
 	}
 }
 
@@ -436,6 +453,8 @@ type TokenIssuerExtJwt struct {
 	externalJwtSigner *db.ExternalJwtSigner
 
 	jwksResolver jwks.Resolver
+	fetch        *jwksFetch // the fetch in progress, if any
+	saved        *savedJwks // nil keeps the keys in memory only
 }
 
 // EnrollToCertEnabled returns true if this issuer allows enrollment to certificate.
@@ -673,127 +692,51 @@ func (r *TokenIssuerExtJwt) PubKeyByKid(kid string) (IssuerPublicKey, bool) {
 // If force is true, refreshes keys even if already cached.
 // Handles timeout caching for JWKS endpoint queries to avoid excessive network calls.
 func (r *TokenIssuerExtJwt) Resolve(force bool) error {
-	r.Mutex.Lock()
-	defer r.Mutex.Unlock()
-
 	if r.externalJwtSigner.CertPem != nil {
-		if len(r.kidToPubKey) != 0 && !force {
-			return nil
-		}
+		return r.resolveCert(force)
+	}
+	if r.externalJwtSigner.JwksEndpoint != nil {
+		return r.resolveJwks(force)
+	}
+	return errors.New("instructed to add external jwt signer that does not have a certificate PEM or JWKS endpoint")
+}
 
-		certs := nfPem.PemStringToCertificates(*r.externalJwtSigner.CertPem)
+func (r *TokenIssuerExtJwt) resolveCert(force bool) error {
+	r.Lock()
+	defer r.Unlock()
 
-		if len(certs) == 0 {
-			return errors.New("could not add signer, PEM did not parse to any certificates")
-		}
-
-		kid := ""
-
-		if r.externalJwtSigner.Kid == nil {
-			kid = nfPem.FingerprintFromCertificate(certs[0])
-			pfxlog.Logger().WithField("id", r.externalJwtSigner.Id).WithField("name", r.externalJwtSigner.Name).Warnf("external jwt signer does not have a kid, generated: %s", kid)
-		} else {
-			kid = *r.externalJwtSigner.Kid
-		}
-
-		if err := rejectP256PublicKey(certs[0].PublicKey); err != nil {
-			return err
-		}
-
-		// first cert only
-		r.kidToPubKey = map[string]IssuerPublicKey{
-			kid: {
-				PubKey: certs[0].PublicKey,
-				Chain:  certs,
-			},
-		}
-
-		return nil
-
-	} else if r.externalJwtSigner.JwksEndpoint != nil {
-		if !r.jwksLastRequest.IsZero() {
-			age := time.Since(r.jwksLastRequest)
-			if age < JwksRefetchAfter || (age < JwksCacheFor && !force) {
-				return nil
-			}
-		}
-
-		r.jwksLastRequest = time.Now()
-
-		jwksResponse, _, err := r.jwksResolver.Get(*r.externalJwtSigner.JwksEndpoint)
-
-		if err != nil {
-			return fmt.Errorf("could not resolve jwks endpoint: %v", err)
-		}
-
-		// The fetched set replaces the cached one, so a key the issuer
-		// withdraws stops verifying; a failed fetch keeps the last good set.
-		keys := map[string]IssuerPublicKey{}
-		var lastKeyErr error
-
-		for _, key := range jwksResponse.Keys {
-			//if we have an x509chain the first must be the signing key
-			if len(key.X509Chain) != 0 {
-				// x5c is the only attribute with padding according to
-				// RFC 7517 Section-4.7 "x5c" (X.509 Certificate Chain) Parameter
-				x509Der, err := base64.StdEncoding.DecodeString(key.X509Chain[0])
-
-				if err != nil {
-					return fmt.Errorf("could not parse JWKS keys: %v", err)
-				}
-
-				certs, err := x509.ParseCertificates(x509Der)
-
-				if err != nil {
-					return fmt.Errorf("could not parse JWKS DER as x509: %v", err)
-				}
-
-				if len(certs) == 0 {
-					return fmt.Errorf("no ceritficates parsed")
-				}
-
-				if err := rejectP256PublicKey(certs[0].PublicKey); err != nil {
-					lastKeyErr = err
-					pfxlog.Logger().WithError(err).WithField("kid", key.KeyId).Warn("skipping rejected JWKS x5c key")
-					continue
-				}
-
-				keys[key.KeyId] = IssuerPublicKey{
-					PubKey: certs[0].PublicKey,
-					Chain:  certs,
-				}
-			} else {
-				//else the key properties are the only way to construct the public key
-				k, err := jwkToPublicKey(key)
-
-				if err != nil {
-					lastKeyErr = err
-					pfxlog.Logger().WithError(err).WithFields(map[string]any{
-						"kid": key.KeyId,
-						"kty": key.KeyType,
-						"alg": key.Algorithm,
-					}).Warn("skipping unsupported JWKS key")
-					continue
-				}
-
-				keys[key.KeyId] = IssuerPublicKey{
-					PubKey: k,
-				}
-			}
-
-		}
-
-		if len(keys) == 0 && lastKeyErr != nil {
-			return lastKeyErr
-		}
-
-		r.kidToPubKey = keys
-		r.jwksResponse = jwksResponse
-
+	if len(r.kidToPubKey) != 0 && !force {
 		return nil
 	}
 
-	return errors.New("instructed to add external jwt signer that does not have a certificate PEM or JWKS endpoint")
+	certs := nfPem.PemStringToCertificates(*r.externalJwtSigner.CertPem)
+
+	if len(certs) == 0 {
+		return errors.New("could not add signer, PEM did not parse to any certificates")
+	}
+
+	kid := ""
+
+	if r.externalJwtSigner.Kid == nil {
+		kid = nfPem.FingerprintFromCertificate(certs[0])
+		pfxlog.Logger().WithField("id", r.externalJwtSigner.Id).WithField("name", r.externalJwtSigner.Name).Warnf("external jwt signer does not have a kid, generated: %s", kid)
+	} else {
+		kid = *r.externalJwtSigner.Kid
+	}
+
+	if err := rejectP256PublicKey(certs[0].PublicKey); err != nil {
+		return err
+	}
+
+	// first cert only
+	r.kidToPubKey = map[string]IssuerPublicKey{
+		kid: {
+			PubKey: certs[0].PublicKey,
+			Chain:  certs,
+		},
+	}
+
+	return nil
 }
 
 // IssuerPublicKey represents a public key and associated certificate chain.

@@ -2,6 +2,7 @@ package model
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"mime"
@@ -18,7 +19,18 @@ const (
 	jwksMaxBytes = 1 << 20
 )
 
-var jwksClient = &http.Client{Timeout: jwksTimeout}
+var jwksClient = &http.Client{
+	Timeout: jwksTimeout,
+	CheckRedirect: func(req *http.Request, via []*http.Request) error {
+		if len(via) >= 10 {
+			return errors.New("stopped after 10 redirects")
+		}
+		if via[0].URL.Scheme == "https" && req.URL.Scheme != "https" {
+			return errors.New("refused a redirect from https to " + req.URL.Scheme)
+		}
+		return nil
+	},
+}
 
 // jwksFetcher reads an issuer's JSON Web Key Set over HTTP.
 type jwksFetcher struct{}
@@ -49,6 +61,9 @@ func (jwksFetcher) Get(url string) (*jwks.Response, []byte, error) {
 	keys := &jwks.Response{}
 	if err := json.Unmarshal(body, keys); err != nil {
 		return nil, nil, fmt.Errorf("%s: %w", url, err)
+	}
+	if keys.Keys == nil {
+		return nil, nil, fmt.Errorf("%s answered no key set", url)
 	}
 	return keys, body, nil
 }
