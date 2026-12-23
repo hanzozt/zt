@@ -31,7 +31,7 @@ import (
 	"github.com/hanzozt/transport/v2/tls"
 	"github.com/hanzozt/transport/v2/transwarp"
 	"github.com/hanzozt/transport/v2/transwarptls"
-	"github.com/hanzozt/zt/v2/common/wss"
+	"github.com/hanzozt/transport/v2/wss"
 	_ "github.com/hanzozt/zt/zttest/zt-traffic-test/client"
 	_ "github.com/hanzozt/zt/zttest/zt-traffic-test/loop2"
 	_ "github.com/hanzozt/zt/zttest/zt-traffic-test/loop3"
