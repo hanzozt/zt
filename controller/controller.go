@@ -852,7 +852,7 @@ func enforceXwebTLSConfig(tlsCfg *cryptoTls.Config, clientCAs func() *x509.CertP
 	if tlsCfg == nil {
 		return
 	}
-	pqtls.EnforceStrictPQ(tlsCfg)
+	pqtls.EnforceHybridPQInterop(tlsCfg)
 	serverTlsConfig := tlsCfg.Clone()
 	prev := serverTlsConfig.GetConfigForClient
 	tlsCfg.GetConfigForClient = func(info *cryptoTls.ClientHelloInfo) (*cryptoTls.Config, error) {
@@ -867,7 +867,7 @@ func enforceXwebTLSConfig(tlsCfg *cryptoTls.Config, clientCAs func() *x509.CertP
 		if clientCAs != nil {
 			result.ClientCAs = clientCAs()
 		}
-		pqtls.EnforceStrictPQ(result)
+		pqtls.EnforceHybridPQInterop(result)
 		return result, nil
 	}
 }

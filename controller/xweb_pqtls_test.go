@@ -89,7 +89,6 @@ func TestEnforceXwebTLSConfigPureMLKEM1024Only(t *testing.T) {
 	}{
 		{"X25519", cryptoTls.VersionTLS13, cryptoTls.VersionTLS13, cryptoTls.X25519},
 		{"CurveP256", cryptoTls.VersionTLS13, cryptoTls.VersionTLS13, cryptoTls.CurveP256},
-		{"X25519MLKEM768", cryptoTls.VersionTLS13, cryptoTls.VersionTLS13, cryptoTls.X25519MLKEM768},
 		{"TLS12", cryptoTls.VersionTLS12, cryptoTls.VersionTLS12, cryptoTls.X25519},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
