@@ -614,9 +614,7 @@ func (s *HybridStorage) createAccessToken(ctx context.Context, request op.TokenR
 		claims.ClientID = req.GetClientID()
 	}
 
-	if end := s.sessionEnd(claims.AuthTime); claims.Expiration.AsTime().After(end) {
-		claims.Expiration = oidc.FromTime(end)
-	}
+	claims.Expiration = s.expiry(s.config.AccessTokenDuration, claims.AuthTime)
 
 	claims.AccessTokenClaims.Scopes = request.GetScopes()
 	claims.CustomClaims.Scopes = request.GetScopes()
@@ -695,9 +693,16 @@ func (s *HybridStorage) CreateAccessAndRefreshTokens(ctx context.Context, reques
 	return accessTokenId, refreshToken, accessClaims.Expiration.AsTime(), nil
 }
 
-// sessionEnd returns when the login at authTime stops being usable. No token outlives it.
-func (s *HybridStorage) sessionEnd(authTime oidc.Time) time.Time {
-	return authTime.AsTime().Add(s.config.RefreshTokenDuration)
+// expiry returns when a token issued now with the given lifetime expires. Under a MaxSessionDuration no
+// token outlives its login's.
+func (s *HybridStorage) expiry(lifetime time.Duration, authTime oidc.Time) oidc.Time {
+	end := time.Now().Add(lifetime)
+
+	if limit := s.config.MaxSessionDuration; limit > 0 && authTime.AsTime().Add(limit).Before(end) {
+		end = authTime.AsTime().Add(limit)
+	}
+
+	return oidc.FromTime(end)
 }
 
 // exchangeSubjectClaims returns the claims of a token exchange's subject token.
@@ -724,10 +729,10 @@ func (s *HybridStorage) exchangeSubjectClaims(request op.TokenExchangeRequest) (
 	return claims, nil
 }
 
-// checkSession refuses a token whose login has ended, whose id is revoked, or whose identity was revoked
-// after it was issued.
-func (s *HybridStorage) checkSession(claims oidc.TokenClaims) error {
-	if time.Now().After(s.sessionEnd(claims.AuthTime)) {
+// checkSession refuses a token whose login is older than MaxSessionDuration or has been logged out, whose
+// id is revoked, or whose identity was revoked after it was issued.
+func (s *HybridStorage) checkSession(claims oidc.TokenClaims, apiSessionId string) error {
+	if limit := s.config.MaxSessionDuration; limit > 0 && time.Since(claims.AuthTime.AsTime()) > limit {
 		return errors.New("session has expired")
 	}
 
@@ -741,6 +746,10 @@ func (s *HybridStorage) checkSession(claims oidc.TokenClaims) error {
 
 	if revocation != nil {
 		return errors.New("token has been revoked by id")
+	}
+
+	if apiSessionId != "" && s.IsTokenRevoked(apiSessionId) {
+		return errors.New("session has been logged out")
 	}
 
 	revocation, err = revocations.Read(claims.Subject)
@@ -773,7 +782,7 @@ func (s *HybridStorage) parseRefreshToken(tokenStr string) (*jwt.Token, *common.
 		return nil, nil, errors.New("invalid token type")
 	}
 
-	if err = s.checkSession(refreshClaims.TokenClaims); err != nil {
+	if err = s.checkSession(refreshClaims.TokenClaims, refreshClaims.ApiSessionId); err != nil {
 		return nil, nil, err
 	}
 
@@ -812,20 +821,16 @@ func (s *HybridStorage) TerminateSession(context.Context, string, string) error 
 }
 
 // TerminateSessionFromRequest implements the op.CanTerminateSessionFromRequest interface. It revokes the
-// access and refresh tokens named by the id_token_hint, leaving the identity's other sessions alone.
+// api session named by the id_token_hint, which every token of one login carries, leaving the identity's
+// other sessions alone.
 func (s *HybridStorage) TerminateSessionFromRequest(_ context.Context, request *op.EndSessionRequest) (string, error) {
 	if request.IDTokenHintClaims != nil {
-		expiresAt := time.Now().Add(s.config.MaxTokenDuration())
+		apiSessionId, _ := request.IDTokenHintClaims.Claims[common.CustomClaimApiSessionId].(string)
 
-		for _, claim := range []string{common.CustomClaimAccessTokenId, common.CustomClaimRefreshTokenId} {
-			tokenId, _ := request.IDTokenHintClaims.Claims[claim].(string)
+		if apiSessionId != "" && !s.IsTokenRevoked(apiSessionId) {
+			expiresAt := time.Now().Add(s.config.MaxTokenDuration())
 
-			// a first refresh token shares its access token's id
-			if tokenId == "" || s.IsTokenRevoked(tokenId) {
-				continue
-			}
-
-			if err := s.saveRevocation(NewRevocation(tokenId, expiresAt)); err != nil {
+			if err := s.saveRevocation(NewRevocation(apiSessionId, expiresAt)); err != nil {
 				return "", err
 			}
 		}
@@ -952,16 +957,11 @@ func (s *HybridStorage) SetUserinfoFromScopes(_ context.Context, _ *oidc.UserInf
 	return nil
 }
 
-// SetUserinfoFromRequest implements the op.CanSetUserinfoFromRequest interface. The ID token names the
-// tokens issued with it, which logging out with it revokes.
+// SetUserinfoFromRequest implements the op.CanSetUserinfoFromRequest interface. The ID token names its api
+// session, which logging out with it revokes.
 func (s *HybridStorage) SetUserinfoFromRequest(ctx context.Context, userinfo *oidc.UserInfo, token op.IDTokenRequest, scopes []string) error {
-	if tokenState, err := TokenStateFromContext(ctx); err == nil {
-		if tokenState.AccessClaims != nil {
-			userinfo.AppendClaims(common.CustomClaimAccessTokenId, tokenState.AccessClaims.JWTID)
-		}
-		if tokenState.RefreshClaims != nil {
-			userinfo.AppendClaims(common.CustomClaimRefreshTokenId, tokenState.RefreshClaims.JWTID)
-		}
+	if tokenState, err := TokenStateFromContext(ctx); err == nil && tokenState.AccessClaims != nil {
+		userinfo.AppendClaims(common.CustomClaimApiSessionId, tokenState.AccessClaims.ApiSessionId)
 	}
 
 	return s.setInfo(userinfo, token.GetSubject(), scopes)
@@ -1067,7 +1067,7 @@ func (s *HybridStorage) createRefreshClaims(accessClaims *common.AccessClaims) (
 		CustomClaims: accessClaims.CustomClaims,
 	}
 
-	claims.Expiration = oidc.FromTime(s.sessionEnd(claims.AuthTime))
+	claims.Expiration = s.expiry(s.config.RefreshTokenDuration, claims.AuthTime)
 	claims.Type = common.TokenTypeRefresh
 
 	token, _ := s.env.GetRootTlsJwtSigner().Generate(claims)
@@ -1098,7 +1098,7 @@ func (s *HybridStorage) renewRefreshToken(currentRefreshToken string) (string, *
 	newRefreshClaims.JWTID = uuid.NewString()
 	newRefreshClaims.IssuedAt = oidc.Time(now.Unix())
 	newRefreshClaims.NotBefore = oidc.Time(now.Unix())
-	newRefreshClaims.Expiration = oidc.FromTime(s.sessionEnd(newRefreshClaims.AuthTime))
+	newRefreshClaims.Expiration = s.expiry(s.config.RefreshTokenDuration, newRefreshClaims.AuthTime)
 
 	token, _ := s.env.GetRootTlsJwtSigner().Generate(newRefreshClaims)
 
@@ -1180,7 +1180,7 @@ func (s *HybridStorage) ValidateTokenExchangeRequest(_ context.Context, request 
 		return fmt.Errorf("subject token is not a %s", tokenTypeToName(request.GetExchangeSubjectTokenType()))
 	}
 
-	if err = s.checkSession(subject.TokenClaims); err != nil {
+	if err = s.checkSession(subject.TokenClaims, subject.ApiSessionId); err != nil {
 		return err
 	}
 
@@ -1229,6 +1229,12 @@ func (s *HybridStorage) SetUserinfoFromTokenExchangeRequest(ctx context.Context,
 	if err != nil {
 		return err
 	}
+
+	subject, err := s.exchangeSubjectClaims(request)
+	if err != nil {
+		return err
+	}
+	userinfo.AppendClaims(common.CustomClaimApiSessionId, subject.ApiSessionId)
 
 	for k, v := range s.getTokenExchangeClaims(ctx, request) {
 		userinfo.AppendClaims(k, v)

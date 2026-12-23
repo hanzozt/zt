@@ -222,6 +222,10 @@ func (ae *AppEnv) ValidateAccessToken(token string) (*common.AccessClaims, error
 		return nil, errors.New("access token has been revoked by id")
 	}
 
+	if err = ae.checkLoggedOut(accessClaims.ApiSessionId); err != nil {
+		return nil, err
+	}
+
 	revocation, err := ae.GetManagers().Revocation.Read(accessClaims.Subject)
 
 	if err != nil && !boltz.IsErrNotFoundErr(err) {
@@ -233,6 +237,25 @@ func (ae *AppEnv) ValidateAccessToken(token string) (*common.AccessClaims, error
 	}
 
 	return accessClaims, nil
+}
+
+// checkLoggedOut refuses a token of an api session which has been logged out.
+func (ae *AppEnv) checkLoggedOut(apiSessionId string) error {
+	if apiSessionId == "" {
+		return nil
+	}
+
+	revocation, err := ae.GetManagers().Revocation.Read(apiSessionId)
+
+	if err != nil && !boltz.IsErrNotFoundErr(err) {
+		return err
+	}
+
+	if revocation != nil {
+		return errors.New("api session has been logged out")
+	}
+
+	return nil
 }
 
 // ValidateServiceAccessToken verifies a service access token and returns its claims.
@@ -276,6 +299,10 @@ func (ae *AppEnv) ValidateServiceAccessToken(token string, apiSessionId *string)
 
 	if tokenRevocation != nil {
 		return nil, errors.New("service access token has been revoked by id")
+	}
+
+	if err = ae.checkLoggedOut(serviceAccessClaims.ApiSessionId); err != nil {
+		return nil, err
 	}
 
 	revocation, err := ae.GetManagers().Revocation.Read(serviceAccessClaims.IdentityId)

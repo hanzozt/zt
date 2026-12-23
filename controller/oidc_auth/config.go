@@ -36,8 +36,11 @@ type Config struct {
 	IdTokenDuration      time.Duration
 	RefreshTokenDuration time.Duration
 	AccessTokenDuration  time.Duration
-	RedirectURIs         []string
-	PostLogoutURIs       []string
+	// MaxSessionDuration bounds how long after authentication a login's tokens stay usable. Zero sets no
+	// bound.
+	MaxSessionDuration time.Duration
+	RedirectURIs       []string
+	PostLogoutURIs     []string
 
 	maxTokenDuration *time.Duration
 	Identity         identity.Identity

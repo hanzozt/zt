@@ -211,6 +211,9 @@ edge:
     idTokenDuration: 30m
     # (optional, default 24hr)
     refreshTokenDuration: 24h
+    # (optional, default off) Sets how long after authentication a login's tokens stay usable; the client then
+    # has to authenticate again. Enable only when every SDK client re-authenticates on a refused refresh.
+    # maxSessionDuration: 24h
 
   # Set to true to disable posture check functionality
   disablePostureChecks: false

@@ -49,9 +49,6 @@ const (
 	CustomClaimIsCertExtendable = "z_ice"
 	CustomClaimImproperCert     = "z_iccc"
 	CustomClaimIsLegacy         = "z_leg"
-	// CustomClaimAccessTokenId and CustomClaimRefreshTokenId name, in an ID token, the tokens issued with it
-	CustomClaimAccessTokenId  = "z_atid"
-	CustomClaimRefreshTokenId = "z_rtid"
 
 	DefaultAccessTokenDuration  = 30 * time.Minute
 	DefaultIdTokenDuration      = 30 * time.Minute

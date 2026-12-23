@@ -237,24 +237,33 @@ func TestRefreshRefusesRenewedToken(t *testing.T) {
 	require.NoError(t, f.refresh(renewed))
 }
 
-func TestRefreshEndsWithTheLogin(t *testing.T) {
+func TestRefreshUnderMaxSessionDuration(t *testing.T) {
 	f := newFixture(t)
+	recent, _ := f.newRefreshToken(uuid.NewString(), time.Now(), time.Now().Add(-23*time.Hour))
+	old, _ := f.newRefreshToken(uuid.NewString(), time.Now(), time.Now().Add(-25*time.Hour))
 
-	current, _ := f.newRefreshToken(uuid.NewString(), time.Now(), time.Now().Add(-23*time.Hour))
-	require.NoError(t, f.refresh(current))
+	// off by default
+	require.NoError(t, f.refresh(recent))
+	require.NoError(t, f.refresh(old))
 
-	ended, _ := f.newRefreshToken(uuid.NewString(), time.Now(), time.Now().Add(-25*time.Hour))
-	require.ErrorContains(t, f.refresh(ended), "session has expired")
+	f.s.config.MaxSessionDuration = 24 * time.Hour
+	require.NoError(t, f.refresh(recent))
+	require.ErrorContains(t, f.refresh(old), "session has expired")
 }
 
-func TestTokensDoNotOutliveTheLogin(t *testing.T) {
+func TestTokenExpiryUnderMaxSessionDuration(t *testing.T) {
 	f := newFixture(t)
 	authTime := time.Now().Add(-23*time.Hour - 30*time.Minute)
-	tokens := f.login(f.newIdentity(), authTime)
-
 	end := authTime.Add(24 * time.Hour).Unix()
-	require.Equal(t, end, f.claim(tokens.AccessToken, "exp"))
-	require.Equal(t, end, f.claim(tokens.RefreshToken, "exp"))
+
+	unlimited := f.login(f.newIdentity(), authTime)
+	require.Greater(t, f.claim(unlimited.AccessToken, "exp"), end)
+	require.Greater(t, f.claim(unlimited.RefreshToken, "exp"), end)
+
+	f.s.config.MaxSessionDuration = 24 * time.Hour
+	limited := f.login(f.newIdentity(), authTime)
+	require.Equal(t, end, f.claim(limited.AccessToken, "exp"))
+	require.Equal(t, end, f.claim(limited.RefreshToken, "exp"))
 }
 
 func TestSdkRefreshByTokenExchange(t *testing.T) {
@@ -287,8 +296,8 @@ func TestTokenExchangeKeepsTheLoginTime(t *testing.T) {
 	require.Equal(t, http.StatusOK, code, body)
 	require.Equal(t, authTime.Unix(), f.claim(refreshed.RefreshToken, "auth_time"))
 
-	// the same tokens once the login is older than a session lasts
-	f.s.config.RefreshTokenDuration = 20 * time.Minute
+	// the same tokens once the login is older than the limit
+	f.s.config.MaxSessionDuration = 20 * time.Minute
 	f.refused(access.AccessToken, oidc.AccessTokenType, oidc.AccessTokenType, "session has expired")
 	require.ErrorContains(t, f.refresh(refreshed.RefreshToken), "session has expired")
 }
@@ -342,6 +351,16 @@ type brokerHost struct {
 func (brokerHost) GetNetwork() *network.Network         { return &network.Network{} }
 func (brokerHost) GetEventDispatcher() event.Dispatcher { return event.DispatcherMock{} }
 
+// logout calls the end session endpoint with the ID token.
+func (f *fixture) logout(idToken string) {
+	r := httptest.NewRequest(http.MethodGet, "/end_session?"+url.Values{"id_token_hint": {idToken}}.Encode(), nil)
+
+	w := httptest.NewRecorder()
+	f.provider.ServeHTTP(w, r.WithContext(requestContext(r)))
+
+	require.Equal(f.t, http.StatusFound, w.Code, w.Body.String())
+}
+
 func TestLogoutRevokesTheSessionItEnds(t *testing.T) {
 	f := newFixture(t)
 	identityId := f.newIdentity()
@@ -353,21 +372,25 @@ func TestLogoutRevokesTheSessionItEnds(t *testing.T) {
 		f.env.signer.KeyId(): f.env.signer.TlsCerts.Leaf.PublicKey,
 	}})
 
-	hint := &oidc.IDTokenClaims{}
-	_, err := oidc.ParseToken(ended.IDToken, hint)
-	require.NoError(t, err)
+	// the SDK's refresh: new tokens and then a new ID token, each by exchange
+	code, body, refreshed := f.exchange(ended.RefreshToken, oidc.RefreshTokenType, oidc.RefreshTokenType)
+	require.Equal(t, http.StatusOK, code, body)
 
-	terminator, ok := any(f.s).(op.CanTerminateSessionFromRequest)
-	require.True(t, ok)
-	_, err = terminator.TerminateSessionFromRequest(t.Context(), &op.EndSessionRequest{UserID: identityId, IDTokenHintClaims: hint})
-	require.NoError(t, err)
+	code, body, id := f.exchange(ended.RefreshToken, oidc.RefreshTokenType, oidc.IDTokenType)
+	require.Equal(t, http.StatusOK, code, body)
 
-	require.ErrorContains(t, f.refresh(ended.RefreshToken), "revoked by id")
-	_, err = ae.ValidateAccessToken(ended.AccessToken)
-	require.ErrorContains(t, err, "revoked by id")
+	f.logout(id.AccessToken)
+
+	for _, refreshToken := range []string{ended.RefreshToken, refreshed.RefreshToken} {
+		require.ErrorContains(t, f.refresh(refreshToken), "logged out")
+	}
+	for _, accessToken := range []string{ended.AccessToken, refreshed.AccessToken} {
+		_, err := ae.ValidateAccessToken(accessToken)
+		require.ErrorContains(t, err, "logged out")
+	}
 
 	require.NoError(t, f.refresh(kept.RefreshToken))
-	_, err = ae.ValidateAccessToken(kept.AccessToken)
+	_, err := ae.ValidateAccessToken(kept.AccessToken)
 	require.NoError(t, err)
 }
 

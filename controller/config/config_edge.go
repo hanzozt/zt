@@ -104,6 +104,9 @@ type Oidc struct {
 	AccessTokenDuration  time.Duration
 	RefreshTokenDuration time.Duration
 	IdTokenDuration      time.Duration
+	// MaxSessionDuration bounds how long after authentication a login's tokens stay usable. Zero, the
+	// default, sets no bound.
+	MaxSessionDuration time.Duration
 }
 
 type EdgeConfig struct {
@@ -299,6 +302,16 @@ func (c *EdgeConfig) loadOidcSection(edgeConfigMap map[any]any) error {
 				}
 
 				c.Oidc.RefreshTokenDuration = durationValue
+			}
+
+			if val, ok := oidcSubMap["maxSessionDuration"]; ok {
+				strValue := val.(string)
+				durationValue, err := time.ParseDuration(strValue)
+				if err != nil || durationValue < 0 {
+					return errors.Errorf("error parsing [edge.oidc.maxSessionDuration], invalid duration string %s, must be a duration of zero (off) or more (e.g. 24h)", strValue)
+				}
+
+				c.Oidc.MaxSessionDuration = durationValue
 			}
 		}
 	}

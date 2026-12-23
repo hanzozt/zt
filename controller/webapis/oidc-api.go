@@ -118,6 +118,7 @@ func NewOidcApiHandler(serverConfig *xweb.ServerConfig, ae *env.AppEnv, options 
 	oidcConfig.AccessTokenDuration = ae.GetConfig().Edge.Oidc.AccessTokenDuration
 	oidcConfig.RefreshTokenDuration = ae.GetConfig().Edge.Oidc.RefreshTokenDuration
 	oidcConfig.IdTokenDuration = ae.GetConfig().Edge.Oidc.IdTokenDuration
+	oidcConfig.MaxSessionDuration = ae.GetConfig().Edge.Oidc.MaxSessionDuration
 
 	if secretVal, ok := options["secret"]; ok {
 		if secret, ok := secretVal.(string); ok {
