@@ -175,7 +175,7 @@ func (a *AuthModuleExtJwt) process(context AuthContext) (AuthResult, error) {
 	logger := pfxlog.Logger().WithField("authMethod", AuthMethodExtJwt).
 		WithField("remoteAddr", context.GetRemoteAddr())
 	for _, h := range []string{"Cf-Connecting-Ip", "X-Forwarded-For"} {
-		if v, ok := context.GetHeaders()[h]; ok {
+		if v, ok := context.GetHeaders()[strings.ToLower(h)]; ok {
 			logger = logger.WithField(h, v)
 		}
 	}
