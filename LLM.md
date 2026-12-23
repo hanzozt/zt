@@ -87,6 +87,7 @@ Neither variable set, nothing changes.
 | Rollout | Universe → CD, digest-pinned | ZT ships inside `hanzoai/edge`; universe still declares the retired `zt` DaemonSet in `zt-k3s.yaml` and `fleet-quasar-ha-k3s.yaml`. |
 | Router config | Declared | `edge.yaml` and identities are hand-placed per node; evo's lacks `endpoints.yml` and holds the old classical identity of the deleted `zt-edge-evo` Deployment. |
 | Bootstrap | ZT never on cloud/IAM boot path | Holds today by config (cloud env has no `.zt` host); nothing enforces it. |
+| Cluster control plane | Strict PQ, below ZT | k3s `:6443` and flannel vxlan (`:8472/udp`) run on the LAN behind nftables, by decision (ZT is an L4 overlay, and kubelet-over-ZT would put ZT on the k3s boot path while the controller runs in k3s). k3s TLS uses classical certificates and Go's default hybrid `X25519MLKEM768`, so it is not strict PQ. hanzod Quasar `:2380` is plain TCP until the PQ mTLS mesh ships; `:9182` has no host firewall rule. |
 | Names | hanzo-dns resolves `*.zt` | `*.zt` resolves only inside `zt tunnel` (intercept); CoreDNS `coredns-custom` rewrites `edge*.zt.hanzo.ai` and `zt-api.hanzo.ai`; no hanzo-dns zone for `.zt`. |
 | On chain | Per HIPs | No HIP specifies on-chain ZT identity, policy or revocation. Proposal: HIP-1492 (draft). |
 
