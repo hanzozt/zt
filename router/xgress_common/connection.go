@@ -100,6 +100,18 @@ func (self *XgressConn) CloseWrite() error {
 	return self.Close()
 }
 
+// FlowFromFabricToXgressClosed is called once nothing more will come from the circuit. A peer that
+// sends no FIN would otherwise leave the other end waiting, and the circuit with it.
+func (self *XgressConn) FlowFromFabricToXgressClosed() {
+	if !self.flags.IsSet(halfCloseFlag) {
+		return
+	}
+	if conn, ok := self.Conn.(edge.CloseWriter); ok {
+		_ = conn.CloseWrite()
+		self.notifyWriteDone()
+	}
+}
+
 func (self *XgressConn) SetupClientCrypto(keyPair *kx.KeyPair, peerKey []byte) error {
 	return self.setupCrypto(keyPair, peerKey, true)
 }
