@@ -6,6 +6,7 @@ package quasarha
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -65,7 +66,27 @@ type HanzodLeaseClient struct {
 }
 
 // NewHanzodLeaseClient builds a native hanzod `/v1/ha/leases` client.
+// When any configured endpoint uses `https://` (e.g. Pure-PQ mTLS `:9183`),
+// it enforces Pure-PQ mTLS 1.3 (`ML-KEM-1024 + ML-DSA-65`) via cfg.QuasarTLSDir
+// (fail-closed if TLS certs are missing or non-PQ).
 func NewHanzodLeaseClient(cfg Config) (*HanzodLeaseClient, error) {
+	var tlsCfg *tls.Config
+	for _, raw := range cfg.Endpoints {
+		if strings.HasPrefix(strings.ToLower(strings.TrimSpace(raw)), "https://") {
+			var err error
+			tlsCfg, err = LoadPurePQTLSConfig(cfg.QuasarTLSDir, cfg.QuasarServerName)
+			if err != nil {
+				return nil, fmt.Errorf("quasarha: https lease endpoint requires Pure-PQ mTLS: %w", err)
+			}
+			break
+		}
+	}
+	return NewHanzodLeaseClientWithTLS(cfg, tlsCfg)
+}
+
+// NewHanzodLeaseClientWithTLS builds a native hanzod `/v1/ha/leases` client
+// using an explicit TLS configuration (used by production HTTPS and unit tests).
+func NewHanzodLeaseClientWithTLS(cfg Config, tlsCfg *tls.Config) (*HanzodLeaseClient, error) {
 	var eps []string
 	for _, raw := range cfg.Endpoints {
 		ep := strings.TrimSpace(raw)
@@ -73,7 +94,11 @@ func NewHanzodLeaseClient(cfg Config) (*HanzodLeaseClient, error) {
 			continue
 		}
 		if !strings.Contains(ep, "://") {
-			ep = "http://" + ep
+			if tlsCfg != nil {
+				ep = "https://" + ep
+			} else {
+				ep = "http://" + ep
+			}
 		}
 		ep = strings.TrimRight(ep, "/")
 		ep = strings.TrimSuffix(ep, "/v1/ha/leases")
@@ -99,6 +124,7 @@ func NewHanzodLeaseClient(cfg Config) (*HanzodLeaseClient, error) {
 		timeout:   timeout,
 		client: &http.Client{
 			Transport: &http.Transport{
+				TLSClientConfig:     tlsCfg,
 				MaxIdleConns:        8,
 				MaxIdleConnsPerHost: 4,
 				IdleConnTimeout:     60 * time.Second,
