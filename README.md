@@ -118,7 +118,8 @@ pod sharing a volume at `/state`: `args: [controller]` and `args: [router]`.
 
 On first boot the controller creates its PKI, config and database, then trusts
 Hanzo IAM as its only way in: an external JWT signer for `ZT_IAM_ISSUER` (keys
-from `ZT_IAM_JWKS`, identity from the token's `sub`), an auth policy admitting
+from `ZT_IAM_JWKS`, which a later boot may change; identity from the token's
+`sub`), an auth policy admitting
 only that signer, and an admin identity for each subject in `ZT_IAM_ADMINS`.
 The database's default admin has a random password nobody holds, and password
 login is refused by policy. It also creates the edge router named by

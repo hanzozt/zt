@@ -142,6 +142,9 @@ func Controller(cmd *cobra.Command, opts Options) error {
 				if err := seed(cfg, issuer, jwks, os.Getenv(iamAudience), admins, os.Getenv(constants.RouterNameVarName), home); err != nil {
 					return err
 				}
+				if leaderCtx.Err() != nil {
+					return nil
+				}
 				return (&ControllerAction{Options: ctrlOpts}).RunWithContext(leaderCtx, cfg, onDBReady)
 			})
 		}
@@ -348,10 +351,11 @@ func writeControllerConfig(cfg, addr, port string) error {
 	return c.Execute()
 }
 
-// seed creates what is missing and leaves what exists untouched: the default
-// admin the database requires, the IAM signer, the auth policy that admits
-// only it, an admin identity per IAM subject, and the edge router with its
-// enrollment token.
+// seed creates what is missing: the default admin the database requires, the
+// IAM signer, the auth policy that admits only it, an admin identity per IAM
+// subject, and the edge router with its enrollment token. It leaves what exists
+// untouched, except that passwords stay refused and the signer's key address
+// follows ZT_IAM_JWKS.
 func seed(cfg, issuer, jwks, audience string, admins []string, router, home string) error {
 	c, err := config.LoadConfig(cfg)
 	if err != nil {
@@ -413,6 +417,9 @@ func seed(cfg, issuer, jwks, audience string, admins []string, router, home stri
 	if err := ensure(m.ExternalJwtSigner.IsEntityPresent, iam, func() error {
 		return m.ExternalJwtSigner.Create(signer, ctx)
 	}); err != nil {
+		return err
+	}
+	if err := followJwks(m.ExternalJwtSigner, jwks, ctx); err != nil {
 		return err
 	}
 	if err := ensure(m.AuthPolicy.IsEntityPresent, iam, func() error {
@@ -486,6 +493,21 @@ func seed(cfg, issuer, jwks, audience string, admins []string, router, home stri
 		return err
 	}
 	return os.Rename(path+".tmp", path)
+}
+
+// followJwks points the IAM signer at jwks if it fetches its keys elsewhere. A
+// signer given a certificate in place of an address is left alone.
+func followJwks(signers *model.ExternalJwtSignerManager, jwks string, ctx *change.Context) error {
+	signer, err := signers.Read(iam)
+	if err != nil {
+		return err
+	}
+	if signer.JwksEndpoint == nil || *signer.JwksEndpoint == jwks {
+		return nil
+	}
+	pfxlog.Logger().Infof("the %s signer now fetches its keys from %s, not %s", iam, jwks, *signer.JwksEndpoint)
+	signer.JwksEndpoint = &jwks
+	return signers.Update(signer, fields.UpdatedFieldsMap{db.FieldExternalJwtSignerJwksEndpoint: struct{}{}}, ctx)
 }
 
 // ensure creates the entity named id unless it is already present.
