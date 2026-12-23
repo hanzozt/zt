@@ -351,6 +351,110 @@ type brokerHost struct {
 func (brokerHost) GetNetwork() *network.Network         { return &network.Network{} }
 func (brokerHost) GetEventDispatcher() event.Dispatcher { return event.DispatcherMock{} }
 
+// appEnv is the controller's token validation over the fixture's store.
+func (f *fixture) appEnv() *env.AppEnv {
+	ae := &env.AppEnv{Stores: f.env.GetStores(), Managers: f.env.GetManagers(), HostController: brokerHost{}}
+	ae.Broker = env.NewBroker(ae, keyStrategy{keys: map[string]crypto.PublicKey{
+		f.env.signer.KeyId(): f.env.signer.TlsCerts.Leaf.PublicKey,
+	}})
+
+	return ae
+}
+
+// revokeRequest posts a token revocation.
+func (f *fixture) revokeRequest(token, hint string) {
+	form := url.Values{"token": {token}}
+	if hint != "" {
+		form.Set("token_type_hint", hint)
+	}
+	r := httptest.NewRequest(http.MethodPost, f.provider.RevocationEndpoint().Relative(), strings.NewReader(form.Encode()))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r.SetBasicAuth(common.ClaimLegacyNative, "")
+
+	w := httptest.NewRecorder()
+	f.provider.ServeHTTP(w, r.WithContext(requestContext(r)))
+
+	require.Equal(f.t, http.StatusOK, w.Code, w.Body.String())
+}
+
+func TestTokenExchangeRotatesTheRefreshToken(t *testing.T) {
+	f := newFixture(t)
+	tokens := f.login(f.newIdentity(), time.Now())
+
+	code, body, refreshed := f.exchange(tokens.RefreshToken, oidc.RefreshTokenType, oidc.RefreshTokenType)
+	require.Equal(t, http.StatusOK, code, body)
+
+	f.refused(tokens.RefreshToken, oidc.RefreshTokenType, oidc.RefreshTokenType, "")
+	f.refused(tokens.RefreshToken, oidc.RefreshTokenType, oidc.AccessTokenType, "")
+	require.ErrorContains(t, f.refresh(tokens.RefreshToken), "revoked by id")
+	require.NoError(t, f.refresh(refreshed.RefreshToken))
+}
+
+func TestReplacedRefreshTokenGivesNoIdTokenAfterTheGrace(t *testing.T) {
+	grace := rotationGrace
+	t.Cleanup(func() { rotationGrace = grace })
+	rotationGrace = 0
+
+	f := newFixture(t)
+	tokens := f.login(f.newIdentity(), time.Now())
+
+	code, body, _ := f.exchange(tokens.RefreshToken, oidc.RefreshTokenType, oidc.RefreshTokenType)
+	require.Equal(t, http.StatusOK, code, body)
+
+	f.refused(tokens.RefreshToken, oidc.RefreshTokenType, oidc.IDTokenType, "")
+}
+
+func TestRevokeRefreshToken(t *testing.T) {
+	f := newFixture(t)
+	tokens := f.login(f.newIdentity(), time.Now())
+
+	f.revokeRequest(tokens.RefreshToken, "refresh_token")
+
+	require.ErrorContains(t, f.refresh(tokens.RefreshToken), "revoked by id")
+	f.refused(tokens.RefreshToken, oidc.RefreshTokenType, oidc.RefreshTokenType, "")
+	f.refused(tokens.RefreshToken, oidc.RefreshTokenType, oidc.IDTokenType, "")
+}
+
+func TestRevokeAccessToken(t *testing.T) {
+	f := newFixture(t)
+	ae := f.appEnv()
+
+	for _, hint := range []string{"", "access_token"} {
+		tokens := f.login(f.newIdentity(), time.Now())
+		_, err := ae.ValidateAccessToken(tokens.AccessToken)
+		require.NoError(t, err)
+
+		f.revokeRequest(tokens.AccessToken, hint)
+		f.revokeRequest(tokens.AccessToken, hint)
+
+		_, err = ae.ValidateAccessToken(tokens.AccessToken)
+		require.ErrorContains(t, err, "revoked by id")
+	}
+}
+
+func TestRevokeIgnoresBareIds(t *testing.T) {
+	f := newFixture(t)
+	identityId := f.newIdentity()
+	tokens := f.login(identityId, time.Now().Add(-time.Minute))
+
+	f.revokeRequest(identityId, "")
+	f.revokeRequest(f.s.signingKey.id, "")
+
+	require.False(t, f.s.IsTokenRevoked(identityId))
+	require.False(t, f.s.IsTokenRevoked(f.s.signingKey.id))
+	require.NoError(t, f.refresh(tokens.RefreshToken))
+}
+
+func TestIsTokenRevokedFailsClosed(t *testing.T) {
+	f := newFixture(t)
+	id := uuid.NewString()
+	require.False(t, f.s.IsTokenRevoked(id))
+
+	require.NoError(t, f.env.GetDb().Close())
+
+	require.True(t, f.s.IsTokenRevoked(id))
+}
+
 // logout calls the end session endpoint with the ID token.
 func (f *fixture) logout(idToken string) {
 	r := httptest.NewRequest(http.MethodGet, "/end_session?"+url.Values{"id_token_hint": {idToken}}.Encode(), nil)
@@ -367,10 +471,7 @@ func TestLogoutRevokesTheSessionItEnds(t *testing.T) {
 	ended := f.login(identityId, time.Now())
 	kept := f.login(identityId, time.Now())
 
-	ae := &env.AppEnv{Stores: f.env.GetStores(), Managers: f.env.GetManagers(), HostController: brokerHost{}}
-	ae.Broker = env.NewBroker(ae, keyStrategy{keys: map[string]crypto.PublicKey{
-		f.env.signer.KeyId(): f.env.signer.TlsCerts.Leaf.PublicKey,
-	}})
+	ae := f.appEnv()
 
 	// the SDK's refresh: new tokens and then a new ID token, each by exchange
 	code, body, refreshed := f.exchange(ended.RefreshToken, oidc.RefreshTokenType, oidc.RefreshTokenType)
@@ -381,16 +482,17 @@ func TestLogoutRevokesTheSessionItEnds(t *testing.T) {
 
 	f.logout(id.AccessToken)
 
-	for _, refreshToken := range []string{ended.RefreshToken, refreshed.RefreshToken} {
-		require.ErrorContains(t, f.refresh(refreshToken), "logged out")
-	}
-	for _, accessToken := range []string{ended.AccessToken, refreshed.AccessToken} {
-		_, err := ae.ValidateAccessToken(accessToken)
-		require.ErrorContains(t, err, "logged out")
-	}
+	require.ErrorContains(t, f.refresh(refreshed.RefreshToken), "logged out")
+	_, err := ae.ValidateAccessToken(refreshed.AccessToken)
+	require.ErrorContains(t, err, "logged out")
+
+	// the pair replaced by the refresh stays refused
+	require.Error(t, f.refresh(ended.RefreshToken))
+	_, err = ae.ValidateAccessToken(ended.AccessToken)
+	require.Error(t, err)
 
 	require.NoError(t, f.refresh(kept.RefreshToken))
-	_, err := ae.ValidateAccessToken(kept.AccessToken)
+	_, err = ae.ValidateAccessToken(kept.AccessToken)
 	require.NoError(t, err)
 }
 

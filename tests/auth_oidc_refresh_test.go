@@ -169,6 +169,8 @@ func Test_Authenticate_OIDC_Refresh(t *testing.T) {
 				}
 
 				newApiSessionI := edge_apis.ApiSession(newApiSession)
+				// the refresh replaced the first refresh token; later steps use the new one
+				apiSession = newApiSessionI
 				ctx.testContextChanged(t)
 				client.ApiSession.Store(&newApiSessionI)
 

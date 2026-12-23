@@ -9,6 +9,7 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"math/big"
 	"testing"
@@ -26,6 +27,7 @@ import (
 	"github.com/hanzozt/zt/v2/controller/network"
 	"github.com/hanzozt/zt/v2/controller/sync_strats"
 	"github.com/stretchr/testify/require"
+	"go.etcd.io/bbolt"
 )
 
 type testCert struct {
@@ -91,12 +93,23 @@ func (h *testHost) GetCloseNotifyChannel() <-chan struct{} { return h.closeNotif
 func (h *testHost) IsRaftEnabled() bool                    { return false }
 func (h *testHost) GetEventDispatcher() event.Dispatcher   { return event.DispatcherMock{} }
 
+// failingDb is a store whose reads return an error.
+type failingDb struct {
+	boltz.Db
+}
+
+func (failingDb) View(func(tx *bbolt.Tx) error) error {
+	return errors.New("read failed")
+}
+
 type fixture struct {
-	t      *testing.T
-	db     *db.TestContext
-	ae     *env.AppEnv
-	server testCert
-	ca     testCert
+	host     *testHost
+	strategy *sync_strats.InstantStrategy
+	t        *testing.T
+	db       *db.TestContext
+	ae       *env.AppEnv
+	server   testCert
+	ca       testCert
 }
 
 // newFixture starts the strategy on a real database. The server certificate and a root CA are both
@@ -120,6 +133,8 @@ func newFixture(t *testing.T) *fixture {
 
 	result.ae = &env.AppEnv{Stores: result.db.GetStores(), HostController: host}
 
+	result.host = host
+
 	strategy := sync_strats.NewInstantStrategy(result.ae, sync_strats.InstantStrategyOptions{
 		MaxQueuedRouterConnects:  1,
 		MaxQueuedClientHellos:    1,
@@ -128,6 +143,7 @@ func newFixture(t *testing.T) *fixture {
 		SessionChunkSize:         1,
 	})
 	require.NoError(t, strategy.Initialize(10, 10))
+	result.strategy = strategy
 	result.ae.Broker = env.NewBroker(result.ae, strategy)
 
 	t.Cleanup(func() {
@@ -242,6 +258,24 @@ func TestSharedControllerCertKeepsItsKey(t *testing.T) {
 
 	require.NoError(t, f.verify(shared))
 	require.NoError(t, f.verify(f.server))
+}
+
+func TestControllerKeyStaysWhenControllersCannotBeRead(t *testing.T) {
+	f := newFixture(t)
+	cert := newTestCert(t)
+	controller := f.newController(cert)
+
+	f.strategy.ControllerCreate(100, controller)
+	require.NoError(t, f.verify(cert))
+
+	working := f.host.db
+	f.host.db = failingDb{Db: working}
+	f.strategy.ControllerDelete(101, controller)
+	f.host.db = working
+	require.NoError(t, f.verify(cert))
+
+	f.strategy.ControllerDelete(102, controller)
+	require.ErrorContains(t, f.verify(cert), "invalid kid")
 }
 
 func TestJwtSignerKeyFuncRefusesMissingKid(t *testing.T) {
