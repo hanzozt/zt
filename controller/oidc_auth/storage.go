@@ -748,8 +748,16 @@ func (s *HybridStorage) checkSession(claims oidc.TokenClaims, apiSessionId strin
 		return errors.New("token has been revoked by id")
 	}
 
-	if apiSessionId != "" && s.IsTokenRevoked(apiSessionId) {
-		return errors.New("session has been logged out")
+	if apiSessionId != "" {
+		revocation, err = revocations.Read(apiSessionId)
+
+		if err != nil && !boltz.IsErrNotFoundErr(err) {
+			return err
+		}
+
+		if revocation != nil {
+			return errors.New("session has been logged out")
+		}
 	}
 
 	revocation, err = revocations.Read(claims.Subject)
