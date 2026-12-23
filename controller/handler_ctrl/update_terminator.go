@@ -66,6 +66,11 @@ func (self *updateTerminatorHandler) handleUpdateTerminator(msg *channel.Message
 		return
 	}
 
+	if !self.ownsTerminator(terminator, "fabric.update.terminator") {
+		handler_common.SendFailure(msg, ch, "terminator belongs to another router")
+		return
+	}
+
 	if !request.UpdateCost && !request.UpdatePrecedence {
 		// nothing to do
 		handler_common.SendSuccess(msg, ch, "")

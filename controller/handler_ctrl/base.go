@@ -21,6 +21,7 @@ import (
 	"github.com/hanzozt/zt/v2/controller/change"
 	"github.com/hanzozt/zt/v2/controller/model"
 	"github.com/hanzozt/zt/v2/controller/network"
+	"github.com/michaelquigley/pfxlog"
 )
 
 type baseHandler struct {
@@ -30,4 +31,20 @@ type baseHandler struct {
 
 func (self *baseHandler) newChangeContext(ch channel.Channel, method string) *change.Context {
 	return change.NewControlChannelChange(self.router.Id, self.router.Name, method, ch)
+}
+
+// ownsTerminator reports whether the terminator belongs to the channel's router, logging
+// an audit record when it does not.
+func (self *baseHandler) ownsTerminator(terminator *model.Terminator, method string) bool {
+	if terminator.Router == self.router.Id {
+		return true
+	}
+	pfxlog.Logger().
+		WithField("routerId", self.router.Id).
+		WithField("terminatorId", terminator.Id).
+		WithField("terminatorRouterId", terminator.Router).
+		WithField("operation", method).
+		WithField("audit", true).
+		Error("refused operation on another router's terminator")
+	return false
 }

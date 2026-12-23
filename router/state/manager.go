@@ -40,6 +40,7 @@ import (
 	"github.com/hanzozt/zt/v2/common/eid"
 	"github.com/hanzozt/zt/v2/common/metrics"
 	"github.com/hanzozt/zt/v2/common/pb/edge_ctrl_pb"
+	"github.com/hanzozt/zt/v2/common/redact"
 	"github.com/hanzozt/zt/v2/common/runner"
 	"github.com/hanzozt/zt/v2/controller/oidc_auth"
 	"github.com/hanzozt/zt/v2/router/env"
@@ -1359,7 +1360,7 @@ func (self *ManagerImpl) DumpApiSessions(c *bufio.ReadWriter) error {
 
 		for _, session := range self.legacyApiSessionsByToken.Items() {
 			i++
-			val := fmt.Sprintf("%v: id: %v, token: %v\n", i, session.Id, session.Token())
+			val := fmt.Sprintf("%v: id: %v, token: %v\n", i, session.Id, redact.Token(session.Token()))
 			select {
 			case ch <- val:
 			case <-deadline:

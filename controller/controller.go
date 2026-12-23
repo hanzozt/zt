@@ -558,7 +558,7 @@ func (c *Controller) registerXts() {
 }
 
 func (c *Controller) registerComponents() error {
-	c.ctrlConnectHandler = handler_ctrl.NewConnectHandler(c.config.Id, c.network)
+	c.ctrlConnectHandler = handler_ctrl.NewConnectHandler(c.config.Id, c.network, c.raftController != nil)
 	c.eventDispatcher.AddClusterEventHandler(event.ClusterEventHandlerF(c.routerDispatchCallback))
 	return nil
 }

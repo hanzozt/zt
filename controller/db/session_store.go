@@ -21,6 +21,7 @@ import (
 	"github.com/hanzozt/foundation/v2/stringz"
 	"github.com/hanzozt/storage/ast"
 	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/zt/v2/common/redact"
 	"github.com/pkg/errors"
 	"go.etcd.io/bbolt"
 )
@@ -154,7 +155,7 @@ func (store *sessionStoreImpl) LoadOneByToken(tx *bbolt.Tx, token string) (*Sess
 	if id != nil {
 		return store.LoadById(tx, string(id))
 	}
-	return nil, boltz.NewNotFoundError(store.GetSingularEntityType(), "token", token)
+	return nil, boltz.NewNotFoundError(store.GetSingularEntityType(), "token", redact.Token(token))
 }
 
 type sessionApiSessionIndex struct {

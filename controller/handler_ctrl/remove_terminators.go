@@ -18,6 +18,7 @@ package handler_ctrl
 
 import (
 	"github.com/hanzozt/channel/v4"
+	"github.com/hanzozt/storage/boltz"
 	"github.com/hanzozt/zt/v2/common/handler_common"
 	"github.com/hanzozt/zt/v2/common/pb/ctrl_pb"
 	"github.com/hanzozt/zt/v2/controller/command"
@@ -59,21 +60,27 @@ func (self *removeTerminatorsHandler) HandleReceive(msg *channel.Message, ch cha
 func (self *removeTerminatorsHandler) handleRemoveTerminators(msg *channel.Message, ch channel.Channel, request *ctrl_pb.RemoveTerminatorsRequest) {
 	log := pfxlog.ContextLogger(ch.Label())
 
+	// only ids this controller can attribute to the router are deleted; one foreign id
+	// refuses the whole batch
 	var terminatorIds []string
-	if self.network.Dispatcher.IsLeader() {
-		for _, id := range request.TerminatorIds {
-			isPresent, err := self.network.Terminator.IsEntityPresent(id)
-			if isPresent || err != nil {
-				terminatorIds = append(terminatorIds, id)
-			} else {
-				log.
-					WithField("routerId", ch.Id()).
-					WithField("terminatorId", id).
-					Info("delete requested of terminator that doesn't exist")
-			}
+	for _, id := range request.TerminatorIds {
+		terminator, err := self.network.Terminator.Read(id)
+		if boltz.IsErrNotFoundErr(err) {
+			log.
+				WithField("routerId", ch.Id()).
+				WithField("terminatorId", id).
+				Info("delete requested of terminator that doesn't exist")
+			continue
 		}
-	} else {
-		terminatorIds = request.TerminatorIds
+		if err != nil {
+			handler_common.SendFailure(msg, ch, err.Error())
+			return
+		}
+		if !self.ownsTerminator(terminator, "fabric.remove.terminators.batch") {
+			handler_common.SendFailure(msg, ch, "terminator belongs to another router")
+			return
+		}
+		terminatorIds = append(terminatorIds, id)
 	}
 
 	if len(terminatorIds) == 0 {

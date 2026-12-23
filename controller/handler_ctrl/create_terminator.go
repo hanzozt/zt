@@ -17,16 +17,12 @@
 package handler_ctrl
 
 import (
-	"fmt"
-	"math"
-
 	"github.com/hanzozt/channel/v4"
 	"github.com/hanzozt/zt/v2/common/handler_common"
 	"github.com/hanzozt/zt/v2/common/pb/ctrl_pb"
 	"github.com/hanzozt/zt/v2/controller/model"
 	"github.com/hanzozt/zt/v2/controller/network"
 	"github.com/michaelquigley/pfxlog"
-	"google.golang.org/protobuf/proto"
 )
 
 type createTerminatorHandler struct {
@@ -46,39 +42,12 @@ func (self *createTerminatorHandler) ContentType() int32 {
 	return int32(ctrl_pb.ContentType_CreateTerminatorRequestType)
 }
 
+// HandleReceive refuses every request. Routers create terminators through the edge control
+// handlers, which check the session and its bind permission; this message carries neither.
 func (self *createTerminatorHandler) HandleReceive(msg *channel.Message, ch channel.Channel) {
-	log := pfxlog.ContextLogger(ch.Label())
-	request := &ctrl_pb.CreateTerminatorRequest{}
-	if err := proto.Unmarshal(msg.Body, request); err != nil {
-		log.WithError(err).Error("failed to unmarshal create terminator message")
-		return
-	}
-	go self.handleCreateTerminator(msg, ch, request)
-}
-
-func (self *createTerminatorHandler) handleCreateTerminator(msg *channel.Message, ch channel.Channel, request *ctrl_pb.CreateTerminatorRequest) {
-	if request.Cost > math.MaxUint16 {
-		handler_common.SendFailure(msg, ch, fmt.Sprintf("invalid cost %v. cost must be between 0 and %v inclusive", request.Cost, math.MaxUint16))
-		return
-	}
-
-	terminator := &model.Terminator{
-		Service:        request.ServiceId,
-		Router:         self.router.Id,
-		Binding:        request.Binding,
-		Address:        request.Address,
-		InstanceId:     request.InstanceId,
-		InstanceSecret: request.InstanceSecret,
-		PeerData:       request.PeerData,
-		Precedence:     request.GetXtPrecedence(),
-		Cost:           uint16(request.Cost),
-		SourceCtrl:     self.network.GetAppId(),
-	}
-
-	if err := self.network.Terminator.Create(terminator, self.newChangeContext(ch, "fabric.create.terminator")); err == nil {
-		pfxlog.Logger().Infof("created terminator [t/%s]", terminator.Id)
-		handler_common.SendSuccess(msg, ch, terminator.Id)
-	} else {
-		handler_common.SendFailure(msg, ch, err.Error())
-	}
+	pfxlog.ContextLogger(ch.Label()).
+		WithField("routerId", self.router.Id).
+		WithField("audit", true).
+		Error("refused fabric create terminator request")
+	go handler_common.SendFailure(msg, ch, "fabric create terminator is not permitted")
 }

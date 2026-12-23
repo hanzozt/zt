@@ -41,6 +41,7 @@ import (
 	fabricMetrics "github.com/hanzozt/zt/v2/common/metrics"
 	"github.com/hanzozt/zt/v2/common/pb/ctrl_pb"
 	"github.com/hanzozt/zt/v2/common/pb/edge_ctrl_pb"
+	"github.com/hanzozt/zt/v2/common/redact"
 	"github.com/hanzozt/zt/v2/controller/idgen"
 	"github.com/hanzozt/zt/v2/router/env"
 	"github.com/hanzozt/zt/v2/router/state"
@@ -706,7 +707,7 @@ func (self *edgeClientConn) processBind(req *channel.Message, ch channel.Channel
 	if ctrlCh == nil {
 		errStr := "no controller available, cannot create terminator"
 		pfxlog.ContextLogger(ch.Label()).
-			WithField("token", string(req.Body)).
+			WithField("token", redact.Token(string(req.Body))).
 			WithFields(sdkedge.GetLoggerFields(req)).
 			WithField("routerId", self.listener.id.Token).
 			Error(errStr)

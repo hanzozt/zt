@@ -47,7 +47,7 @@ type Acceptor struct {
 
 func (self *Acceptor) BindChannel(binding channel.Binding) error {
 	log := pfxlog.Logger()
-	log.WithField("token", binding.GetChannel().Id()).Debug("accepting edge connection")
+	log.WithField("channelId", binding.GetChannel().Id()).Debug("accepting edge connection")
 
 	fpg := cert.NewFingerprintGenerator()
 

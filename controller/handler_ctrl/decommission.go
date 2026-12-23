@@ -17,6 +17,9 @@
 package handler_ctrl
 
 import (
+	"crypto/sha1"
+	"fmt"
+
 	"github.com/hanzozt/channel/v4"
 	"github.com/hanzozt/zt/v2/common/handler_common"
 	"github.com/hanzozt/zt/v2/common/pb/ctrl_pb"
@@ -24,6 +27,9 @@ import (
 	"github.com/hanzozt/zt/v2/controller/network"
 	"github.com/michaelquigley/pfxlog"
 )
+
+// decommissionTag is set on a router by an admin, through the management API.
+const decommissionTag = "hanzo.ai/decommission"
 
 type decommissionRouterHandler struct {
 	baseHandler
@@ -43,16 +49,45 @@ func (self *decommissionRouterHandler) ContentType() int32 {
 }
 
 func (self *decommissionRouterHandler) HandleReceive(msg *channel.Message, ch channel.Channel) {
-	log := pfxlog.ContextLogger(ch.Label()).Entry
-	log = log.WithField("routerId", self.router.Id)
+	go self.decommission(msg, ch)
+}
 
-	go func() {
-		if err := self.network.Router.Delete(self.router.Id, self.newChangeContext(ch, "decommission.router")); err == nil {
-			// we don't send success because deleting the router will close the router connection
-			log.Debug("router decommission successful")
-		} else {
-			handler_common.SendFailure(msg, ch, err.Error())
-			log.WithError(err).Error("router decommission failed")
-		}
-	}()
+// decommission deletes the router only if the channel still proves the router's current
+// enrollment and an admin has approved it by tagging the router.
+func (self *decommissionRouterHandler) decommission(msg *channel.Message, ch channel.Channel) {
+	fingerprint := ""
+	if certs := ch.Underlay().Certificates(); len(certs) > 0 {
+		fingerprint = fmt.Sprintf("%x", sha1.Sum(certs[0].Raw))
+	}
+
+	log := pfxlog.ContextLogger(ch.Label()).Entry.
+		WithField("routerId", self.router.Id).
+		WithField("fingerprint", fingerprint).
+		WithField("audit", true)
+
+	refuse := func(reason string) {
+		handler_common.SendFailure(msg, ch, reason)
+		log.WithField("reason", reason).Error("router decommission refused")
+	}
+
+	router, err := self.network.GetReloadedRouter(self.router.Id)
+	if err != nil {
+		refuse(err.Error())
+		return
+	}
+	if router.Fingerprint == nil || *router.Fingerprint != fingerprint {
+		refuse("certificate does not match the router's current fingerprint")
+		return
+	}
+	if router.Tags[decommissionTag] != "approved" {
+		refuse("router is not tagged " + decommissionTag + "=approved")
+		return
+	}
+
+	// success is not sent: deleting the router closes the router connection
+	if err := self.network.Router.Delete(self.router.Id, self.newChangeContext(ch, "decommission.router")); err != nil {
+		refuse(err.Error())
+		return
+	}
+	log.Info("router decommissioned")
 }

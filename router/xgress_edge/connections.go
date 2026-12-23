@@ -36,6 +36,7 @@ import (
 	"github.com/hanzozt/zt/v2/common/cert"
 	"github.com/hanzozt/zt/v2/common/inspect"
 	"github.com/hanzozt/zt/v2/common/pb/edge_ctrl_pb"
+	"github.com/hanzozt/zt/v2/common/redact"
 	"github.com/hanzozt/zt/v2/common/spiffehlp"
 	"github.com/hanzozt/zt/v2/router/env"
 	"github.com/hanzozt/zt/v2/router/state"
@@ -600,7 +601,7 @@ func (handler *sessionConnectionHandler) validateApiSession(binding channel.Bind
 			handler.invalidApiSessionTokenDuringSync.Mark(1)
 		}
 
-		return fmt.Errorf("no api session found for token [%s], fingerprint: [%v], subjects [%v]", token, fingerprint, subjects)
+		return fmt.Errorf("no api session found for token [%s], fingerprint: [%v], subjects [%v]", redact.Token(token), fingerprint, subjects)
 	}
 
 	edgeConn.apiSessionToken = apiSession

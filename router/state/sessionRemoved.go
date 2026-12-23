@@ -19,6 +19,7 @@ package state
 import (
 	"github.com/hanzozt/channel/v4"
 	"github.com/hanzozt/zt/v2/common/pb/edge_ctrl_pb"
+	"github.com/hanzozt/zt/v2/common/redact"
 	"github.com/hanzozt/zt/v2/controller/env"
 	"github.com/michaelquigley/pfxlog"
 	"google.golang.org/protobuf/proto"
@@ -54,7 +55,7 @@ func (h *sessionRemovedHandler) HandleReceive(msg *channel.Message, _ channel.Ch
 
 				logger := pfxlog.Logger().Entry
 				logger = serviceSessionToken.AddLoggingFields(logger)
-				logger.Debugf("removing session [token: %s] [id: %s]", token, id)
+				logger.Debugf("removing session [token: %s] [id: %s]", redact.Token(token), id)
 
 				h.sm.RemoveLegacyServiceSession(serviceSessionToken)
 			}

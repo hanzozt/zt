@@ -19,78 +19,97 @@ package handler_ctrl
 import (
 	"crypto/sha1"
 	"crypto/x509"
-	"errors"
 	"fmt"
 	"time"
 
 	"github.com/hanzozt/channel/v4"
-	"github.com/hanzozt/foundation/v2/stringz"
 	"github.com/hanzozt/identity"
 	"github.com/hanzozt/zt/v2/controller/network"
+	"github.com/hanzozt/zt/v2/controller/raft/mesh"
 	"github.com/michaelquigley/pfxlog"
 )
 
 type ConnectHandler struct {
 	identity identity.Identity
 	network  *network.Network
+	hasMesh  bool // the controller runs a raft mesh and so has controller peers
 }
 
-func NewConnectHandler(identity identity.Identity, network *network.Network) *ConnectHandler {
+func NewConnectHandler(identity identity.Identity, network *network.Network, hasMesh bool) *ConnectHandler {
 	return &ConnectHandler{
 		identity: identity,
 		network:  network,
+		hasMesh:  hasMesh,
 	}
 }
 
+// HandleConnection runs before an underlay is accepted. TLS only proves possession of
+// certificates[0], so that is the one certificate that identifies the dialer.
 func (self *ConnectHandler) HandleConnection(hello *channel.Hello, certificates []*x509.Certificate) error {
-	if _, found := hello.Headers[channel.TypeHeader]; found {
-		return nil
-	}
-
 	id := hello.IdToken
 
 	log := pfxlog.Logger().WithField("routerId", id)
 
-	// verify cert chain
 	if len(certificates) == 0 {
 		return fmt.Errorf("no certificates provided, unable to verify dialer, routerId: %v", id)
 	}
 
-	config := self.identity.ServerTLSConfig()
+	leaf := certificates[0]
+	if leaf.IsCA {
+		return fmt.Errorf("dialer presented a CA certificate, routerId: %v", id)
+	}
 
 	opts := x509.VerifyOptions{
-		Roots:         config.RootCAs,
+		Roots:         self.identity.ServerTLSConfig().RootCAs,
 		Intermediates: x509.NewCertPool(),
 		KeyUsages:     []x509.ExtKeyUsage{x509.ExtKeyUsageAny},
 	}
+	for _, cert := range certificates[1:] {
+		opts.Intermediates.AddCert(cert)
+	}
 
-	var validFingerPrints []string
-	var errorList []error
+	if _, err := leaf.Verify(opts); err != nil {
+		log.WithError(err).Error("unable to verify dialer certificate")
+		return err
+	}
 
-	for _, cert := range certificates {
-		if cert.IsCA {
-			opts.Intermediates.AddCert(cert)
+	// the underlay dispatcher hands this type to the mesh, so only a controller may claim it
+	if self.hasMesh && string(hello.Headers[channel.TypeHeader]) == mesh.ChannelTypeMesh {
+		if _, err := mesh.ExtractSpiffeId(certificates); err != nil {
+			log.WithError(err).Error("mesh connection refused")
+			return err
 		}
+		return nil
 	}
 
-	for i, cert := range certificates {
-		if !cert.IsCA {
-			if _, err := cert.Verify(opts); err == nil {
-				fingerprint := fmt.Sprintf("%x", sha1.Sum(cert.Raw))
-				validFingerPrints = append(validFingerPrints, fingerprint)
-				log.Debugf("%d): peer certificate fingerprint [%s]", i, fingerprint)
-				log.Debugf("%d): peer common name [%s]", i, cert.Subject.CommonName)
-			} else {
-				errorList = append(errorList, err)
-			}
-		}
+	fingerprint := fmt.Sprintf("%x", sha1.Sum(leaf.Raw))
+
+	r, err := self.network.GetRouter(id)
+	if err != nil {
+		log.Error("unknown/unenrolled router")
+		return fmt.Errorf("unknown/unenrolled router, routerId: %v", id)
+	}
+	if r.Fingerprint == nil {
+		log.Error("router enrollment incomplete")
+		return fmt.Errorf("router enrollment incomplete, routerId: %v", id)
+	}
+	if *r.Fingerprint != fingerprint {
+		log.WithField("fp", *r.Fingerprint).WithField("givenFp", fingerprint).Error("router fingerprint mismatch")
+		return fmt.Errorf("incorrect fingerprint/unenrolled router, routerId: %v, given fingerprint: %v", id, fingerprint)
+	}
+	if r.Disabled {
+		log.Error("router disabled")
+		return fmt.Errorf("router disabled, routerId: %v", id)
 	}
 
-	if len(validFingerPrints) == 0 && len(errorList) > 0 {
-		return errors.Join(errorList...)
+	// An additional underlay of a grouped channel is not a new connection. The multi listener
+	// only attaches it to an existing channel with a matching group secret, or closes it.
+	headers := channel.Headers(hello.Headers)
+	isGrouped, _ := headers.GetBoolHeader(channel.IsGroupedHeader)
+	isFirst, _ := headers.GetBoolHeader(channel.IsFirstGroupConnection)
+	if isGrouped && !isFirst {
+		return nil
 	}
-
-	log.Debugf("peer has [%d] valid certificates out of [%v] submitted", len(validFingerPrints), len(certificates))
 
 	if router := self.network.GetConnectedRouter(id); router != nil {
 		if time.Since(router.ConnectTime) < self.network.GetOptions().RouterConnectChurnLimit {
@@ -98,24 +117,6 @@ func (self *ConnectHandler) HandleConnection(hello *channel.Hello, certificates 
 			return fmt.Errorf("router already connected id: %s, name: %s", id, router.Name)
 		}
 		log.WithField("routerName", router.Name).Warn("router already connected, but churn threshold met. replacing connection")
-	}
-
-	if r, err := self.network.GetRouter(id); err == nil {
-		if r.Fingerprint == nil {
-			log.Error("router enrollment incomplete")
-			return fmt.Errorf("router enrollment incomplete, routerId: %v", id)
-		}
-		if !stringz.Contains(validFingerPrints, *r.Fingerprint) {
-			log.WithField("fp", *r.Fingerprint).WithField("givenFps", validFingerPrints).Error("router fingerprint mismatch")
-			return fmt.Errorf("incorrect fingerprint/unenrolled router, routerId: %v, given fingerprints: %v", id, validFingerPrints)
-		}
-		if r.Disabled {
-			log.Error("router disabled")
-			return fmt.Errorf("router disabld, routerId: %v", id)
-		}
-	} else {
-		log.Error("unknown/unenrolled router")
-		return fmt.Errorf("unknown/unenrolled router, routerId: %v", id)
 	}
 
 	return nil

@@ -20,6 +20,7 @@ import (
 	"github.com/hanzozt/channel/v4"
 	"github.com/hanzozt/zt/v2/common"
 	"github.com/hanzozt/zt/v2/common/pb/edge_ctrl_pb"
+	"github.com/hanzozt/zt/v2/common/redact"
 	"github.com/hanzozt/zt/v2/controller/db"
 	"github.com/hanzozt/zt/v2/controller/env"
 	"github.com/michaelquigley/pfxlog"
@@ -70,7 +71,7 @@ func (self *updateTerminatorHandler) UpdateTerminator(ctx *UpdateTerminatorReque
 
 	logger := logrus.
 		WithField("routerId", self.ch.Id()).
-		WithField("token", ctx.req.SessionToken).
+		WithField("token", redact.Token(ctx.req.SessionToken)).
 		WithField("terminatorId", ctx.req.TerminatorId).
 		WithField("cost", ctx.req.Cost).
 		WithField("updateCost", ctx.req.UpdateCost).

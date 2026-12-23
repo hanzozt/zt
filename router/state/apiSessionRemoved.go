@@ -19,6 +19,7 @@ package state
 import (
 	"github.com/hanzozt/channel/v4"
 	"github.com/hanzozt/zt/v2/common/pb/edge_ctrl_pb"
+	"github.com/hanzozt/zt/v2/common/redact"
 	"github.com/hanzozt/zt/v2/controller/env"
 	"github.com/michaelquigley/pfxlog"
 	"google.golang.org/protobuf/proto"
@@ -53,10 +54,10 @@ func (h *apiSessionRemovedHandler) HandleReceive(msg *channel.Message, ch channe
 				}
 
 				pfxlog.Logger().
-					WithField("apiSessionToken", token).
+					WithField("apiSessionToken", redact.Token(token)).
 					WithField("apiSessionId", id).
 					WithField("ctrlId", ch.Id()).
-					Debugf("removing api session [token: %s] [id: %s]", token, id)
+					Debugf("removing api session [token: %s] [id: %s]", redact.Token(token), id)
 
 				apiSessionToken := NewApiSessionTokenFromLegacyToken(token)
 				h.sm.RemoveLegacyApiSession(apiSessionToken)

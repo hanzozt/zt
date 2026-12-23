@@ -23,6 +23,7 @@ import (
 	"github.com/hanzozt/storage/ast"
 	"github.com/hanzozt/storage/boltz"
 	"github.com/hanzozt/zt/v2/common/eid"
+	"github.com/hanzozt/zt/v2/common/redact"
 	"github.com/hanzozt/zt/v2/controller/change"
 	"github.com/kataras/go-events"
 	"github.com/michaelquigley/pfxlog"
@@ -290,7 +291,7 @@ func (store *apiSessionStoreImpl) LoadOneByToken(tx *bbolt.Tx, token string) (*A
 	if id != nil {
 		return store.LoadById(tx, string(id))
 	}
-	return nil, boltz.NewNotFoundError(store.GetSingularEntityType(), "token", token)
+	return nil, boltz.NewNotFoundError(store.GetSingularEntityType(), "token", redact.Token(token))
 }
 
 func (store *apiSessionStoreImpl) GetCachedSessionId(tx *bbolt.Tx, apiSessionId, sessionType, serviceId string) *string {

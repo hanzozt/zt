@@ -53,6 +53,7 @@ import (
 	"github.com/hanzozt/zt/v2/common/cert"
 	"github.com/hanzozt/zt/v2/common/eid"
 	"github.com/hanzozt/zt/v2/common/pb/edge_ctrl_pb"
+	"github.com/hanzozt/zt/v2/common/redact"
 	"github.com/hanzozt/zt/v2/controller/api"
 	"github.com/hanzozt/zt/v2/controller/command"
 	"github.com/hanzozt/zt/v2/controller/config"
@@ -641,7 +642,7 @@ func (ae *AppEnv) ProcessZtSession(rc *response.RequestContext, ztSession string
 			logger.WithError(err).Debug("failed to parse session id")
 			rc.SessionToken = ""
 		} else {
-			logger.Tracef("authorizing request using session id '%v'", rc.SessionToken)
+			logger.Tracef("authorizing request using session id '%v'", redact.Token(rc.SessionToken))
 		}
 
 	}
@@ -650,7 +651,7 @@ func (ae *AppEnv) ProcessZtSession(rc *response.RequestContext, ztSession string
 		var err error
 		rc.ApiSession, err = ae.GetManagers().ApiSession.ReadByToken(rc.SessionToken)
 		if err != nil {
-			logger.WithError(err).Debugf("looking up ApiConfig session for %s resulted in an error, request will continue unauthenticated", rc.SessionToken)
+			logger.WithError(err).Debugf("looking up ApiConfig session for %s resulted in an error, request will continue unauthenticated", redact.Token(rc.SessionToken))
 			rc.ApiSession = nil
 			rc.SessionToken = ""
 		}

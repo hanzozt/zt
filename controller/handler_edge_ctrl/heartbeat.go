@@ -19,6 +19,7 @@ package handler_edge_ctrl
 import (
 	"github.com/hanzozt/channel/v4"
 	"github.com/hanzozt/zt/v2/common/pb/edge_ctrl_pb"
+	"github.com/hanzozt/zt/v2/common/redact"
 	"github.com/hanzozt/zt/v2/controller/env"
 	"github.com/michaelquigley/pfxlog"
 	"google.golang.org/protobuf/proto"
@@ -58,9 +59,13 @@ func (h *sessionHeartbeatHandler) HandleReceive(msg *channel.Message, ch channel
 			}
 
 			if len(notFoundTokens) > 0 {
+				refs := make([]string, len(notFoundTokens))
+				for i, token := range notFoundTokens {
+					refs[i] = redact.Token(token)
+				}
 				pfxlog.Logger().
 					WithField("routerId", routerId).
-					Debugf("api session tokens not found during heartbeat, sending delete: %v", notFoundTokens)
+					Debugf("api session tokens not found during heartbeat, sending delete: %v", refs)
 
 				msgStruct := &edge_ctrl_pb.ApiSessionRemoved{
 					Tokens: notFoundTokens,

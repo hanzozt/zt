@@ -14,6 +14,7 @@ import (
 	"github.com/hanzozt/zt/v2/common"
 	"github.com/hanzozt/zt/v2/common/logcontext"
 	"github.com/hanzozt/zt/v2/common/pb/edge_ctrl_pb"
+	"github.com/hanzozt/zt/v2/common/redact"
 	"github.com/hanzozt/zt/v2/controller/change"
 	"github.com/hanzozt/zt/v2/controller/db"
 	"github.com/hanzozt/zt/v2/controller/env"
@@ -70,7 +71,7 @@ func (self *baseRequestHandler) returnError(ctx requestContext, err controllerEr
 		WithField("operation", ctx.GetHandler().Label())
 
 	if sessionCtx, ok := ctx.(sessionRequestContext); ok {
-		logger = logger.WithField("token", sessionCtx.GetSessionToken())
+		logger = logger.WithField("token", redact.Token(sessionCtx.GetSessionToken()))
 	}
 
 	if self.errRespF != nil {
@@ -90,7 +91,7 @@ func (self *baseRequestHandler) logResult(ctx requestContext, err error) {
 		WithField("operation", ctx.GetHandler().Label())
 
 	if sessionCtx, ok := ctx.(sessionRequestContext); ok {
-		logger = logger.WithField("token", sessionCtx.GetSessionToken())
+		logger = logger.WithField("token", redact.Token(sessionCtx.GetSessionToken()))
 	}
 
 	if err != nil {

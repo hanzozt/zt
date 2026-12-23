@@ -17,8 +17,6 @@
 package routes
 
 import (
-	"crypto/x509"
-
 	"github.com/go-openapi/runtime/middleware"
 	clientCurrentApiSession "github.com/hanzozt/edge-api/rest_client_api_server/operations/current_api_session"
 	managementCurrentApiSession "github.com/hanzozt/edge-api/rest_management_api_server/operations/current_api_session"
@@ -169,14 +167,10 @@ func (r *CurrentIdentityAuthenticatorRouter) Extend(ae *env.AppEnv, rc *response
 		return
 	}
 
-	var cert *x509.Certificate
-	for _, peerCert := range peerCerts {
-		if !peerCert.IsCA {
-			cert = peerCert
-		}
-	}
+	// TLS proves possession of the first certificate only
+	cert := peerCerts[0]
 
-	if cert == nil {
+	if cert.IsCA {
 		rc.RespondWithApiError(errorz.NewUnauthorized())
 		return
 	}

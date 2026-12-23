@@ -17,7 +17,6 @@
 package routes
 
 import (
-	"crypto/x509"
 	"encoding/base64"
 	"encoding/pem"
 	"fmt"
@@ -302,14 +301,10 @@ func (ro *EnrollRouter) extendRouterEnrollment(ae *env.AppEnv, rc *response.Requ
 		return
 	}
 
-	var cert *x509.Certificate
-	for _, peerCert := range peerCerts {
-		if !peerCert.IsCA {
-			cert = peerCert
-		}
-	}
+	// TLS proves possession of the first certificate only
+	cert := peerCerts[0]
 
-	if cert == nil {
+	if cert.IsCA {
 		rc.RespondWithApiError(errorz.NewUnauthorized())
 		return
 	}

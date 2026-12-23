@@ -21,6 +21,7 @@ import (
 	"strings"
 
 	"github.com/hanzozt/channel/v4"
+	"github.com/hanzozt/zt/v2/common/redact"
 	"github.com/michaelquigley/pfxlog"
 	"google.golang.org/protobuf/proto"
 )
@@ -76,7 +77,11 @@ func (d Decoder) Decode(msg *channel.Message) ([]byte, bool) {
 		if err := proto.Unmarshal(msg.Body, request); err == nil {
 			meta := channel.NewTraceMessageDecode(DECODER, "Session Removed")
 			meta["ids"] = strings.Join(request.Ids, ",")
-			meta["tokens"] = strings.Join(request.Tokens, ",")
+			refs := make([]string, len(request.Tokens))
+			for i, token := range request.Tokens {
+				refs[i] = redact.Token(token)
+			}
+			meta["tokens"] = strings.Join(refs, ",")
 			return meta.MarshalResult()
 		} else {
 			pfxlog.Logger().Errorf("unexpected error (%s)", err)
@@ -87,7 +92,7 @@ func (d Decoder) Decode(msg *channel.Message) ([]byte, bool) {
 		request := &CreateCircuitRequest{}
 		if err := proto.Unmarshal(msg.Body, request); err == nil {
 			meta := channel.NewTraceMessageDecode(DECODER, "Create Circuit")
-			meta["sessionToken"] = request.SessionToken
+			meta["sessionToken"] = redact.Token(request.SessionToken)
 			meta["terminatorInstanceId"] = request.TerminatorInstanceId
 			meta["fingerprints"] = strings.Join(request.Fingerprints, ",")
 			return meta.MarshalResult()

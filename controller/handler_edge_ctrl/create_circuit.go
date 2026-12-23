@@ -23,6 +23,7 @@ import (
 	"github.com/hanzozt/sdk-golang/zt/edge"
 	"github.com/hanzozt/zt/v2/common/ctrl_msg"
 	"github.com/hanzozt/zt/v2/common/pb/edge_ctrl_pb"
+	"github.com/hanzozt/zt/v2/common/redact"
 	"github.com/hanzozt/zt/v2/controller/db"
 	"github.com/hanzozt/zt/v2/controller/env"
 	"github.com/hanzozt/zt/v2/controller/model"
@@ -141,7 +142,7 @@ func (self *createCircuitHandler) CreateCircuit(ctx *CreateCircuitRequestContext
 		return
 	}
 
-	log := pfxlog.ContextLogger(self.ch.Label()).WithField("token", ctx.req.GetSessionToken())
+	log := pfxlog.ContextLogger(self.ch.Label()).WithField("token", redact.Token(ctx.req.GetSessionToken()))
 	responseMsg, err := f(circuitInfo, peerData)
 	if err != nil {
 		log.WithError(err).Error("error generating create circuit response")
@@ -150,7 +151,7 @@ func (self *createCircuitHandler) CreateCircuit(ctx *CreateCircuitRequestContext
 
 	responseMsg.ReplyTo(ctx.msg)
 	if err = self.ch.Send(responseMsg); err != nil {
-		log.WithError(err).WithField("token", ctx.req.GetSessionToken()).Error("failed to send create circuit response")
+		log.WithError(err).WithField("token", redact.Token(ctx.req.GetSessionToken())).Error("failed to send create circuit response")
 	}
 }
 

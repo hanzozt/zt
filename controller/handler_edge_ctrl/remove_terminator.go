@@ -20,6 +20,7 @@ import (
 	"github.com/hanzozt/channel/v4"
 	"github.com/hanzozt/zt/v2/common"
 	"github.com/hanzozt/zt/v2/common/pb/edge_ctrl_pb"
+	"github.com/hanzozt/zt/v2/common/redact"
 	"github.com/hanzozt/zt/v2/controller/env"
 	"github.com/michaelquigley/pfxlog"
 	"github.com/sirupsen/logrus"
@@ -53,7 +54,7 @@ func (self *removeTerminatorHandler) sendResponse(ctx *RemoveTerminatorRequestCo
 	responseMsg := channel.NewMessage(int32(edge_ctrl_pb.ContentType_RemoveTerminatorResponseType), nil)
 	responseMsg.ReplyTo(ctx.msg)
 	if err := self.ch.Send(responseMsg); err != nil {
-		log.WithError(err).WithField("token", ctx.req.SessionToken).Error("failed to send remove terminator response")
+		log.WithError(err).WithField("token", redact.Token(ctx.req.SessionToken)).Error("failed to send remove terminator response")
 	}
 }
 
@@ -97,7 +98,7 @@ func (self *removeTerminatorHandler) RemoveTerminator(ctx *RemoveTerminatorReque
 	logrus.
 		WithField("routerId", self.ch.Id()).
 		WithField("serviceId", terminator.Service).
-		WithField("token", ctx.req.SessionToken).
+		WithField("token", redact.Token(ctx.req.SessionToken)).
 		WithField("terminator", ctx.req.TerminatorId).
 		Info("removed terminator")
 

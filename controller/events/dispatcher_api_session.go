@@ -23,6 +23,7 @@ import (
 
 	"github.com/hanzozt/foundation/v2/stringz"
 	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/zt/v2/common/redact"
 	"github.com/hanzozt/zt/v2/controller/db"
 	"github.com/hanzozt/zt/v2/controller/event"
 	"github.com/pkg/errors"
@@ -63,7 +64,7 @@ func (self *Dispatcher) apiSessionCreated(apiSession *db.ApiSession) {
 		Id:         apiSession.Id,
 		Type:       event.ApiSessionTypeLegacy,
 		Timestamp:  time.Now(),
-		Token:      apiSession.Token,
+		Token:      redact.Token(apiSession.Token),
 		IdentityId: apiSession.IdentityId,
 		IpAddress:  apiSession.IPAddress,
 	}
@@ -79,7 +80,7 @@ func (self *Dispatcher) apiSessionDeleted(apiSession *db.ApiSession) {
 		Id:         apiSession.Id,
 		Type:       event.ApiSessionTypeLegacy,
 		Timestamp:  time.Now(),
-		Token:      apiSession.Token,
+		Token:      redact.Token(apiSession.Token),
 		IdentityId: apiSession.IdentityId,
 		IpAddress:  apiSession.IPAddress,
 	}
