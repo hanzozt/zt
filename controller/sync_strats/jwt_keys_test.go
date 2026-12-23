@@ -217,3 +217,39 @@ func TestControllerDeleteRemovesKey(t *testing.T) {
 
 	require.ErrorContains(t, f.verify(cert), "invalid kid")
 }
+
+func TestSharedControllerCertKeepsItsKey(t *testing.T) {
+	f := newFixture(t)
+	shared := newTestCert(t)
+	first, second := f.newController(shared), f.newController(shared)
+	own := f.newController(f.server)
+
+	f.update(func(ctx boltz.MutateContext) error {
+		for _, controller := range []*db.Controller{first, second, own} {
+			if err := f.db.GetStores().Controller.Create(ctx, controller); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+
+	f.update(func(ctx boltz.MutateContext) error {
+		if err := f.db.GetStores().Controller.DeleteById(ctx, first.Id); err != nil {
+			return err
+		}
+		return f.db.GetStores().Controller.DeleteById(ctx, own.Id)
+	})
+
+	require.NoError(t, f.verify(shared))
+	require.NoError(t, f.verify(f.server))
+}
+
+func TestJwtSignerKeyFuncRefusesMissingKid(t *testing.T) {
+	f := newFixture(t)
+
+	for _, header := range []map[string]interface{}{{}, {"kid": 7}} {
+		key, err := f.ae.JwtSignerKeyFunc(&jwt.Token{Header: header})
+		require.ErrorContains(t, err, "missing kid")
+		require.Nil(t, key)
+	}
+}

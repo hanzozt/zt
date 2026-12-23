@@ -17,6 +17,7 @@
 package sync_strats
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha1"
 	"crypto/tls"
@@ -1786,8 +1787,10 @@ func (strategy *InstantStrategy) PostureCheckDelete(index uint64, postureCheck *
 
 func (strategy *InstantStrategy) ControllerCreate(index uint64, controller *db.Controller) {
 	certs := nfPem.PemStringToCertificates(controller.CertPem)
-	cert := certs[0]
-	strategy.handlePublicKey(index, edge_ctrl_pb.DataState_Create, newPublicKey(cert.Raw, edge_ctrl_pb.DataState_PublicKey_X509CertDer, []edge_ctrl_pb.DataState_PublicKey_Usage{edge_ctrl_pb.DataState_PublicKey_ClientX509CertValidation, edge_ctrl_pb.DataState_PublicKey_JWTValidation}))
+
+	if len(certs) > 0 {
+		strategy.handlePublicKey(index, edge_ctrl_pb.DataState_Create, newPublicKey(certs[0].Raw, edge_ctrl_pb.DataState_PublicKey_X509CertDer, []edge_ctrl_pb.DataState_PublicKey_Usage{edge_ctrl_pb.DataState_PublicKey_ClientX509CertValidation, edge_ctrl_pb.DataState_PublicKey_JWTValidation}))
+	}
 }
 
 // ControllerUpdate publishes the controller's key. When the certificate changed, the previous
@@ -1799,13 +1802,47 @@ func (strategy *InstantStrategy) ControllerUpdate(index uint64, previous *db.Con
 	strategy.ControllerCreate(index, controller)
 }
 
-// ControllerDelete removes the key of the controller's certificate.
+// ControllerDelete removes the key of the controller's certificate, unless a controller still signs with it.
 func (strategy *InstantStrategy) ControllerDelete(index uint64, controller *db.Controller) {
 	certs := nfPem.PemStringToCertificates(controller.CertPem)
 
-	if len(certs) > 0 {
+	if len(certs) > 0 && !strategy.isControllerCert(certs[0].Raw) {
 		strategy.handlePublicKey(index, edge_ctrl_pb.DataState_Delete, newPublicKey(certs[0].Raw, edge_ctrl_pb.DataState_PublicKey_X509CertDer, nil))
 	}
+}
+
+// isControllerCert reports whether the certificate is this controller's server certificate or that of a
+// controller in the database.
+func (strategy *InstantStrategy) isControllerCert(der []byte) bool {
+	serverCerts := strategy.ae.HostController.Identity().ServerCert()
+
+	if len(serverCerts) > 0 && bytes.Equal(serverCerts[0].Certificate[0], der) {
+		return true
+	}
+
+	found := false
+	err := strategy.ae.GetDb().View(func(tx *bbolt.Tx) error {
+		store := strategy.ae.GetStores().Controller
+
+		for cursor := store.IterateIds(tx, ast.BoolNodeTrue); cursor.IsValid() && !found; cursor.Next() {
+			controller, err := store.LoadById(tx, string(cursor.Current()))
+
+			if err != nil {
+				return err
+			}
+
+			certs := nfPem.PemStringToCertificates(controller.CertPem)
+			found = len(certs) > 0 && bytes.Equal(certs[0].Raw, der)
+		}
+
+		return nil
+	})
+
+	if err != nil {
+		pfxlog.Logger().WithError(err).Error("could not read controllers, removing the key")
+	}
+
+	return found
 }
 
 func (strategy *InstantStrategy) CaCreate(index uint64, ca *db.Ca) {

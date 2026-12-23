@@ -174,10 +174,9 @@ func (ae *AppEnv) GetPeerControllerAddresses() []string {
 func (ae *AppEnv) JwtSignerKeyFunc(token *jwt.Token) (interface{}, error) {
 	kidToPubKey := ae.Broker.GetPublicKeys()
 
-	val := token.Header["kid"]
-	targetKid := val.(string)
+	targetKid, ok := token.Header["kid"].(string)
 
-	if targetKid == "" {
+	if !ok || targetKid == "" {
 		return nil, errors.New("missing kid in token")
 	}
 
