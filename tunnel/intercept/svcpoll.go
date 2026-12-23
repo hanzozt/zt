@@ -61,7 +61,18 @@ type ServiceListenerGroup struct {
 	healthCheckMgr health.Manager
 	addrTracker    AddressTracker
 	listener       []*ServiceListener
+	dialOnly       bool
 	sync.Mutex
+}
+
+// SetDialOnly suppresses hosting Bind-permitted services for listeners in this group.
+func (self *ServiceListenerGroup) SetDialOnly(dialOnly bool) {
+	self.Lock()
+	defer self.Unlock()
+	self.dialOnly = dialOnly
+	for _, l := range self.listener {
+		l.dialOnly = dialOnly
+	}
 }
 
 func (self *ServiceListenerGroup) NewServiceListener() *ServiceListener {
@@ -71,6 +82,7 @@ func (self *ServiceListenerGroup) NewServiceListener() *ServiceListener {
 		healthCheckMgr: self.healthCheckMgr,
 		addrTracker:    self.addrTracker,
 		services:       map[string]*entities.Service{},
+		dialOnly:       self.dialOnly,
 		Mutex:          &self.Mutex,
 	}
 	self.listener = append(self.listener, result)
@@ -111,6 +123,7 @@ type ServiceListener struct {
 	healthCheckMgr health.Manager
 	services       map[string]*entities.Service
 	addrTracker    AddressTracker
+	dialOnly       bool
 	*sync.Mutex
 }
 
@@ -230,7 +243,7 @@ func (self *ServiceListener) addService(svc *entities.Service) {
 		}
 	}
 
-	if stringz.Contains(perms, "Bind") {
+	if !self.dialOnly && stringz.Contains(perms, "Bind") {
 		configType := entities.HostConfigV2
 		hostV2config := &entities.HostV2Config{}
 		found, err := svc.GetConfigOfType(configType, hostV2config)

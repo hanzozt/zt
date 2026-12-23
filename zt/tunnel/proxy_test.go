@@ -25,3 +25,13 @@ func TestProxyBindTakesIPv4Only(t *testing.T) {
 		}
 	}
 }
+
+func TestProxyDialOnlyFlagDefaultsFalse(t *testing.T) {
+	f := NewProxyCmd().Flag(dialOnlyFlag)
+	if f == nil || f.DefValue != "false" {
+		t.Fatalf("--%s default = %v, want false", dialOnlyFlag, f)
+	}
+	if NewHostCmd().Flag(dialOnlyFlag) != nil {
+		t.Fatalf("host subcommand must not expose --%s", dialOnlyFlag)
+	}
+}

@@ -25,7 +25,7 @@ import (
 	"github.com/hanzozt/transport/v2/transwarptls"
 	"github.com/hanzozt/transport/v2/udp"
 	"github.com/hanzozt/transport/v2/ws"
-	"github.com/hanzozt/transport/v2/wss"
+	"github.com/hanzozt/zt/v2/common/wss"
 	"github.com/hanzozt/zt/v2/common/build"
 	"github.com/hanzozt/zt/v2/common/version"
 	"github.com/hanzozt/zt/v2/zt/cmd"

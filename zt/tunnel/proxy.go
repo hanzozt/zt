@@ -26,7 +26,10 @@ import (
 	"github.com/spf13/cobra"
 )
 
-const bindFlag = "bind"
+const (
+	bindFlag     = "bind"
+	dialOnlyFlag = "dial-only"
+)
 
 func NewProxyCmd() *cobra.Command {
 	cmd := &cobra.Command{
@@ -37,6 +40,7 @@ func NewProxyCmd() *cobra.Command {
 		PostRun: rootPostRun,
 	}
 	cmd.Flags().String(bindFlag, net.IPv4zero.String(), "IPv4 address the listeners bind to, e.g. 127.0.0.1 to keep a dial on this machine")
+	cmd.Flags().Bool(dialOnlyFlag, false, "Do not host services this identity may bind; dial only")
 	return cmd
 }
 

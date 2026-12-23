@@ -152,6 +152,9 @@ func rootPostRun(cmd *cobra.Command, _ []string) {
 	}
 
 	serviceListenerGroup := intercept.NewServiceListenerGroup(interceptor, resolver)
+	if dialOnly, _ := cmd.Flags().GetBool(dialOnlyFlag); dialOnly {
+		serviceListenerGroup.SetDialOnly(true)
+	}
 	dnsIpRange, _ := cmd.Flags().GetString(dnsSvcIpRangeFlag)
 	if err := intercept.SetDnsInterceptIpRange(dnsIpRange); err != nil {
 		log.Fatalf("invalid dns service IP range %s: %v", dnsIpRange, err)
@@ -230,7 +233,7 @@ func start(cmd *cobra.Command, serviceListenerGroup *intercept.ServiceListenerGr
 		},
 		OnServiceUpdate: serviceListener.HandleServicesChange,
 		EdgeRouterUrlFilter: func(url string) bool {
-			return strings.HasPrefix(url, "tls:")
+			return strings.HasPrefix(url, "tls:") || strings.HasPrefix(url, "wss:")
 		},
 	}
 
