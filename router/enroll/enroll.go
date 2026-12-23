@@ -145,7 +145,7 @@ func (re *RestEnroller) Enroll(jwtBuf []byte, silent bool, engine string, keyAlg
 		caCertPool.AddCert(cert)
 	}
 
-	tc := pqtls.EnforceHybridPQInterop(&tls.Config{
+	tc := pqtls.EnforceStrictPQ(&tls.Config{
 		RootCAs: caCertPool,
 	})
 
