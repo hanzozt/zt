@@ -1812,7 +1812,7 @@ func (strategy *InstantStrategy) ControllerDelete(index uint64, controller *db.C
 }
 
 // isControllerCert reports whether the certificate is this controller's server certificate or that of a
-// controller in the database.
+// controller in the database. It reports true when the controllers cannot be read, so the key stays.
 func (strategy *InstantStrategy) isControllerCert(der []byte) bool {
 	serverCerts := strategy.ae.HostController.Identity().ServerCert()
 
@@ -1839,7 +1839,8 @@ func (strategy *InstantStrategy) isControllerCert(der []byte) bool {
 	})
 
 	if err != nil {
-		pfxlog.Logger().WithError(err).Error("could not read controllers, removing the key")
+		pfxlog.Logger().WithError(err).Error("could not read controllers, keeping the key")
+		return true
 	}
 
 	return found

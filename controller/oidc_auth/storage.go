@@ -57,6 +57,13 @@ var (
 
 const JwtTokenPrefix = "ey"
 
+// tagRotated marks the revocation of a refresh token which a newer one replaced.
+const tagRotated = "rotated"
+
+// rotationGrace is how long a replaced refresh token still yields an ID token. An SDK exchanges its refresh
+// token for the new pair and then, with the same token, for the ID token.
+var rotationGrace = time.Minute
+
 // Storage is a compound interface of op.Storage and custom storage functions
 type Storage interface {
 	op.Storage
@@ -235,6 +242,7 @@ func (s *HybridStorage) AddClient(client *Client) {
 }
 
 var _ Storage = &HybridStorage{}
+var _ op.TokenExchangeTokensVerifierStorage = &HybridStorage{}
 
 func NewStorage(rootSigner *jwtsigner.TlsJwtSigner, config *Config, env model.Env) *HybridStorage {
 	store := &HybridStorage{
@@ -379,9 +387,15 @@ func (s *HybridStorage) Authenticate(authCtx model.AuthContext, id string, confi
 	return authRequest, nil
 }
 
-// IsTokenRevoked returns true or false if a token has been revoked
+// IsTokenRevoked returns true or false if a token has been revoked. A token whose revocation cannot be
+// read counts as revoked.
 func (s *HybridStorage) IsTokenRevoked(tokenId string) bool {
-	revocation, _ := s.env.GetManagers().Revocation.Read(tokenId)
+	revocation, err := s.env.GetManagers().Revocation.Read(tokenId)
+
+	if err != nil && !boltz.IsErrNotFoundErr(err) {
+		pfxlog.Logger().WithError(err).WithField("tokenId", tokenId).Error("could not read revocation, refusing the token")
+		return true
+	}
 
 	return revocation != nil
 }
@@ -676,6 +690,15 @@ func (s *HybridStorage) CreateAccessAndRefreshTokens(ctx context.Context, reques
 	if currentRefreshToken == "" {
 		refreshToken, refreshClaims, err := s.createRefreshClaims(accessClaims)
 		tokenState.RefreshClaims = refreshClaims
+
+		// an exchange of a refresh token replaces it
+		if exchange, ok := request.(op.TokenExchangeRequest); err == nil && ok && exchange.GetExchangeSubjectTokenType() == oidc.RefreshTokenType {
+			var subject *common.AccessClaims
+			if subject, err = s.exchangeSubjectClaims(exchange); err == nil {
+				err = s.rotate(subject.TokenClaims)
+			}
+		}
+
 		if err != nil {
 			return "", "", time.Time{}, err
 		}
@@ -730,8 +753,9 @@ func (s *HybridStorage) exchangeSubjectClaims(request op.TokenExchangeRequest) (
 }
 
 // checkSession refuses a token whose login is older than MaxSessionDuration or has been logged out, whose
-// id is revoked, or whose identity was revoked after it was issued.
-func (s *HybridStorage) checkSession(claims oidc.TokenClaims, apiSessionId string) error {
+// id is revoked, or whose identity was revoked after it was issued. allowReplaced admits a refresh token
+// replaced within rotationGrace.
+func (s *HybridStorage) checkSession(claims oidc.TokenClaims, apiSessionId string, allowReplaced bool) error {
 	if limit := s.config.MaxSessionDuration; limit > 0 && time.Since(claims.AuthTime.AsTime()) > limit {
 		return errors.New("session has expired")
 	}
@@ -744,7 +768,7 @@ func (s *HybridStorage) checkSession(claims oidc.TokenClaims, apiSessionId strin
 		return err
 	}
 
-	if revocation != nil {
+	if revocation != nil && !(allowReplaced && revocation.Tags[tagRotated] == true && time.Since(revocation.CreatedAt) < rotationGrace) {
 		return errors.New("token has been revoked by id")
 	}
 
@@ -774,7 +798,7 @@ func (s *HybridStorage) checkSession(claims oidc.TokenClaims, apiSessionId strin
 }
 
 // parseRefreshToken parses a JWT refresh token and refuses one whose session is over
-func (s *HybridStorage) parseRefreshToken(tokenStr string) (*jwt.Token, *common.RefreshClaims, error) {
+func (s *HybridStorage) parseRefreshToken(tokenStr string, allowReplaced bool) (*jwt.Token, *common.RefreshClaims, error) {
 	refreshClaims := &common.RefreshClaims{}
 	parsedToken, err := jwt.ParseWithClaims(tokenStr, refreshClaims, s.env.JwtSignerKeyFunc)
 
@@ -790,7 +814,7 @@ func (s *HybridStorage) parseRefreshToken(tokenStr string) (*jwt.Token, *common.
 		return nil, nil, errors.New("invalid token type")
 	}
 
-	if err = s.checkSession(refreshClaims.TokenClaims, refreshClaims.ApiSessionId); err != nil {
+	if err = s.checkSession(refreshClaims.TokenClaims, refreshClaims.ApiSessionId, allowReplaced); err != nil {
 		return nil, nil, err
 	}
 
@@ -815,7 +839,7 @@ func (s *HybridStorage) parseAccessToken(tokenStr string) (*jwt.Token, *common.A
 
 // TokenRequestByRefreshToken implements the op.Storage interface
 func (s *HybridStorage) TokenRequestByRefreshToken(_ context.Context, refreshToken string) (op.RefreshTokenRequest, error) {
-	_, token, err := s.parseRefreshToken(refreshToken)
+	_, token, err := s.parseRefreshToken(refreshToken, false)
 	if err != nil {
 		return nil, err
 	}
@@ -835,10 +859,10 @@ func (s *HybridStorage) TerminateSessionFromRequest(_ context.Context, request *
 	if request.IDTokenHintClaims != nil {
 		apiSessionId, _ := request.IDTokenHintClaims.Claims[common.CustomClaimApiSessionId].(string)
 
-		if apiSessionId != "" && !s.IsTokenRevoked(apiSessionId) {
+		if apiSessionId != "" {
 			expiresAt := time.Now().Add(s.config.MaxTokenDuration())
 
-			if err := s.saveRevocation(NewRevocation(apiSessionId, expiresAt)); err != nil {
+			if err := s.revoke(NewRevocation(apiSessionId, expiresAt)); err != nil {
 				return "", err
 			}
 		}
@@ -849,7 +873,7 @@ func (s *HybridStorage) TerminateSessionFromRequest(_ context.Context, request *
 
 // GetRefreshTokenInfo implements the op.Storage interface
 func (s *HybridStorage) GetRefreshTokenInfo(_ context.Context, _ string, token string) (identityId string, tokenID string, err error) {
-	_, refreshClaims, err := s.parseRefreshToken(token)
+	_, refreshClaims, err := s.parseRefreshToken(token, false)
 
 	if err != nil {
 		return "", "", op.ErrInvalidRefreshToken
@@ -857,27 +881,54 @@ func (s *HybridStorage) GetRefreshTokenInfo(_ context.Context, _ string, token s
 	return refreshClaims.Subject, token, nil
 }
 
-// RevokeToken implements the op.Storage interface
-func (s *HybridStorage) RevokeToken(_ context.Context, tokenIDOrToken string, _ string, _ string) *oidc.Error {
-	if strings.HasPrefix(tokenIDOrToken, JwtTokenPrefix) {
-		_, claims, err := s.parseRefreshToken(tokenIDOrToken)
+// RevokeToken implements the op.Storage interface. It revokes the id of an access or refresh token. The
+// provider passes either a token or, with its subject, the id of a token it has verified; an id without a
+// subject is whatever the caller sent and is ignored.
+func (s *HybridStorage) RevokeToken(_ context.Context, tokenIDOrToken string, subject string, _ string) *oidc.Error {
+	var revocation *model.Revocation
 
-		if err != nil {
+	if strings.HasPrefix(tokenIDOrToken, JwtTokenPrefix) {
+		claims := &common.AccessClaims{}
+		token, err := jwt.ParseWithClaims(tokenIDOrToken, claims, s.env.JwtSignerKeyFunc)
+
+		if err != nil || !token.Valid || (claims.Type != common.TokenTypeAccess && claims.Type != common.TokenTypeRefresh) {
 			return nil //not a valid token ignore
 		}
-		revocation := NewRevocation(claims.JWTID, claims.Expiration.AsTime())
-		if err := s.saveRevocation(revocation); err != nil {
-			return oidc.ErrServerError()
-		}
 
+		revocation = NewRevocation(claims.JWTID, claims.Expiration.AsTime())
+	} else if subject != "" {
+		revocation = NewRevocation(tokenIDOrToken, time.Now().Add(s.config.MaxTokenDuration()))
+	} else {
+		return nil
 	}
 
-	revocation := NewRevocation(tokenIDOrToken, time.Now().Add(s.config.MaxTokenDuration()))
-	if err := s.saveRevocation(revocation); err != nil {
+	if err := s.revoke(revocation); err != nil {
 		return oidc.ErrServerError()
 	}
 
 	return nil
+}
+
+// VerifyExchangeSubjectToken implements the op.TokenExchangeTokensVerifierStorage interface. The provider
+// calls it for a subject token it did not accept itself. A refresh token replaced within rotationGrace is
+// accepted here, and ValidateTokenExchangeRequest then allows it to yield only an ID token.
+func (s *HybridStorage) VerifyExchangeSubjectToken(_ context.Context, token string, tokenType oidc.TokenType) (string, string, map[string]interface{}, error) {
+	if tokenType != oidc.RefreshTokenType {
+		return "", "", nil, errors.New("invalid subject token")
+	}
+
+	_, claims, err := s.parseRefreshToken(token, true)
+
+	if err != nil {
+		return "", "", nil, err
+	}
+
+	return token, claims.Subject, nil, nil
+}
+
+// VerifyExchangeActorToken implements the op.TokenExchangeTokensVerifierStorage interface
+func (s *HybridStorage) VerifyExchangeActorToken(context.Context, string, oidc.TokenType) (string, string, map[string]interface{}, error) {
+	return "", "", nil, errors.New("invalid actor token")
 }
 
 // SigningKey implements the op.Storage interface
@@ -1087,14 +1138,32 @@ func (s *HybridStorage) saveRevocation(revocation *model.Revocation) error {
 	return s.env.GetManagers().Revocation.Create(revocation, change.New())
 }
 
+// revoke saves a revocation unless its id already has one.
+func (s *HybridStorage) revoke(revocation *model.Revocation) error {
+	if existing, err := s.env.GetManagers().Revocation.Read(revocation.Id); err == nil && existing != nil {
+		return nil
+	}
+
+	return s.saveRevocation(revocation)
+}
+
+// rotate revokes a replaced refresh token. It fails if the token is already revoked, so one token is
+// replaced once.
+func (s *HybridStorage) rotate(claims oidc.TokenClaims) error {
+	revocation := NewRevocation(claims.JWTID, claims.Expiration.AsTime())
+	revocation.Tags = map[string]interface{}{tagRotated: true}
+
+	return s.saveRevocation(revocation)
+}
+
 func (s *HybridStorage) renewRefreshToken(currentRefreshToken string) (string, *common.RefreshClaims, error) {
-	_, refreshClaims, err := s.parseRefreshToken(currentRefreshToken)
+	_, refreshClaims, err := s.parseRefreshToken(currentRefreshToken, false)
 
 	if err != nil {
 		return "", nil, fmt.Errorf("invalid refresh token")
 	}
 
-	if err = s.saveRevocation(NewRevocation(refreshClaims.JWTID, refreshClaims.Expiration.AsTime())); err != nil {
+	if err = s.rotate(refreshClaims.TokenClaims); err != nil {
 		return "", nil, err
 	}
 
@@ -1188,7 +1257,7 @@ func (s *HybridStorage) ValidateTokenExchangeRequest(_ context.Context, request 
 		return fmt.Errorf("subject token is not a %s", tokenTypeToName(request.GetExchangeSubjectTokenType()))
 	}
 
-	if err = s.checkSession(subject.TokenClaims, subject.ApiSessionId); err != nil {
+	if err = s.checkSession(subject.TokenClaims, subject.ApiSessionId, request.GetRequestedTokenType() == oidc.IDTokenType); err != nil {
 		return err
 	}
 
