@@ -1,29 +1,45 @@
 package oidc_auth
 
 import (
-	"crypto/ecdsa"
-	"crypto/elliptic"
+	"context"
+	"crypto"
 	"crypto/rand"
+	"crypto/rsa"
+	"crypto/sha1"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/json"
+	"fmt"
 	"math/big"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 	"github.com/hanzozt/zt/v2/common"
+	"github.com/hanzozt/zt/v2/controller/change"
+	"github.com/hanzozt/zt/v2/controller/db"
+	"github.com/hanzozt/zt/v2/controller/env"
+	"github.com/hanzozt/zt/v2/controller/event"
 	"github.com/hanzozt/zt/v2/controller/jwtsigner"
 	"github.com/hanzozt/zt/v2/controller/model"
+	"github.com/hanzozt/zt/v2/controller/network"
 	"github.com/stretchr/testify/require"
 	"github.com/zitadel/oidc/v3/pkg/oidc"
 	"github.com/zitadel/oidc/v3/pkg/op"
 )
 
+const testIssuer = "https://localhost/oidc"
+
 // signingEnv is a model test context which can sign and verify tokens.
 type signingEnv struct {
 	*model.TestContext
 	signer *jwtsigner.TlsJwtSigner
+	peers  []*x509.Certificate
 }
 
 func (e *signingEnv) GetRootTlsJwtSigner() *jwtsigner.TlsJwtSigner {
@@ -34,112 +50,347 @@ func (e *signingEnv) JwtSignerKeyFunc(*jwt.Token) (interface{}, error) {
 	return e.signer.TlsCerts.Leaf.PublicKey, nil
 }
 
-func newRevocationStorage(t *testing.T) *HybridStorage {
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+func (e *signingEnv) GetPeerSigners() []*x509.Certificate {
+	return e.peers
+}
+
+func newTestTlsCert(t *testing.T) *tls.Certificate {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
 	require.NoError(t, err)
 
-	template := &x509.Certificate{SerialNumber: big.NewInt(1), NotAfter: time.Now().Add(time.Hour)}
+	serial, err := rand.Int(rand.Reader, big.NewInt(1<<62))
+	require.NoError(t, err)
+
+	template := &x509.Certificate{SerialNumber: serial, NotAfter: time.Now().Add(time.Hour)}
 	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
 	require.NoError(t, err)
 
 	leaf, err := x509.ParseCertificate(der)
 	require.NoError(t, err)
 
+	return &tls.Certificate{Certificate: [][]byte{der}, PrivateKey: crypto.PrivateKey(key), Leaf: leaf}
+}
+
+type fixture struct {
+	t        *testing.T
+	s        *HybridStorage
+	env      *signingEnv
+	provider op.OpenIDProvider
+}
+
+func newFixture(t *testing.T) *fixture {
 	signer := &jwtsigner.TlsJwtSigner{}
-	require.NoError(t, signer.Set(&tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key, Leaf: leaf}))
+	require.NoError(t, signer.Set(newTestTlsCert(t)))
 
 	ctx := model.NewTestContext(t)
 	t.Cleanup(ctx.Cleanup)
 
-	return &HybridStorage{
-		env:    &signingEnv{TestContext: ctx, signer: signer},
-		config: &Config{AccessTokenDuration: time.Hour, RefreshTokenDuration: time.Hour},
+	testEnv := &signingEnv{TestContext: ctx, signer: signer}
+	config := &Config{
+		TokenSecret:          "test",
+		AccessTokenDuration:  time.Hour,
+		IdTokenDuration:      time.Hour,
+		RefreshTokenDuration: 24 * time.Hour,
 	}
+	storage := NewStorage(signer, config, testEnv)
+	storage.AddClient(NativeClient(common.ClaimLegacyNative, nil, nil))
+	config.Storage = storage
+
+	provider, err := newOidcProvider(context.Background(), testIssuer, *config)
+	require.NoError(t, err)
+
+	return &fixture{t: t, s: storage, env: testEnv, provider: provider}
 }
 
-func newRefreshToken(t *testing.T, s *HybridStorage, identityId string, issuedAt time.Time) (string, *common.RefreshClaims) {
+// requestContext carries the values the provider's HTTP wrapper adds to every request.
+func requestContext(r *http.Request) context.Context {
+	ctx := context.WithValue(r.Context(), contextKeyHttpRequest, r)
+	ctx = context.WithValue(ctx, contextKeyTokenState, &TokenState{})
+	return op.ContextWithIssuer(ctx, testIssuer)
+}
+
+func (f *fixture) newIdentity() string {
+	identity := &model.Identity{Name: uuid.NewString(), IdentityTypeId: db.DefaultIdentityType}
+	require.NoError(f.t, f.env.GetManagers().Identity.Create(identity, change.New()))
+	return identity.Id
+}
+
+// login issues the tokens of an authorization code login which happened at authTime.
+func (f *fixture) login(identityId string, authTime time.Time) *oidc.AccessTokenResponse {
+	ctx := requestContext(httptest.NewRequest(http.MethodPost, "/oauth/token", nil))
+	client, err := f.s.GetClientByClientID(ctx, common.ClaimLegacyNative)
+	require.NoError(f.t, err)
+
+	request := &AuthRequest{
+		AuthRequest: oidc.AuthRequest{
+			ClientID:     common.ClaimLegacyNative,
+			ResponseType: oidc.ResponseTypeCode,
+			Scopes:       oidc.SpaceDelimitedArray{oidc.ScopeOpenID, oidc.ScopeOfflineAccess},
+		},
+		Id:           uuid.NewString(),
+		IdentityId:   identityId,
+		ApiSessionId: uuid.NewString(),
+		AuthTime:     authTime,
+	}
+
+	response, err := op.CreateTokenResponse(ctx, request, client, f.provider, true, "code", "")
+	require.NoError(f.t, err)
+
+	return response
+}
+
+// exchange posts a token exchange the way the SDK does.
+func (f *fixture) exchange(subjectToken string, subjectType, requestedType oidc.TokenType) (int, string, *oidc.TokenExchangeResponse) {
+	form := url.Values{
+		"grant_type":           {string(oidc.GrantTypeTokenExchange)},
+		"subject_token":        {subjectToken},
+		"subject_token_type":   {string(subjectType)},
+		"requested_token_type": {string(requestedType)},
+	}
+	r := httptest.NewRequest(http.MethodPost, "/oauth/token", strings.NewReader(form.Encode()))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r.SetBasicAuth(common.ClaimLegacyNative, "")
+
+	w := httptest.NewRecorder()
+	f.provider.ServeHTTP(w, r.WithContext(requestContext(r)))
+
+	response := &oidc.TokenExchangeResponse{}
+	if w.Code == http.StatusOK {
+		require.NoError(f.t, json.Unmarshal(w.Body.Bytes(), response))
+	}
+
+	return w.Code, w.Body.String(), response
+}
+
+func (f *fixture) refused(subjectToken string, subjectType, requestedType oidc.TokenType, reason string) {
+	code, body, _ := f.exchange(subjectToken, subjectType, requestedType)
+	require.NotEqual(f.t, http.StatusOK, code, body)
+	require.Contains(f.t, body, reason)
+}
+
+func (f *fixture) claim(token string, name string) int64 {
+	claims := jwt.MapClaims{}
+	_, _, err := jwt.NewParser().ParseUnverified(token, claims)
+	require.NoError(f.t, err)
+
+	value, ok := claims[name].(float64)
+	require.True(f.t, ok, "token has no %s", name)
+
+	return int64(value)
+}
+
+func (f *fixture) newRefreshToken(identityId string, issuedAt, authTime time.Time) (string, *common.RefreshClaims) {
 	claims := &common.RefreshClaims{}
 	claims.JWTID = uuid.NewString()
 	claims.Subject = identityId
 	claims.Type = common.TokenTypeRefresh
 	claims.IssuedAt = oidc.Time(issuedAt.Unix())
-	claims.NotBefore = oidc.Time(time.Now().Add(-time.Hour).Unix())
+	claims.AuthTime = oidc.Time(authTime.Unix())
 	claims.Expiration = oidc.Time(time.Now().Add(time.Hour).Unix())
 
-	token, err := s.env.GetRootTlsJwtSigner().Generate(claims)
-	require.NoError(t, err)
+	token, err := f.env.signer.Generate(claims)
+	require.NoError(f.t, err)
 
 	return token, claims
 }
 
-func revoke(t *testing.T, s *HybridStorage, id string) {
-	require.NoError(t, s.saveRevocation(NewRevocation(id, time.Now().Add(time.Hour))))
+func (f *fixture) revoke(id string) {
+	require.NoError(f.t, f.s.saveRevocation(NewRevocation(id, time.Now().Add(time.Hour))))
+}
+
+func (f *fixture) refresh(token string) error {
+	_, err := f.s.TokenRequestByRefreshToken(f.t.Context(), token)
+	return err
 }
 
 func TestRefreshRefusesRevokedTokenId(t *testing.T) {
-	s := newRevocationStorage(t)
-	token, claims := newRefreshToken(t, s, uuid.NewString(), time.Now())
+	f := newFixture(t)
+	token, claims := f.newRefreshToken(uuid.NewString(), time.Now(), time.Now())
+	require.NoError(t, f.refresh(token))
 
-	_, err := s.TokenRequestByRefreshToken(t.Context(), token)
-	require.NoError(t, err)
+	f.revoke(claims.JWTID)
 
-	revoke(t, s, claims.JWTID)
-
-	_, err = s.TokenRequestByRefreshToken(t.Context(), token)
-	require.ErrorContains(t, err, "revoked by id")
+	require.ErrorContains(t, f.refresh(token), "revoked by id")
 }
 
 func TestRefreshRefusesTokenIssuedBeforeIdentityRevocation(t *testing.T) {
-	s := newRevocationStorage(t)
+	f := newFixture(t)
 	identityId := uuid.NewString()
-	before, _ := newRefreshToken(t, s, identityId, time.Now().Add(-time.Minute))
+	before, _ := f.newRefreshToken(identityId, time.Now().Add(-time.Minute), time.Now())
 
-	revoke(t, s, identityId)
+	f.revoke(identityId)
 
-	_, err := s.TokenRequestByRefreshToken(t.Context(), before)
-	require.ErrorContains(t, err, "revoked by identity")
+	require.ErrorContains(t, f.refresh(before), "revoked by identity")
 
-	after, _ := newRefreshToken(t, s, identityId, time.Now().Add(time.Minute))
-	_, err = s.TokenRequestByRefreshToken(t.Context(), after)
-	require.NoError(t, err)
+	after, _ := f.newRefreshToken(identityId, time.Now().Add(time.Minute), time.Now())
+	require.NoError(t, f.refresh(after))
 }
 
 func TestRefreshRefusesRenewedToken(t *testing.T) {
-	s := newRevocationStorage(t)
-	token, _ := newRefreshToken(t, s, uuid.NewString(), time.Now())
+	f := newFixture(t)
+	token, _ := f.newRefreshToken(uuid.NewString(), time.Now(), time.Now())
 
-	renewed, _, err := s.renewRefreshToken(token)
+	renewed, _, err := f.s.renewRefreshToken(token)
 	require.NoError(t, err)
 
-	_, err = s.TokenRequestByRefreshToken(t.Context(), token)
-	require.ErrorContains(t, err, "revoked by id")
-
-	_, err = s.TokenRequestByRefreshToken(t.Context(), renewed)
-	require.NoError(t, err)
+	require.ErrorContains(t, f.refresh(token), "revoked by id")
+	require.NoError(t, f.refresh(renewed))
 }
 
-// exchangeRequest is a token exchange presenting subjectToken as an access token.
-type exchangeRequest struct {
-	op.TokenExchangeRequest
-	subject      string
-	subjectToken string
+func TestRefreshEndsWithTheLogin(t *testing.T) {
+	f := newFixture(t)
+
+	current, _ := f.newRefreshToken(uuid.NewString(), time.Now(), time.Now().Add(-23*time.Hour))
+	require.NoError(t, f.refresh(current))
+
+	ended, _ := f.newRefreshToken(uuid.NewString(), time.Now(), time.Now().Add(-25*time.Hour))
+	require.ErrorContains(t, f.refresh(ended), "session has expired")
 }
 
-func (r exchangeRequest) GetSubject() string                            { return r.subject }
-func (r exchangeRequest) GetAudience() []string                         { return nil }
-func (r exchangeRequest) GetAMR() []string                              { return nil }
-func (r exchangeRequest) GetClientID() string                           { return common.ClaimClientIdHanzoZT }
-func (r exchangeRequest) GetScopes() []string                           { return nil }
-func (r exchangeRequest) GetExchangeSubjectTokenClaims() map[string]any { return nil }
-func (r exchangeRequest) GetExchangeSubjectTokenIDOrToken() string      { return r.subjectToken }
+func TestTokensDoNotOutliveTheLogin(t *testing.T) {
+	f := newFixture(t)
+	authTime := time.Now().Add(-23*time.Hour - 30*time.Minute)
+	tokens := f.login(f.newIdentity(), authTime)
+
+	end := authTime.Add(24 * time.Hour).Unix()
+	require.Equal(t, end, f.claim(tokens.AccessToken, "exp"))
+	require.Equal(t, end, f.claim(tokens.RefreshToken, "exp"))
+}
+
+func TestSdkRefreshByTokenExchange(t *testing.T) {
+	f := newFixture(t)
+	tokens := f.login(f.newIdentity(), time.Now())
+
+	code, body, refreshed := f.exchange(tokens.RefreshToken, oidc.RefreshTokenType, oidc.RefreshTokenType)
+	require.Equal(t, http.StatusOK, code, body)
+	require.NotEmpty(t, refreshed.AccessToken)
+	require.NotEmpty(t, refreshed.RefreshToken)
+
+	code, body, id := f.exchange(tokens.RefreshToken, oidc.RefreshTokenType, oidc.IDTokenType)
+	require.Equal(t, http.StatusOK, code, body)
+	require.NotEmpty(t, id.AccessToken)
+
+	code, body, _ = f.exchange(refreshed.RefreshToken, oidc.RefreshTokenType, oidc.RefreshTokenType)
+	require.Equal(t, http.StatusOK, code, body)
+}
+
+func TestTokenExchangeKeepsTheLoginTime(t *testing.T) {
+	f := newFixture(t)
+	authTime := time.Now().Add(-29 * time.Minute)
+	tokens := f.login(f.newIdentity(), authTime)
+
+	code, body, access := f.exchange(tokens.AccessToken, oidc.AccessTokenType, oidc.AccessTokenType)
+	require.Equal(t, http.StatusOK, code, body)
+	require.Equal(t, authTime.Unix(), f.claim(access.AccessToken, "auth_time"))
+
+	code, body, refreshed := f.exchange(tokens.RefreshToken, oidc.RefreshTokenType, oidc.RefreshTokenType)
+	require.Equal(t, http.StatusOK, code, body)
+	require.Equal(t, authTime.Unix(), f.claim(refreshed.RefreshToken, "auth_time"))
+
+	// the same tokens once the login is older than a session lasts
+	f.s.config.RefreshTokenDuration = 20 * time.Minute
+	f.refused(access.AccessToken, oidc.AccessTokenType, oidc.AccessTokenType, "session has expired")
+	require.ErrorContains(t, f.refresh(refreshed.RefreshToken), "session has expired")
+}
+
+func TestTokenExchangeRefusesSubjects(t *testing.T) {
+	f := newFixture(t)
+	tokens := f.login(f.newIdentity(), time.Now())
+
+	f.refused(tokens.AccessToken, oidc.AccessTokenType, oidc.RefreshTokenType, "is not supported")
+	f.refused(tokens.RefreshToken, oidc.AccessTokenType, oidc.AccessTokenType, "subject token is not a")
+	f.refused(tokens.IDToken, oidc.AccessTokenType, oidc.AccessTokenType, "subject token is not a")
+	f.refused(tokens.IDToken, oidc.IDTokenType, oidc.AccessTokenType, "")
+}
 
 func TestTokenExchangeRefusesRevokedSubjectToken(t *testing.T) {
-	s := newRevocationStorage(t)
-	identityId := uuid.NewString()
-	token, claims := newRefreshToken(t, s, identityId, time.Now())
+	f := newFixture(t)
+	tokens := f.login(f.newIdentity(), time.Now())
 
-	revoke(t, s, claims.JWTID)
+	claims := jwt.MapClaims{}
+	_, _, err := jwt.NewParser().ParseUnverified(tokens.AccessToken, claims)
+	require.NoError(t, err)
+	f.revoke(claims["jti"].(string))
 
-	_, _, err := s.createAccessToken(t.Context(), exchangeRequest{subject: identityId, subjectToken: token})
+	f.refused(tokens.AccessToken, oidc.AccessTokenType, oidc.AccessTokenType, "revoked by id")
+}
+
+func TestDisabledIdentityCannotRefresh(t *testing.T) {
+	f := newFixture(t)
+	identityId := f.newIdentity()
+	tokens := f.login(identityId, time.Now())
+
+	require.NoError(t, f.env.GetManagers().Identity.Disable(identityId, 0, change.New()))
+
+	f.refused(tokens.RefreshToken, oidc.RefreshTokenType, oidc.RefreshTokenType, "disabled")
+}
+
+// keyStrategy gives the controller's token validation a single signing key.
+type keyStrategy struct {
+	env.RouterSyncStrategy
+	keys map[string]crypto.PublicKey
+}
+
+func (s keyStrategy) GetPublicKeys() map[string]crypto.PublicKey { return s.keys }
+func (s keyStrategy) SessionDeleted(*db.Session)                 {}
+func (s keyStrategy) ApiSessionDeleted(*db.ApiSession)           {}
+
+type brokerHost struct {
+	env.HostController
+}
+
+func (brokerHost) GetNetwork() *network.Network         { return &network.Network{} }
+func (brokerHost) GetEventDispatcher() event.Dispatcher { return event.DispatcherMock{} }
+
+func TestLogoutRevokesTheSessionItEnds(t *testing.T) {
+	f := newFixture(t)
+	identityId := f.newIdentity()
+	ended := f.login(identityId, time.Now())
+	kept := f.login(identityId, time.Now())
+
+	ae := &env.AppEnv{Stores: f.env.GetStores(), Managers: f.env.GetManagers(), HostController: brokerHost{}}
+	ae.Broker = env.NewBroker(ae, keyStrategy{keys: map[string]crypto.PublicKey{
+		f.env.signer.KeyId(): f.env.signer.TlsCerts.Leaf.PublicKey,
+	}})
+
+	hint := &oidc.IDTokenClaims{}
+	_, err := oidc.ParseToken(ended.IDToken, hint)
+	require.NoError(t, err)
+
+	terminator, ok := any(f.s).(op.CanTerminateSessionFromRequest)
+	require.True(t, ok)
+	_, err = terminator.TerminateSessionFromRequest(t.Context(), &op.EndSessionRequest{UserID: identityId, IDTokenHintClaims: hint})
+	require.NoError(t, err)
+
+	require.ErrorContains(t, f.refresh(ended.RefreshToken), "revoked by id")
+	_, err = ae.ValidateAccessToken(ended.AccessToken)
 	require.ErrorContains(t, err, "revoked by id")
+
+	require.NoError(t, f.refresh(kept.RefreshToken))
+	_, err = ae.ValidateAccessToken(kept.AccessToken)
+	require.NoError(t, err)
+}
+
+func TestKeySetFollowsPeerCertificates(t *testing.T) {
+	f := newFixture(t)
+	previous, current := newTestTlsCert(t).Leaf, newTestTlsCert(t).Leaf
+
+	ids := func() []string {
+		keys, err := f.s.KeySet(t.Context())
+		require.NoError(t, err)
+
+		var result []string
+		for _, key := range keys {
+			result = append(result, key.ID())
+		}
+		return result
+	}
+	kid := func(cert *x509.Certificate) string { return fmt.Sprintf("%x", sha1.Sum(cert.Raw)) }
+
+	f.env.peers = []*x509.Certificate{previous}
+	require.Contains(t, ids(), kid(previous))
+
+	f.env.peers = []*x509.Certificate{current}
+	require.Contains(t, ids(), kid(current))
+	require.NotContains(t, ids(), kid(previous))
 }

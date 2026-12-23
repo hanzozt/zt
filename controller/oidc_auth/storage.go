@@ -23,6 +23,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -127,8 +128,6 @@ type HybridStorage struct {
 
 	startOnce sync.Once
 	config    *Config
-
-	keys cmap.ConcurrentMap[string, *pubKey]
 }
 
 func (s *HybridStorage) UpdateSdkEnvInfo(request *AuthRequest) error {
@@ -253,7 +252,6 @@ func NewStorage(rootSigner *jwtsigner.TlsJwtSigner, config *Config, env model.En
 		userCodes:    cmap.New[string](),
 		serviceUsers: cmap.New[*Client](),
 		config:       config,
-		keys:         cmap.New[*pubKey](),
 	}
 
 	store.start()
@@ -600,42 +598,24 @@ func (s *HybridStorage) createAccessToken(ctx context.Context, request op.TokenR
 		claims.ClientID = req.ClientID
 	case op.TokenExchangeRequest:
 		eventType = event.ApiSessionEventTypeExchanged
-		mapClaims := req.GetExchangeSubjectTokenClaims()
-		subjectClaims := &common.AccessClaims{}
-		if mapClaims != nil {
-			jsonStr, err := json.Marshal(mapClaims)
+		subjectClaims, err := s.exchangeSubjectClaims(req)
 
-			if err != nil {
-				return "", nil, err
-			}
-			err = json.Unmarshal(jsonStr, subjectClaims)
-
-			if err != nil {
-				return "", nil, err
-			}
-		} else {
-			var err error
-			subjectTokenStr := req.GetExchangeSubjectTokenIDOrToken()
-			_, subjectClaims, err = s.parseAccessToken(subjectTokenStr)
-
-			if err != nil {
-				return "", nil, err
-			}
-
-			if subjectClaims.CustomClaims.Type != common.TokenTypeAccess && subjectClaims.CustomClaims.Type != common.TokenTypeRefresh {
-				return "", nil, fmt.Errorf("invalid token type: %s", claims.CustomClaims.Type)
-			}
-
-			claims.Audience = subjectClaims.Audience
-			claims.AccessTokenClaims.Scopes = subjectClaims.CustomClaims.Scopes
-		}
-		if err := s.checkRevoked(subjectClaims.JWTID, claims.Subject, subjectClaims.IssuedAt.AsTime()); err != nil {
+		if err != nil {
 			return "", nil, err
 		}
 
+		if req.GetExchangeSubjectTokenClaims() == nil {
+			claims.Audience = subjectClaims.Audience
+		}
+
+		claims.AuthTime = subjectClaims.AuthTime
 		claims.CustomClaims = subjectClaims.CustomClaims
 		claims.AccessTokenClaims.AuthenticationMethodsReferences = req.GetAMR()
 		claims.ClientID = req.GetClientID()
+	}
+
+	if end := s.sessionEnd(claims.AuthTime); claims.Expiration.AsTime().After(end) {
+		claims.Expiration = oidc.FromTime(end)
 	}
 
 	claims.AccessTokenClaims.Scopes = request.GetScopes()
@@ -650,6 +630,10 @@ func (s *HybridStorage) createAccessToken(ctx context.Context, request op.TokenR
 
 	if identity == nil {
 		return "", nil, fmt.Errorf("identity not found: %s", request.GetSubject())
+	}
+
+	if identity.Disabled {
+		return "", nil, fmt.Errorf("identity is disabled: %s", request.GetSubject())
 	}
 
 	claims.CustomClaims.IsAdmin = identity.IsAdmin
@@ -711,11 +695,45 @@ func (s *HybridStorage) CreateAccessAndRefreshTokens(ctx context.Context, reques
 	return accessTokenId, refreshToken, accessClaims.Expiration.AsTime(), nil
 }
 
-// checkRevoked refuses a token whose id is revoked, or whose identity was revoked after it was issued.
-func (s *HybridStorage) checkRevoked(tokenId string, identityId string, issuedAt time.Time) error {
+// sessionEnd returns when the login at authTime stops being usable. No token outlives it.
+func (s *HybridStorage) sessionEnd(authTime oidc.Time) time.Time {
+	return authTime.AsTime().Add(s.config.RefreshTokenDuration)
+}
+
+// exchangeSubjectClaims returns the claims of a token exchange's subject token.
+func (s *HybridStorage) exchangeSubjectClaims(request op.TokenExchangeRequest) (*common.AccessClaims, error) {
+	mapClaims := request.GetExchangeSubjectTokenClaims()
+
+	if mapClaims == nil {
+		_, claims, err := s.parseAccessToken(request.GetExchangeSubjectTokenIDOrToken())
+		return claims, err
+	}
+
+	jsonStr, err := json.Marshal(mapClaims)
+
+	if err != nil {
+		return nil, err
+	}
+
+	claims := &common.AccessClaims{}
+
+	if err = json.Unmarshal(jsonStr, claims); err != nil {
+		return nil, err
+	}
+
+	return claims, nil
+}
+
+// checkSession refuses a token whose login has ended, whose id is revoked, or whose identity was revoked
+// after it was issued.
+func (s *HybridStorage) checkSession(claims oidc.TokenClaims) error {
+	if time.Now().After(s.sessionEnd(claims.AuthTime)) {
+		return errors.New("session has expired")
+	}
+
 	revocations := s.env.GetManagers().Revocation
 
-	revocation, err := revocations.Read(tokenId)
+	revocation, err := revocations.Read(claims.JWTID)
 
 	if err != nil && !boltz.IsErrNotFoundErr(err) {
 		return err
@@ -725,20 +743,20 @@ func (s *HybridStorage) checkRevoked(tokenId string, identityId string, issuedAt
 		return errors.New("token has been revoked by id")
 	}
 
-	revocation, err = revocations.Read(identityId)
+	revocation, err = revocations.Read(claims.Subject)
 
 	if err != nil && !boltz.IsErrNotFoundErr(err) {
 		return err
 	}
 
-	if revocation != nil && revocation.CreatedAt.After(issuedAt) {
+	if revocation != nil && revocation.CreatedAt.After(claims.IssuedAt.AsTime()) {
 		return errors.New("token has been revoked by identity")
 	}
 
 	return nil
 }
 
-// parseRefreshToken parses a JWT refresh token and refuses a revoked one
+// parseRefreshToken parses a JWT refresh token and refuses one whose session is over
 func (s *HybridStorage) parseRefreshToken(tokenStr string) (*jwt.Token, *common.RefreshClaims, error) {
 	refreshClaims := &common.RefreshClaims{}
 	parsedToken, err := jwt.ParseWithClaims(tokenStr, refreshClaims, s.env.JwtSignerKeyFunc)
@@ -755,7 +773,7 @@ func (s *HybridStorage) parseRefreshToken(tokenStr string) (*jwt.Token, *common.
 		return nil, nil, errors.New("invalid token type")
 	}
 
-	if err = s.checkRevoked(refreshClaims.JWTID, refreshClaims.Subject, refreshClaims.IssuedAt.AsTime()); err != nil {
+	if err = s.checkSession(refreshClaims.TokenClaims); err != nil {
 		return nil, nil, err
 	}
 
@@ -787,10 +805,33 @@ func (s *HybridStorage) TokenRequestByRefreshToken(_ context.Context, refreshTok
 	return &RefreshTokenRequest{*token}, err
 }
 
-// TerminateSession implements the op.Storage interface
-func (s *HybridStorage) TerminateSession(_ context.Context, identityId string, clientID string) error {
-	now := time.Now()
-	return s.saveRevocation(NewRevocation(identityId+","+clientID, now.Add(s.config.MaxTokenDuration())))
+// TerminateSession implements the op.Storage interface. A user and client id name no tokens, so there is
+// nothing to revoke here; the provider ends sessions through TerminateSessionFromRequest.
+func (s *HybridStorage) TerminateSession(context.Context, string, string) error {
+	return nil
+}
+
+// TerminateSessionFromRequest implements the op.CanTerminateSessionFromRequest interface. It revokes the
+// access and refresh tokens named by the id_token_hint, leaving the identity's other sessions alone.
+func (s *HybridStorage) TerminateSessionFromRequest(_ context.Context, request *op.EndSessionRequest) (string, error) {
+	if request.IDTokenHintClaims != nil {
+		expiresAt := time.Now().Add(s.config.MaxTokenDuration())
+
+		for _, claim := range []string{common.CustomClaimAccessTokenId, common.CustomClaimRefreshTokenId} {
+			tokenId, _ := request.IDTokenHintClaims.Claims[claim].(string)
+
+			// a first refresh token shares its access token's id
+			if tokenId == "" || s.IsTokenRevoked(tokenId) {
+				continue
+			}
+
+			if err := s.saveRevocation(NewRevocation(tokenId, expiresAt)); err != nil {
+				return "", err
+			}
+		}
+	}
+
+	return request.RedirectURI, nil
 }
 
 // GetRefreshTokenInfo implements the op.Storage interface
@@ -836,29 +877,36 @@ func (s *HybridStorage) SignatureAlgorithms(context.Context) ([]jose.SignatureAl
 	return []jose.SignatureAlgorithm{s.signingKey.Algorithm()}, nil
 }
 
-// KeySet implements the op.Storage interface
-func (s *HybridStorage) KeySet(_ context.Context) ([]op.Key, error) {
-	signers := s.env.GetPeerSigners()
+// peerKeys returns the public keys of the peer controllers' current signing certificates.
+func (s *HybridStorage) peerKeys() []*pubKey {
+	var result []*pubKey
+	seen := map[string]bool{s.signingKey.id: true}
 
-	for _, cert := range signers {
-		kid := fmt.Sprintf("%s", sha1.Sum(cert.Raw))
+	for _, cert := range s.env.GetPeerSigners() {
+		kid := fmt.Sprintf("%x", sha1.Sum(cert.Raw))
 
-		if _, found := s.keys.Get(kid); found {
+		if seen[kid] {
 			continue
 		}
+		seen[kid] = true
 
 		if newKey := newKeyFromCert(cert, kid); newKey != nil {
-			s.keys.Set(kid, newKey)
+			result = append(result, newKey)
 		} else {
 			pfxlog.Logger().
 				WithField("issuer", cert.Issuer).
 				WithField("subject", cert.Subject).
-				WithField("kid", fmt.Sprintf("%x", sha1.Sum(cert.Raw))).
+				WithField("kid", kid).
 				WithField("publicKeyType", fmt.Sprintf("%T", cert.PublicKey)).
 				Error("could not convert cert to JWKS key, unknown signing method")
 		}
 	}
 
+	return result
+}
+
+// KeySet implements the op.Storage interface
+func (s *HybridStorage) KeySet(_ context.Context) ([]op.Key, error) {
 	var result []op.Key
 
 	//this controller
@@ -867,11 +915,11 @@ func (s *HybridStorage) KeySet(_ context.Context) ([]op.Key, error) {
 	}
 
 	//peer controllers
-	s.keys.IterCb(func(kid string, key *pubKey) {
-		if !s.IsTokenRevoked(kid) {
+	for _, key := range s.peerKeys() {
+		if !s.IsTokenRevoked(key.id) {
 			result = append(result, key)
 		}
-	})
+	}
 
 	return result, nil
 }
@@ -904,8 +952,18 @@ func (s *HybridStorage) SetUserinfoFromScopes(_ context.Context, _ *oidc.UserInf
 	return nil
 }
 
-// SetUserinfoFromRequest implements the op.CanSetUserinfoFromRequest interface.
-func (s *HybridStorage) SetUserinfoFromRequest(_ context.Context, userinfo *oidc.UserInfo, token op.IDTokenRequest, scopes []string) error {
+// SetUserinfoFromRequest implements the op.CanSetUserinfoFromRequest interface. The ID token names the
+// tokens issued with it, which logging out with it revokes.
+func (s *HybridStorage) SetUserinfoFromRequest(ctx context.Context, userinfo *oidc.UserInfo, token op.IDTokenRequest, scopes []string) error {
+	if tokenState, err := TokenStateFromContext(ctx); err == nil {
+		if tokenState.AccessClaims != nil {
+			userinfo.AppendClaims(common.CustomClaimAccessTokenId, tokenState.AccessClaims.JWTID)
+		}
+		if tokenState.RefreshClaims != nil {
+			userinfo.AppendClaims(common.CustomClaimRefreshTokenId, tokenState.RefreshClaims.JWTID)
+		}
+	}
+
 	return s.setInfo(userinfo, token.GetSubject(), scopes)
 }
 
@@ -959,22 +1017,29 @@ func (s *HybridStorage) getPrivateClaims(ctx context.Context, _, _ string, _ []s
 
 	tsClaims, err := tokenState.AccessClaims.CustomClaims.ToMap()
 
-	return tsClaims, err
+	if err != nil {
+		return nil, err
+	}
+
+	// a token exchange takes the login time from the access token
+	tsClaims["auth_time"] = tokenState.AccessClaims.AuthTime
+
+	return tsClaims, nil
 }
 
 // GetKeyByIDAndClientID implements the op.Storage interface
 func (s *HybridStorage) GetKeyByIDAndClientID(_ context.Context, keyID, _ string) (*jose.JSONWebKey, error) {
-	targetKey, found := s.keys.Get(keyID)
-
-	if !found {
-		return nil, errors.New("key not found")
+	for _, key := range s.peerKeys() {
+		if key.id == keyID {
+			return &jose.JSONWebKey{
+				KeyID: keyID,
+				Use:   "sig",
+				Key:   key,
+			}, nil
+		}
 	}
 
-	return &jose.JSONWebKey{
-		KeyID: keyID,
-		Use:   "sig",
-		Key:   targetKey,
-	}, nil
+	return nil, errors.New("key not found")
 }
 
 // ValidateJWTProfileScopes implements the op.Storage interface
@@ -1002,7 +1067,7 @@ func (s *HybridStorage) createRefreshClaims(accessClaims *common.AccessClaims) (
 		CustomClaims: accessClaims.CustomClaims,
 	}
 
-	claims.Expiration = oidc.Time(time.Now().Add(s.config.RefreshTokenDuration).Unix())
+	claims.Expiration = oidc.FromTime(s.sessionEnd(claims.AuthTime))
 	claims.Type = common.TokenTypeRefresh
 
 	token, _ := s.env.GetRootTlsJwtSigner().Generate(claims)
@@ -1033,7 +1098,7 @@ func (s *HybridStorage) renewRefreshToken(currentRefreshToken string) (string, *
 	newRefreshClaims.JWTID = uuid.NewString()
 	newRefreshClaims.IssuedAt = oidc.Time(now.Unix())
 	newRefreshClaims.NotBefore = oidc.Time(now.Unix())
-	newRefreshClaims.Expiration = oidc.Time(now.Add(s.config.RefreshTokenDuration).Unix())
+	newRefreshClaims.Expiration = oidc.FromTime(s.sessionEnd(newRefreshClaims.AuthTime))
 
 	token, _ := s.env.GetRootTlsJwtSigner().Generate(newRefreshClaims)
 
@@ -1086,22 +1151,37 @@ func (s *HybridStorage) ValidateTokenExchangeRequest(_ context.Context, request 
 		request.SetRequestedTokenType(oidc.RefreshTokenType)
 	}
 
-	requestedType := request.GetExchangeSubjectTokenType()
-	proofType := request.GetExchangeSubjectTokenType()
+	var subjectType string
+	var allowed []oidc.TokenType
 
-	switch proofType {
+	// SDKs refresh by exchanging their refresh token; an access token never yields a refresh token
+	switch request.GetExchangeSubjectTokenType() {
 	case oidc.AccessTokenType:
-		if requestedType != oidc.AccessTokenType {
-			return fmt.Errorf("exchanging %s for %s is not supported", tokenTypeToName(proofType), tokenTypeToName(requestedType))
-		}
-	case oidc.IDTokenType:
-		return fmt.Errorf("exchanging %s for any token type is not supported", tokenTypeToName(proofType))
+		subjectType = common.TokenTypeAccess
+		allowed = []oidc.TokenType{oidc.AccessTokenType, oidc.IDTokenType}
 	case oidc.RefreshTokenType:
-		if requestedType != oidc.AccessTokenType && requestedType != oidc.RefreshTokenType {
-			return fmt.Errorf("exchanging %s for %s is not supported", tokenTypeToName(proofType), tokenTypeToName(requestedType))
-		}
+		subjectType = common.TokenTypeRefresh
+		allowed = []oidc.TokenType{oidc.AccessTokenType, oidc.RefreshTokenType, oidc.IDTokenType}
 	default:
-		return fmt.Errorf("exchange subject type (%s) is not supported", proofType)
+		return fmt.Errorf("exchange subject type (%s) is not supported", request.GetExchangeSubjectTokenType())
+	}
+
+	if !slices.Contains(allowed, request.GetRequestedTokenType()) {
+		return fmt.Errorf("exchanging %s for %s is not supported", tokenTypeToName(request.GetExchangeSubjectTokenType()), tokenTypeToName(request.GetRequestedTokenType()))
+	}
+
+	subject, err := s.exchangeSubjectClaims(request)
+
+	if err != nil {
+		return err
+	}
+
+	if subject.Type != subjectType {
+		return fmt.Errorf("subject token is not a %s", tokenTypeToName(request.GetExchangeSubjectTokenType()))
+	}
+
+	if err = s.checkSession(subject.TokenClaims); err != nil {
+		return err
 	}
 
 	for _, aud := range request.GetAudience() {
