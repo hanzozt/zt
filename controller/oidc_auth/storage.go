@@ -632,6 +632,10 @@ func (s *HybridStorage) createAccessToken(ctx context.Context, request op.TokenR
 			claims.Audience = subjectClaims.Audience
 			claims.AccessTokenClaims.Scopes = subjectClaims.CustomClaims.Scopes
 		}
+		// A revoked token must not be exchanged for one issued afresh.
+		if err := s.refuseRevoked(request.GetSubject(), subjectClaims.IssuedAt); err != nil {
+			return "", nil, err
+		}
 		claims.CustomClaims = subjectClaims.CustomClaims
 		claims.AccessTokenClaims.AuthenticationMethodsReferences = req.GetAMR()
 		claims.ClientID = req.GetClientID()
@@ -757,13 +761,32 @@ func (s *HybridStorage) TokenRequestByRefreshToken(_ context.Context, refreshTok
 	if err != nil {
 		return nil, err
 	}
-	return &RefreshTokenRequest{*token}, err
+	if err := s.refuseRevoked(token.Subject, token.IssuedAt); err != nil {
+		return nil, err
+	}
+	return &RefreshTokenRequest{*token}, nil
 }
 
 // TerminateSession implements the op.Storage interface
-func (s *HybridStorage) TerminateSession(_ context.Context, identityId string, clientID string) error {
-	now := time.Now()
-	return s.saveRevocation(NewRevocation(identityId+","+clientID, now.Add(s.config.MaxTokenDuration())))
+// Every ZT client signs in as the same OIDC client, so ending an identity's
+// sessions for a client ends all of its tokens.
+func (s *HybridStorage) TerminateSession(_ context.Context, identityId string, _ string) error {
+	if identityId == "" {
+		return nil
+	}
+	return s.env.GetManagers().Revocation.RevokeIdentity(identityId, change.New())
+}
+
+// refuseRevoked fails for a token issued before its identity was revoked.
+func (s *HybridStorage) refuseRevoked(identityId string, issuedAt oidc.Time) error {
+	revoked, err := s.env.GetManagers().Revocation.IdentityRevoked(identityId, issuedAt.AsTime())
+	if err != nil {
+		return err
+	}
+	if revoked {
+		return errors.New("token has been revoked by identity")
+	}
+	return nil
 }
 
 // GetRefreshTokenInfo implements the op.Storage interface

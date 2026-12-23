@@ -627,6 +627,10 @@ func (self *IdentityManager) Disable(identityId string, duration time.Duration, 
 		return err
 	}
 
+	if err := self.GetEnv().GetManagers().Revocation.RevokeIdentity(identityId, ctx); err != nil {
+		return fmt.Errorf("could not revoke the tokens of identity %s: %w", identityId, err)
+	}
+
 	return self.GetEnv().GetManagers().ApiSession.DeleteByIdentityId(identityId, ctx)
 }
 

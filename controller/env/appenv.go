@@ -224,13 +224,13 @@ func (ae *AppEnv) ValidateAccessToken(token string) (*common.AccessClaims, error
 		return nil, errors.New("access token has been revoked by id")
 	}
 
-	revocation, err := ae.GetManagers().Revocation.Read(accessClaims.Subject)
+	revoked, err := ae.GetManagers().Revocation.IdentityRevoked(accessClaims.Subject, accessClaims.IssuedAt.AsTime())
 
-	if err != nil && !boltz.IsErrNotFoundErr(err) {
+	if err != nil {
 		return nil, err
 	}
 
-	if revocation != nil && revocation.CreatedAt.After(accessClaims.IssuedAt.AsTime()) {
+	if revoked {
 		return nil, errors.New("access token has been revoked by identity")
 	}
 
@@ -280,13 +280,13 @@ func (ae *AppEnv) ValidateServiceAccessToken(token string, apiSessionId *string)
 		return nil, errors.New("service access token has been revoked by id")
 	}
 
-	revocation, err := ae.GetManagers().Revocation.Read(serviceAccessClaims.IdentityId)
+	revoked, err := ae.GetManagers().Revocation.IdentityRevoked(serviceAccessClaims.IdentityId, serviceAccessClaims.IssuedAt.Time)
 
-	if err != nil && !boltz.IsErrNotFoundErr(err) {
+	if err != nil {
 		return nil, err
 	}
 
-	if revocation != nil && revocation.CreatedAt.After(serviceAccessClaims.IssuedAt.Time) {
+	if revoked {
 		return nil, errors.New("service access token has been revoked by identity")
 	}
 

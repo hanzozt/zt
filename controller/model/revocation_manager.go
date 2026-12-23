@@ -17,6 +17,8 @@
 package model
 
 import (
+	"time"
+
 	"github.com/hanzozt/storage/boltz"
 	"github.com/hanzozt/zt/v2/common/pb/edge_cmd_pb"
 	"github.com/hanzozt/zt/v2/controller/change"
@@ -53,6 +55,34 @@ func (self *RevocationManager) Create(entity *Revocation, ctx *change.Context) e
 func (self *RevocationManager) ApplyCreate(cmd *command.CreateEntityCommand[*Revocation], ctx boltz.MutateContext) error {
 	_, err := self.createEntity(cmd.Entity, ctx)
 	return err
+}
+
+// RevokeIdentity ends every token issued to the identity up to now. The
+// revocation is kept until the longest lived of them has expired.
+func (self *RevocationManager) RevokeIdentity(identityId string, ctx *change.Context) error {
+	// A revocation is never updated, so an earlier one is replaced.
+	if err := self.Delete(identityId, ctx); err != nil && !boltz.IsErrNotFoundErr(err) {
+		return err
+	}
+	oidc := self.env.GetConfig().Edge.Oidc
+	lifetime := max(oidc.AccessTokenDuration, oidc.RefreshTokenDuration)
+	return self.Create(&Revocation{
+		BaseEntity: models.BaseEntity{Id: identityId},
+		ExpiresAt:  time.Now().Add(lifetime),
+	}, ctx)
+}
+
+// IdentityRevoked reports whether a token issued to the identity at issuedAt has
+// been revoked.
+func (self *RevocationManager) IdentityRevoked(identityId string, issuedAt time.Time) (bool, error) {
+	revocation, err := self.Read(identityId)
+	if err != nil {
+		if boltz.IsErrNotFoundErr(err) {
+			return false, nil
+		}
+		return false, err
+	}
+	return revocation.CreatedAt.After(issuedAt), nil
 }
 
 func (self *RevocationManager) NewModelEntity() *Revocation {

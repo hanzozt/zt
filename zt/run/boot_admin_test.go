@@ -4,18 +4,23 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/rsa"
 	"crypto/sha256"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
+	"encoding/pem"
 	"fmt"
 	"io"
+	"math/big"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -171,12 +176,52 @@ func newHome(t *testing.T, jwks string) (cfg, port string) {
 	}
 	raw = bytes.ReplaceAll(raw, []byte(":"+apiPort), []byte(":"+port))
 	raw = bytes.ReplaceAll(raw, []byte(ctrlPort), []byte(freePort(t)))
+	raw = rsaServer(t, home, raw)
 	if err := os.WriteFile(cfg, raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	model.PinSuperAdmin(testPin(jwks))
 	t.Cleanup(func() { model.PinSuperAdmin(nil) })
 	return cfg, port
+}
+
+// rsaServer gives the controller an RSA server key, as the live one has: it signs its tokens with that
+// key, and it cannot sign an OIDC token with the ML-DSA key a new install makes.
+func rsaServer(t *testing.T, home string, cfg []byte) []byte {
+	t.Helper()
+	must := func(err error) {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	line := regexp.MustCompile(`(?m)^( +)server_cert: +"([^"]+)"$`)
+	found := line.FindSubmatch(cfg)
+	ca := regexp.MustCompile(`(?m)^ +ca: +"([^"]+)"$`).FindSubmatch(cfg)
+	if found == nil || ca == nil {
+		t.Fatal("no server identity in the config")
+	}
+	chain, err := os.ReadFile(string(found[2]))
+	must(err)
+	block, _ := pem.Decode(chain)
+	old, err := x509.ParseCertificate(block.Bytes)
+	must(err)
+	key, err := rsa.GenerateKey(rand.Reader, 3072)
+	must(err)
+	template := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: old.Subject, NotBefore: old.NotBefore, NotAfter: old.NotAfter,
+		DNSNames: old.DNSNames, IPAddresses: old.IPAddresses, URIs: old.URIs, ExtKeyUsage: old.ExtKeyUsage,
+		KeyUsage: x509.KeyUsageDigitalSignature | x509.KeyUsageKeyEncipherment}
+	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
+	must(err)
+	private, err := x509.MarshalPKCS8PrivateKey(key)
+	must(err)
+	cert := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+	certFile, keyFile := filepath.Join(home, "rsa.cert"), filepath.Join(home, "rsa.key")
+	must(os.WriteFile(certFile, cert, 0o600))
+	must(os.WriteFile(keyFile, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: private}), 0o600))
+	bundle, err := os.ReadFile(string(ca[1]))
+	must(err)
+	must(os.WriteFile(string(ca[1]), append(bundle, cert...), 0o600))
+	return line.ReplaceAll(cfg, []byte(fmt.Sprintf("${1}server_cert: %q\n${1}server_key: %q", certFile, keyFile)))
 }
 
 func testPin(jwks string) *model.SuperAdminPin {
@@ -204,9 +249,13 @@ func withManagers(t *testing.T, cfg string, f func(m *model.Managers)) {
 }
 
 type mgmt struct {
-	t    *testing.T
-	base string
-	c    *http.Client
+	// idToken is that of the latest OIDC login.
+	idToken string
+	// issued holds the session secrets handed out, which no log may carry.
+	issued []string
+	t      *testing.T
+	base   string
+	c      *http.Client
 }
 
 func (a *mgmt) do(method, path string, header map[string]string, body string) (int, map[string]any, http.Header) {
@@ -245,6 +294,9 @@ func (a *mgmt) login(token string) (int, session) {
 		s.identityId, _ = data["identityId"].(string)
 		if at, ok := data["expiresAt"].(string); ok {
 			s.expiresAt, _ = time.Parse(time.RFC3339, at)
+		}
+		if s.token != "" {
+			a.issued = append(a.issued, s.token)
 		}
 	}
 	return status, s
@@ -303,6 +355,12 @@ func (a *mgmt) oidc(iamToken string) (access, refresh string, status int) {
 				"redirect_uri": {redirect}, "code_verifier": {verifier}})
 			access, _ = out["access_token"].(string)
 			refresh, _ = out["refresh_token"].(string)
+			a.idToken, _ = out["id_token"].(string)
+			for _, t := range []string{access, refresh, a.idToken} {
+				if t != "" {
+					a.issued = append(a.issued, t)
+				}
+			}
 			return access, refresh, status
 		}
 		_, _, h = a.do("GET", next.RequestURI(), nil, "")
@@ -331,26 +389,9 @@ func bearer(token string) map[string]string {
 	return map[string]string{"Authorization": "Bearer " + token}
 }
 
-// A controller booted on an empty database, with Hanzo IAM and nothing else: who
-// administers it, for how long, and what is recorded.
-func TestIamSuperAdminsAdministerTheController(t *testing.T) {
-	fake := newFakeIam(t)
-	cfg, port := newHome(t, fake.url)
-	record := &logs{}
-	logrus.StandardLogger().AddHook(record)
-
-	if err := seed(cfg, testIssuer, fake.url, "", "", os.Getenv(constants.HomeVarName)); err != nil {
-		t.Fatal(err)
-	}
-	withManagers(t, cfg, func(m *model.Managers) {
-		if admin, err := m.Identity.ReadDefaultAdmin(); err != nil || admin != nil {
-			t.Fatalf("a fresh database holds a default admin: %v %v", admin, err)
-		}
-		if err := m.Identity.InitializeDefaultAdmin("admin", "password", "Default Admin"); err == nil {
-			t.Fatal("a pinned controller still makes a password admin")
-		}
-	})
-
+// serve runs the controller role's process until the test ends.
+func serve(t *testing.T, cfg, port string) *mgmt {
+	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() { done <- (&ControllerAction{}).RunWithContext(ctx, cfg, nil) }()
@@ -374,6 +415,33 @@ func TestIamSuperAdminsAdministerTheController(t *testing.T) {
 		}
 		return err == nil && resp.StatusCode == http.StatusOK
 	})
+
+	return a
+}
+
+// A controller booted on an empty database, with Hanzo IAM and nothing else: who
+// administers it, for how long, and what is recorded.
+func TestIamSuperAdminsAdministerTheController(t *testing.T) {
+	fake := newFakeIam(t)
+	cfg, port := newHome(t, fake.url)
+	record := &logs{}
+	logrus.StandardLogger().AddHook(record)
+	logrus.SetLevel(logrus.TraceLevel)
+	t.Cleanup(func() { logrus.SetLevel(logrus.InfoLevel) })
+
+	if err := seed(cfg, testIssuer, fake.url, "", "", os.Getenv(constants.HomeVarName)); err != nil {
+		t.Fatal(err)
+	}
+	withManagers(t, cfg, func(m *model.Managers) {
+		if admin, err := m.Identity.ReadDefaultAdmin(); err != nil || admin != nil {
+			t.Fatalf("a fresh database holds a default admin: %v %v", admin, err)
+		}
+		if err := m.Identity.InitializeDefaultAdmin("admin", "password", "Default Admin"); err == nil {
+			t.Fatal("a pinned controller still makes a password admin")
+		}
+	})
+
+	a := serve(t, cfg, port)
 
 	z := claim{owner: "admin", name: "z", sub: "cc88c42a-98e5-4ded-8dc8-2ce7b801eb47"}
 	brand := claim{owner: "hanzo", name: "z", sub: "2d4d67ab-0000-4000-8000-000000000000"}
@@ -634,8 +702,13 @@ func TestIamSuperAdminsAdministerTheController(t *testing.T) {
 	})
 
 	for _, e := range record.entries {
-		if strings.Contains(e, "eyJ") && strings.Contains(e, "candidate JWT") {
-			t.Fatalf("a token reached the refusal log")
+		if strings.Contains(e, "eyJ") {
+			t.Fatalf("a token reached the log: %.60s", e)
+		}
+		for _, secret := range a.issued {
+			if strings.Contains(e, secret) {
+				t.Fatalf("a session token reached the log: %.60s", e)
+			}
 		}
 	}
 }
