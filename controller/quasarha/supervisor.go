@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -58,11 +59,32 @@ func NewSupervisor(cfg Config, dbPath string) (*Supervisor, error) {
 	if err != nil {
 		return nil, err
 	}
-	zapClient, err := NewQuasarZAPClient(cfg.QuasarZAPAddr, "zt-"+cfg.NodeID, tlsCfg, cfg.RPCTimeout)
+	zapClient, err := NewQuasarZAPClient(snapshotAddrs(cfg), "zt-"+cfg.NodeID, tlsCfg, cfg.RPCTimeout)
 	if err != nil {
 		return nil, err
 	}
 	return NewSupervisorWithStores(cfg, dbPath, leaseClient, zapClient), nil
+}
+
+// snapshotAddrs is where snapshots are read and written: HA_QUASAR_ZAP_ADDR
+// first when set, then every ZAP lease endpoint, so a node whose own address
+// has no hanzod (a VM guest's node IP) still reaches the store.
+func snapshotAddrs(cfg Config) []string {
+	var out []string
+	seen := map[string]bool{}
+	add := func(a string) {
+		if a != "" && !seen[a] {
+			seen[a] = true
+			out = append(out, a)
+		}
+	}
+	add(strings.TrimSpace(cfg.QuasarZAPAddr))
+	if IsZAPLeaseEndpoints(cfg.Endpoints) {
+		for _, raw := range cfg.Endpoints {
+			add(normalizeZAPLeaseEndpoint(raw))
+		}
+	}
+	return out
 }
 
 // NewSupervisorWithStores builds a Supervisor with injected LeaseStore and

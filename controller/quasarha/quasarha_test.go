@@ -447,7 +447,14 @@ func TestQuasarZAPClient_PurePQRoundTrip(t *testing.T) {
 		}
 	}()
 
-	cli, err := NewQuasarZAPClient(ln.Addr().String(), "zt-node-a", cliTLS, 5*time.Second)
+	// The first member has no hanzod (a VM guest's node IP): the client must
+	// skip it and use the next.
+	deadLn, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	dead := deadLn.Addr().String()
+	require.NoError(t, deadLn.Close())
+
+	cli, err := NewQuasarZAPClient([]string{dead, ln.Addr().String()}, "zt-node-a", cliTLS, 5*time.Second)
 	require.NoError(t, err)
 
 	ctx := context.Background()
