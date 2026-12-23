@@ -17,6 +17,7 @@ import (
 	"github.com/hanzozt/zt/v2/controller/model"
 	"github.com/stretchr/testify/require"
 	"github.com/zitadel/oidc/v3/pkg/oidc"
+	"github.com/zitadel/oidc/v3/pkg/op"
 )
 
 // signingEnv is a model test context which can sign and verify tokens.
@@ -115,4 +116,30 @@ func TestRefreshRefusesRenewedToken(t *testing.T) {
 
 	_, err = s.TokenRequestByRefreshToken(t.Context(), renewed)
 	require.NoError(t, err)
+}
+
+// exchangeRequest is a token exchange presenting subjectToken as an access token.
+type exchangeRequest struct {
+	op.TokenExchangeRequest
+	subject      string
+	subjectToken string
+}
+
+func (r exchangeRequest) GetSubject() string                            { return r.subject }
+func (r exchangeRequest) GetAudience() []string                         { return nil }
+func (r exchangeRequest) GetAMR() []string                              { return nil }
+func (r exchangeRequest) GetClientID() string                           { return common.ClaimClientIdHanzoZT }
+func (r exchangeRequest) GetScopes() []string                           { return nil }
+func (r exchangeRequest) GetExchangeSubjectTokenClaims() map[string]any { return nil }
+func (r exchangeRequest) GetExchangeSubjectTokenIDOrToken() string      { return r.subjectToken }
+
+func TestTokenExchangeRefusesRevokedSubjectToken(t *testing.T) {
+	s := newRevocationStorage(t)
+	identityId := uuid.NewString()
+	token, claims := newRefreshToken(t, s, identityId, time.Now())
+
+	revoke(t, s, claims.JWTID)
+
+	_, _, err := s.createAccessToken(t.Context(), exchangeRequest{subject: identityId, subjectToken: token})
+	require.ErrorContains(t, err, "revoked by id")
 }

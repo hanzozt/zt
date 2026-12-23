@@ -629,6 +629,10 @@ func (s *HybridStorage) createAccessToken(ctx context.Context, request op.TokenR
 			claims.Audience = subjectClaims.Audience
 			claims.AccessTokenClaims.Scopes = subjectClaims.CustomClaims.Scopes
 		}
+		if err := s.checkRevoked(subjectClaims.JWTID, claims.Subject, subjectClaims.IssuedAt.AsTime()); err != nil {
+			return "", nil, err
+		}
+
 		claims.CustomClaims = subjectClaims.CustomClaims
 		claims.AccessTokenClaims.AuthenticationMethodsReferences = req.GetAMR()
 		claims.ClientID = req.GetClientID()
