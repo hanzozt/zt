@@ -88,12 +88,8 @@ func (rc *RequestContextImpl) NewChangeContext() *change.Context {
 
 	changeCtx.SetChangeAuthorType(change.AuthorTypeCert)
 
-	if rc.Request.TLS != nil {
-		for _, cert := range rc.Request.TLS.PeerCertificates {
-			if !cert.IsCA {
-				changeCtx.SetChangeAuthorId(cert.Subject.CommonName)
-			}
-		}
+	if rc.Request.TLS != nil && len(rc.Request.TLS.PeerCertificates) > 0 {
+		changeCtx.SetChangeAuthorId(rc.Request.TLS.PeerCertificates[0].Subject.CommonName)
 	}
 
 	return changeCtx

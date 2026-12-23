@@ -146,14 +146,12 @@ func (metricsApi *MetricsApiHandler) newHandler() http.Handler {
 		rw.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
 
 		if nil != metricsApi.scrapeCert {
-			certOk := false
-			for _, r := range r.TLS.PeerCertificates {
-				if bytes.Equal(metricsApi.scrapeCert.Signature, r.Signature) {
-					certOk = true
-				}
+			// The TLS leaf is the only certificate whose key the client proved.
+			var certs []*x509.Certificate
+			if r.TLS != nil {
+				certs = r.TLS.PeerCertificates
 			}
-
-			if !certOk {
+			if len(certs) == 0 || !bytes.Equal(metricsApi.scrapeCert.Raw, certs[0].Raw) {
 				rw.WriteHeader(http.StatusUnauthorized)
 				return
 			}
