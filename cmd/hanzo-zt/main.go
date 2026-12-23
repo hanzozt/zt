@@ -11,10 +11,7 @@ import (
 	"os"
 
 	"github.com/hanzozt/transport/v2"
-	"github.com/hanzozt/transport/v2/tcp"
 	"github.com/hanzozt/transport/v2/tls"
-	"github.com/hanzozt/transport/v2/ws"
-	"github.com/hanzozt/transport/v2/wss"
 	"github.com/hanzozt/zt/v2/common/build"
 	"github.com/hanzozt/zt/v2/common/version"
 	"github.com/hanzozt/zt/v2/zt/cmd/common"
@@ -29,9 +26,6 @@ func init() {
 	pfxlog.GlobalInit(logrus.InfoLevel, options)
 
 	transport.AddAddressParser(tls.AddressParser{})
-	transport.AddAddressParser(tcp.AddressParser{})
-	transport.AddAddressParser(ws.AddressParser{})
-	transport.AddAddressParser(wss.AddressParser{})
 
 	build.InitBuildInfo(version.GetCmdBuildInfo())
 }

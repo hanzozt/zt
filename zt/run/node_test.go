@@ -2,8 +2,10 @@ package run
 
 import (
 	"context"
-	"net"
+	"io/fs"
+	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -13,15 +15,44 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// The controller package's init registers the one bind-point factory; the
-// in-process router must not add another, or xweb opens every bind point twice
-// and Server.Start panics ("handler for protocol[h2] already exists").
+// The controller package's init registers the one bind-point factory. Any
+// other writer adds a second one, xweb opens every bind point twice, and
+// Server.Start panics ("handler for protocol[h2] already exists"). Linking the
+// controller and router into one binary must leave exactly that one entry, and
+// controller.go must be the only source that writes the registry.
 func TestOneBindPointFactory(t *testing.T) {
-	err := (&RouterAction{}).RunWithContext(context.Background(), filepath.Join(t.TempDir(), "absent.yaml"))
-	require.Error(t, err)
 	require.Len(t, xweb.BindPointListenerFactoryRegistry, 1)
 	_, ok := xweb.BindPointListenerFactoryRegistry[0].(*bindpoints.BindPointListenerFactory)
 	require.True(t, ok)
+
+	root, err := filepath.Abs(filepath.Join("..", ".."))
+	require.NoError(t, err)
+	var writers []string
+	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			if d.Name() == ".git" || d.Name() == "vendor" {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return nil
+		}
+		src, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		if strings.Contains(string(src), "BindPointListenerFactoryRegistry =") {
+			rel, _ := filepath.Rel(root, path)
+			writers = append(writers, rel)
+		}
+		return nil
+	})
+	require.NoError(t, err)
+	require.Equal(t, []string{filepath.Join("controller", "controller.go")}, writers)
 }
 
 func TestUnifiedControllerAndRouterLifecycle(t *testing.T) {
@@ -56,23 +87,4 @@ func TestUnifiedControllerAndRouterLifecycle(t *testing.T) {
 	require.NoError(t, <-done)
 	require.True(t, routerStopped.Load())
 	require.True(t, ctrlStopped.Load())
-}
-
-func TestListenersAccept(t *testing.T) {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	require.NoError(t, err)
-	_, open, _ := net.SplitHostPort(ln.Addr().String())
-	go func() {
-		for {
-			c, err := ln.Accept()
-			if err != nil {
-				return
-			}
-			_ = c.Close()
-		}
-	}()
-	require.NoError(t, listenersAccept(open)(context.Background()))
-
-	require.NoError(t, ln.Close())
-	require.Error(t, listenersAccept(open)(context.Background()))
 }

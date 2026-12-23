@@ -538,10 +538,10 @@ func (network *Network) VerifyRouter(routerId string, fingerprints []string) err
 		return fmt.Errorf("invalid router %v, not yet enrolled", routerId)
 	}
 
-	for _, fp := range fingerprints {
-		if fp == *routerFingerprint {
-			return nil
-		}
+	// fingerprints[0] is the peer's TLS leaf; any later entry is chain
+	// material the peer did not prove possession of.
+	if len(fingerprints) > 0 && fingerprints[0] == *routerFingerprint {
+		return nil
 	}
 
 	return fmt.Errorf("could not verify fingerprint for router %v", routerId)

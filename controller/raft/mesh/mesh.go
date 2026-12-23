@@ -545,13 +545,11 @@ func (self *impl) checkCerts(ch channel.Channel) error {
 		return errors.New("unable to validate peer connection, no certs presented")
 	}
 
-	for _, cert := range ch.Underlay().Certificates() {
-		if _, err := self.env.GetNodeId().CaPool().VerifyToRoot(cert); err == nil {
-			return nil
-		}
+	// Verify the TLS leaf only: it is the certificate whose key the peer proved.
+	if _, err := self.env.GetNodeId().CaPool().VerifyToRoot(certs[0]); err != nil {
+		return fmt.Errorf("unable to validate peer connection, leaf does not chain to the CA for this node: %w", err)
 	}
-
-	return errors.New("unable to validate peer connection, no certs presented matched the CA for this node")
+	return nil
 }
 
 func (self *impl) GetPeerInfo(address string, timeout time.Duration) (raft.ServerID, raft.ServerAddress, error) {

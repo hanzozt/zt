@@ -897,9 +897,10 @@ func LoadConfigWithOptions(path string, loadIdentity bool) (*Config, error) {
 		for _, c := range cfg.Link.Listeners {
 			a := c["advertise"]
 			if a != nil {
-				// should start with tls: or dtls:
 				parts := strings.Split(a.(string), ":")
-				if parts[0] == "tls" || parts[0] == "dtls" {
+				if parts[0] != "tls" {
+					errs = append(errs, fmt.Errorf("invalid link.listeners.advertise: %s, links are tls only", a.(string)))
+				} else {
 					addy := parts[1]
 					e := cfg.Id.ValidFor(addy)
 					if e != nil {

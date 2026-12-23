@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -30,6 +31,7 @@ type Supervisor struct {
 	now       func() time.Time
 	log       *logrus.Entry
 	healthy   func(ctx context.Context) error
+	exit      func(code int)
 }
 
 // WithHealth sets the check the leader runs before each lease renew. A leader
@@ -93,6 +95,7 @@ func NewSupervisorWithStores(cfg Config, dbPath string, leases LeaseStore, snaps
 		snapshots: snapshots,
 		dbPath:    dbPath,
 		now:       time.Now,
+		exit:      os.Exit,
 		log: logrus.WithFields(logrus.Fields{
 			"component": "quasarha",
 			"node":      cfg.NodeID,
@@ -259,7 +262,20 @@ func (s *Supervisor) runAsLeader(parentCtx context.Context, initial LeaseRecord,
 				return
 			case <-ticker.C:
 				if s.unservedTooLong(leaderCtx, dbReadyAt.Load(), &sickSince) {
+					s.log.Error("local controller not serving; flushing final snapshot and handing the lease off")
 					unserved.Store(true)
+					flushed := make(chan struct{})
+					go func() {
+						defer close(flushed)
+						fctx, cancel := context.WithTimeout(context.Background(), s.cfg.RPCTimeout*3)
+						defer cancel()
+						publishSnapshot(fctx, true)
+					}()
+					select {
+					case <-flushed:
+					case <-time.After(s.cfg.RPCTimeout * 3):
+						s.log.Error("final snapshot flush did not finish; handing off with the last published snapshot")
+					}
 					cancelLeader()
 					return
 				}
@@ -329,6 +345,27 @@ func (s *Supervisor) runAsLeader(parentCtx context.Context, initial LeaseRecord,
 		}
 	}()
 
+	// A demoted leader must stop serving before a peer can be promoted. If the
+	// controller has not returned TTL/4 after leaderCtx ends, exit the process
+	// rather than let two controllers serve one mesh.
+	runDone := make(chan struct{})
+	bgWG.Add(1)
+	go func() {
+		defer bgWG.Done()
+		select {
+		case <-runDone:
+			return
+		case <-leaderCtx.Done():
+		}
+		grace := s.cfg.LeaseTTL / 4
+		select {
+		case <-runDone:
+		case <-time.After(grace):
+			s.log.WithField("grace", grace).Error("controller still running after demotion; exiting the process")
+			s.exit(1)
+		}
+	}()
+
 	// 4. Run ZT controller while holding the fenced lease.
 	runErr := runActive(leaderCtx, func(db boltz.Db) {
 		dbMu.Lock()
@@ -343,6 +380,7 @@ func (s *Supervisor) runAsLeader(parentCtx context.Context, initial LeaseRecord,
 	})
 
 	// Stop background loops and clean up.
+	close(runDone)
 	close(stopBG)
 	cancelLeader()
 	bgWG.Wait()

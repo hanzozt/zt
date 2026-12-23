@@ -4,7 +4,6 @@
 package quasarha
 
 import (
-	"errors"
 	"bytes"
 	"context"
 	"crypto/mldsa"
@@ -15,6 +14,7 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"io"
 	"math/big"
 	"net"
@@ -698,4 +698,47 @@ func TestSupervisor_UnservedLeaderHandsOff(t *testing.T) {
 	cancel()
 	require.NoError(t, <-doneA)
 	require.NoError(t, <-doneB)
+}
+
+func TestSupervisor_HungControllerExits(t *testing.T) {
+	cfg := Config{
+		LeaseKey:         DefaultLeaseKey,
+		SnapshotPath:     DefaultSnapshotPath,
+		NodeID:           "node-a",
+		NodeAddr:         "10.0.0.1:6262",
+		LeaseTTL:         600 * time.Millisecond,
+		RenewInterval:    50 * time.Millisecond,
+		AcquireInterval:  20 * time.Millisecond,
+		SnapshotInterval: time.Hour,
+		RPCTimeout:       time.Second,
+	}
+	sup := NewSupervisorWithStores(cfg, filepath.Join(t.TempDir(), "ctrl.db"), newMemLeaseStore(), newMemSnapshotStore()).
+		WithHealth(func(context.Context) error { return errors.New("hung") })
+	exited := make(chan int, 1)
+	sup.exit = func(code int) { exited <- code }
+
+	release := make(chan struct{})
+	defer close(release)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	path := filepath.Join(t.TempDir(), "a.db")
+	go func() {
+		_ = sup.Run(ctx, func(_ context.Context, onDBReady func(db boltz.Db)) error {
+			bdb, err := bbolt.Open(path, 0o600, nil)
+			if err != nil {
+				return err
+			}
+			defer bdb.Close()
+			onDBReady(&fakeBoltzDB{bdb: bdb})
+			<-release // ignores leaderCtx: a hung controller
+			return nil
+		})
+	}()
+
+	select {
+	case code := <-exited:
+		require.Equal(t, 1, code)
+	case <-time.After(5 * time.Second):
+		t.Fatal("a demoted controller that never stopped did not exit the process")
+	}
 }

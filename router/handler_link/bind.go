@@ -9,7 +9,6 @@ import (
 	"github.com/hanzozt/foundation/v2/concurrenz"
 	nfpem "github.com/hanzozt/foundation/v2/pem"
 	"github.com/hanzozt/metrics"
-	"github.com/hanzozt/sdk-golang/xgress"
 	"github.com/hanzozt/zt/v2/common/pb/ctrl_pb"
 	"github.com/hanzozt/zt/v2/common/trace"
 	"github.com/hanzozt/zt/v2/router/env"
@@ -81,9 +80,6 @@ func (self *bindHandler) BindChannel(binding channel.Binding) error {
 	binding.AddTypedReceiveHandler(newControlHandler(self.xlink, self.forwarder))
 	binding.AddPeekHandler(metrics2.NewChannelPeekHandler(self.xlink.Id(), self.forwarder.MetricsRegistry()))
 	binding.AddPeekHandler(trace.NewChannelPeekHandler(self.xlink.Id(), ch, self.forwarder.TraceController()))
-	if self.xlink.LinkProtocol() == "dtls" {
-		binding.AddTransformHandler(xgress.PayloadTransformer{})
-	}
 	if err := self.xlink.Init(self.forwarder.MetricsRegistry()); err != nil {
 		return err
 	}
@@ -110,14 +106,16 @@ func (self *bindHandler) BindChannel(binding channel.Binding) error {
 }
 
 func (self *bindHandler) verifyRouter(l xlink.Xlink, ch channel.Channel) error {
-	var fingerprints []string
-	for _, cert := range ch.Certificates() {
-		fingerprints = append(fingerprints, nfpem.FingerprintFromCertificate(cert))
+	certs := ch.Certificates()
+	if len(certs) == 0 {
+		return errors.Errorf("unable to verify link %v, peer presented no certificate", l.Id())
 	}
 
+	// Only the TLS leaf proves who holds the private key; the rest of the
+	// presented chain is public and can be replayed by anyone.
 	verifyLink := &ctrl_pb.VerifyRouter{
 		RouterId:     l.DestinationId(),
-		Fingerprints: fingerprints,
+		Fingerprints: []string{nfpem.FingerprintFromCertificate(certs[0])},
 	}
 
 	ctrlCh := self.ctrl.AnyChannel()
