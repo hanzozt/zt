@@ -281,6 +281,10 @@ func TestSdkRefreshByTokenExchange(t *testing.T) {
 
 	code, body, _ = f.exchange(refreshed.RefreshToken, oidc.RefreshTokenType, oidc.RefreshTokenType)
 	require.Equal(t, http.StatusOK, code, body)
+
+	// the SDK and its routers hold the previous access token until the new one reaches them
+	_, err := f.appEnv().ValidateAccessToken(tokens.AccessToken)
+	require.NoError(t, err)
 }
 
 func TestTokenExchangeKeepsTheLoginTime(t *testing.T) {
@@ -377,33 +381,6 @@ func (f *fixture) revokeRequest(token, hint string) {
 	require.Equal(f.t, http.StatusOK, w.Code, w.Body.String())
 }
 
-func TestTokenExchangeRotatesTheRefreshToken(t *testing.T) {
-	f := newFixture(t)
-	tokens := f.login(f.newIdentity(), time.Now())
-
-	code, body, refreshed := f.exchange(tokens.RefreshToken, oidc.RefreshTokenType, oidc.RefreshTokenType)
-	require.Equal(t, http.StatusOK, code, body)
-
-	f.refused(tokens.RefreshToken, oidc.RefreshTokenType, oidc.RefreshTokenType, "")
-	f.refused(tokens.RefreshToken, oidc.RefreshTokenType, oidc.AccessTokenType, "")
-	require.ErrorContains(t, f.refresh(tokens.RefreshToken), "revoked by id")
-	require.NoError(t, f.refresh(refreshed.RefreshToken))
-}
-
-func TestReplacedRefreshTokenGivesNoIdTokenAfterTheGrace(t *testing.T) {
-	grace := rotationGrace
-	t.Cleanup(func() { rotationGrace = grace })
-	rotationGrace = 0
-
-	f := newFixture(t)
-	tokens := f.login(f.newIdentity(), time.Now())
-
-	code, body, _ := f.exchange(tokens.RefreshToken, oidc.RefreshTokenType, oidc.RefreshTokenType)
-	require.Equal(t, http.StatusOK, code, body)
-
-	f.refused(tokens.RefreshToken, oidc.RefreshTokenType, oidc.IDTokenType, "")
-}
-
 func TestRevokeRefreshToken(t *testing.T) {
 	f := newFixture(t)
 	tokens := f.login(f.newIdentity(), time.Now())
@@ -482,17 +459,16 @@ func TestLogoutRevokesTheSessionItEnds(t *testing.T) {
 
 	f.logout(id.AccessToken)
 
-	require.ErrorContains(t, f.refresh(refreshed.RefreshToken), "logged out")
-	_, err := ae.ValidateAccessToken(refreshed.AccessToken)
-	require.ErrorContains(t, err, "logged out")
-
-	// the pair replaced by the refresh stays refused
-	require.Error(t, f.refresh(ended.RefreshToken))
-	_, err = ae.ValidateAccessToken(ended.AccessToken)
-	require.Error(t, err)
+	for _, refreshToken := range []string{ended.RefreshToken, refreshed.RefreshToken} {
+		require.ErrorContains(t, f.refresh(refreshToken), "logged out")
+	}
+	for _, accessToken := range []string{ended.AccessToken, refreshed.AccessToken} {
+		_, err := ae.ValidateAccessToken(accessToken)
+		require.ErrorContains(t, err, "logged out")
+	}
 
 	require.NoError(t, f.refresh(kept.RefreshToken))
-	_, err = ae.ValidateAccessToken(kept.AccessToken)
+	_, err := ae.ValidateAccessToken(kept.AccessToken)
 	require.NoError(t, err)
 }
 
