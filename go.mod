@@ -56,7 +56,7 @@ require (
 	github.com/hanzozt/sdk-golang v1.6.3
 	github.com/hanzozt/secretstream v0.1.51
 	github.com/hanzozt/storage v0.4.40
-	github.com/hanzozt/transport/v2 v2.0.217-0.20261223025221-deec8a7dc33c
+	github.com/hanzozt/transport/v2 v2.0.219
 	github.com/hanzozt/x509-claims v1.0.5
 	github.com/hanzozt/xweb/v3 v3.0.5
 	github.com/hanzozt/zt-db-explorer v1.1.5

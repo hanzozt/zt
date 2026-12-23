@@ -460,7 +460,7 @@ func (config *EdgeConfig) ensureIdentity(rootConfigMap map[interface{}]interface
 	// Edge listeners accept both pure ML-KEM-1024 and hybrid X25519MLKEM768
 	// (Go 1.27 default TLS 1.3 PQ KEM used by hanzo.ai/fabric SDK clients),
 	// while still unconditionally rejecting classical-only and TLS 1.2 handshakes.
-	config.RouterConfig.Id = identity.NewIdentity(pqtls.WrapIdentityWithHybridPQInterop(id))
+	config.RouterConfig.Id = identity.NewIdentity(pqtls.WrapIdentity(id))
 
 	if err := config.RouterConfig.Id.WatchFiles(); err != nil {
 		pfxlog.Logger().Warn("could not enable file watching on edge router identity: %w", err)

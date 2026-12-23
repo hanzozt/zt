@@ -46,6 +46,7 @@ import (
 	"github.com/hanzozt/zt/v2/common/pb/ctrl_pb"
 	"github.com/hanzozt/zt/v2/common/profiler"
 	"github.com/hanzozt/zt/v2/controller/command"
+	"github.com/hanzozt/zt/v2/common/pqtls"
 	"github.com/hanzozt/zt/v2/controller/config"
 	"github.com/hanzozt/zt/v2/controller/db"
 	"github.com/hanzozt/zt/v2/controller/env"
@@ -248,26 +249,9 @@ func NewController(cfg *config.Config, versionProvider versions.VersionProvider)
 		ServerMutators: []xweb.ServerMutator{
 			func(instance xweb.Instance, serverConfig *xweb.ServerConfig, server *xweb.Server) error {
 				for _, httpServer := range server.HttpServers {
-					serverTlsConfig := httpServer.TLSConfig.Clone()
-
-					prev := serverTlsConfig.GetConfigForClient
-					httpServer.TLSConfig.GetConfigForClient = func(info *cryptoTls.ClientHelloInfo) (*cryptoTls.Config, error) {
-						result := serverTlsConfig
-
-						//use inner GetConfigForClient if it was defined
-						if prev != nil {
-							var err error
-							result, err = prev(info)
-
-							if err != nil {
-								return nil, err
-							}
-						}
-
-						result.ClientCAs = c.env.GetManagers().Ca.GetTrustCache().GetAllPool()
-
-						return result, nil
-					}
+					enforceXwebTLSConfig(httpServer.TLSConfig, func() *x509.CertPool {
+						return c.env.GetManagers().Ca.GetTrustCache().GetAllPool()
+					})
 				}
 				return nil
 			},
@@ -862,4 +846,28 @@ func (c *Controller) GetHelloHeaderProviders() []mesh.HeaderProvider {
 
 	provider := mesh.HeaderProviderFunc(providerFunc)
 	return []mesh.HeaderProvider{provider}
+}
+
+func enforceXwebTLSConfig(tlsCfg *cryptoTls.Config, clientCAs func() *x509.CertPool) {
+	if tlsCfg == nil {
+		return
+	}
+	pqtls.EnforceStrictPQ(tlsCfg)
+	serverTlsConfig := tlsCfg.Clone()
+	prev := serverTlsConfig.GetConfigForClient
+	tlsCfg.GetConfigForClient = func(info *cryptoTls.ClientHelloInfo) (*cryptoTls.Config, error) {
+		result := serverTlsConfig
+		if prev != nil {
+			var err error
+			result, err = prev(info)
+			if err != nil {
+				return nil, err
+			}
+		}
+		if clientCAs != nil {
+			result.ClientCAs = clientCAs()
+		}
+		pqtls.EnforceStrictPQ(result)
+		return result, nil
+	}
 }
