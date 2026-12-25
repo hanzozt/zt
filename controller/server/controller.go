@@ -240,13 +240,31 @@ func (c *Controller) Run() {
 	}
 }
 
+// Shutdown signals done before closing the database. A read racing that
+// close cannot tell us whether a running controller is initialized.
+func checkDefaultAdmin(done <-chan struct{}, read func() (*model.Identity, error)) (*model.Identity, bool) {
+	select {
+	case <-done:
+		return nil, false
+	default:
+	}
+	admin, err := read()
+	select {
+	case <-done:
+		return nil, false
+	default:
+	}
+	if err != nil {
+		pfxlog.Logger().WithError(err).Panic("could not check if a default admin exists")
+	}
+	return admin, true
+}
+
 func (c *Controller) checkEdgeInitialized() {
 	log := pfxlog.Logger()
-
-	admin, err := c.AppEnv.Managers.Identity.ReadDefaultAdmin()
-
-	if err != nil {
-		log.WithError(err).Panic("could not check if a default admin exists")
+	admin, active := checkDefaultAdmin(c.AppEnv.HostController.GetCloseNotifyChannel(), c.AppEnv.Managers.Identity.ReadDefaultAdmin)
+	if !active {
+		return
 	}
 
 	if admin == nil {
