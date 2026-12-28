@@ -65,7 +65,7 @@ func NewTokenIssuerCache(env Env) *TokenIssuerCache {
 }
 
 // onExtJwtCreate handles creation of new external JWT signers.
-// Creates a TokenIssuerExtJwt, resolves keys from certificate or JWKS endpoint, and caches it.
+// Creates and caches a TokenIssuerExtJwt, then resolves its keys in the background.
 func (a *TokenIssuerCache) onExtJwtCreate(signer *db.ExternalJwtSigner) {
 	logger := pfxlog.Logger().WithFields(map[string]interface{}{
 		"id":           signer.Id,
@@ -81,16 +81,20 @@ func (a *TokenIssuerCache) onExtJwtCreate(signer *db.ExternalJwtSigner) {
 
 	signerRec := &TokenIssuerExtJwt{
 		externalJwtSigner: signer,
-		jwksResolver:      &jwks.HttpResolver{},
+		jwksResolver:      jwksFetcher{},
 		kidToPubKey:       map[string]IssuerPublicKey{},
-	}
-
-	if err := signerRec.Resolve(false); err != nil {
-		logger.WithError(err).Error("could not resolve signer cert/jwks")
 	}
 
 	a.issuers.Set(*signer.Issuer, signerRec)
 
+	// The issuer may be served through the network this controller runs, so the
+	// controller never waits for it. A token that arrives first resolves the
+	// keys itself.
+	go func() {
+		if err := signerRec.Resolve(false); err != nil {
+			logger.WithError(err).Error("could not resolve signer cert/jwks")
+		}
+	}()
 }
 
 // onExtJwtUpdate handles updates to existing external JWT signers.

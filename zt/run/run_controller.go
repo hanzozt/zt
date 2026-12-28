@@ -99,6 +99,10 @@ func (self *ControllerAction) Run(cmd *cobra.Command, args []string) {
 			logrus.WithError(err).Error("invalid hanzod Quasar HA configuration")
 			os.Exit(1)
 		}
+		if haCfg.Probe, err = quasarha.ProbeFromConfig(args[0]); err != nil {
+			logrus.WithError(err).Error("unable to resolve controller API address for Quasar HA")
+			os.Exit(1)
+		}
 		dbPath, err := quasarha.DBPathFromConfig(args[0])
 		if err != nil {
 			logrus.WithError(err).Error("unable to resolve controller db path for Quasar HA")

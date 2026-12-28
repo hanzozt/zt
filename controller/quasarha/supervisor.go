@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -28,8 +29,12 @@ type Supervisor struct {
 	snapshots SnapshotStore
 	dbPath    string
 	now       func() time.Time
+	exit      func(code int)
 	log       *logrus.Entry
 }
+
+// ErrSilent ends the term of a leader whose controller stopped answering.
+var ErrSilent = errors.New("quasarha: controller does not answer")
 
 // NewSupervisor creates a Supervisor wired to hanzod's `/v1/ha/leases` HTTP API
 // and `:9182` Pure-PQ mTLS 1.3 Quasar ZAP coordination port.
@@ -78,12 +83,16 @@ func NewSupervisorWithStores(cfg Config, dbPath string, leases LeaseStore, snaps
 	if cfg.RPCTimeout <= 0 {
 		cfg.RPCTimeout = DefaultRPCTimeout
 	}
+	if cfg.Silence <= 0 {
+		cfg.Silence = DefaultSilence
+	}
 	return &Supervisor{
 		cfg:       cfg,
 		leases:    leases,
 		snapshots: snapshots,
 		dbPath:    dbPath,
 		now:       time.Now,
+		exit:      os.Exit,
 		log: logrus.WithFields(logrus.Fields{
 			"component": "quasarha",
 			"node":      cfg.NodeID,
@@ -132,7 +141,8 @@ func (s *Supervisor) Run(ctx context.Context, runActive ActiveRunner) error {
 			"mod_rev": rec.ModRev,
 		}).Info("acquired hanzod Quasar controller leader lease")
 
-		if err := s.runAsLeader(ctx, rec, runActive); err != nil {
+		err = s.runAsLeader(ctx, rec, runActive)
+		if err != nil {
 			s.log.WithError(err).Warn("active leader term ended")
 		}
 
@@ -140,7 +150,12 @@ func (s *Supervisor) Run(ctx context.Context, runActive ActiveRunner) error {
 			return nil
 		}
 		// Brief cool-down after demotion so sockets close cleanly before re-entering standby.
-		if !sleepCtx(ctx, s.cfg.AcquireInterval) {
+		// A node whose controller fell silent stays out long enough for another to win.
+		rest := s.cfg.AcquireInterval
+		if errors.Is(err, ErrSilent) {
+			rest = s.cfg.LeaseTTL
+		}
+		if !sleepCtx(ctx, rest) {
 			return nil
 		}
 	}
@@ -168,6 +183,7 @@ func (s *Supervisor) runAsLeader(parentCtx context.Context, initial LeaseRecord,
 		dirty       atomic.Bool
 		lastSentSHA string
 		fenced      atomic.Bool
+		silent      atomic.Bool
 	)
 	// Trigger an initial snapshot push once DB is ready so fresh clusters publish immediately.
 	dirty.Store(true)
@@ -218,6 +234,8 @@ func (s *Supervisor) runAsLeader(parentCtx context.Context, initial LeaseRecord,
 		}).Info("published BoltDB snapshot to hanzod Quasar")
 	}
 
+	safetyMargin := max(s.cfg.LeaseTTL/4, time.Second)
+
 	// 2. Lease renew + snapshot sync goroutines.
 	var bgWG sync.WaitGroup
 	stopBG := make(chan struct{})
@@ -227,11 +245,6 @@ func (s *Supervisor) runAsLeader(parentCtx context.Context, initial LeaseRecord,
 		defer bgWG.Done()
 		ticker := time.NewTicker(s.cfg.RenewInterval)
 		defer ticker.Stop()
-
-		safetyMargin := s.cfg.LeaseTTL / 4
-		if safetyMargin < time.Second {
-			safetyMargin = time.Second
-		}
 
 		for {
 			select {
@@ -306,7 +319,36 @@ func (s *Supervisor) runAsLeader(parentCtx context.Context, initial LeaseRecord,
 		}
 	}()
 
-	// 4. Run ZT controller while holding the fenced lease.
+	// 4. Give the lease up when the controller stops answering.
+	if s.cfg.Probe != nil {
+		bgWG.Add(1)
+		go func() {
+			defer bgWG.Done()
+			if s.awaitSilence(leaderCtx) {
+				s.log.WithField("silence", s.cfg.Silence.String()).Error("controller does not answer; giving up the lease")
+				silent.Store(true)
+				cancelLeader()
+			}
+		}()
+	}
+
+	// 5. A controller told to stop must be gone before its lease can expire. One
+	// that will not stop takes the process with it, and the lease is left to expire.
+	bgWG.Add(1)
+	go func() {
+		defer bgWG.Done()
+		<-leaderCtx.Done()
+		grace := time.NewTimer(safetyMargin)
+		defer grace.Stop()
+		select {
+		case <-stopBG:
+		case <-grace.C:
+			s.log.Error("controller does not stop; exiting so another node can lead")
+			s.exit(1)
+		}
+	}()
+
+	// 6. Run ZT controller while holding the fenced lease.
 	runErr := runActive(leaderCtx, func(db boltz.Db) {
 		dbMu.Lock()
 		activeDB = db
@@ -336,7 +378,34 @@ func (s *Supervisor) runAsLeader(parentCtx context.Context, initial LeaseRecord,
 		}
 		cancel()
 	}
+	if silent.Load() {
+		return ErrSilent
+	}
 	return runErr
+}
+
+// awaitSilence probes the controller every RenewInterval and reports true once
+// it has gone Silence without an answer, or false when ctx ends first.
+func (s *Supervisor) awaitSilence(ctx context.Context) bool {
+	last := time.Now()
+	for sleepCtx(ctx, s.cfg.RenewInterval) {
+		pctx, cancel := context.WithTimeout(ctx, s.cfg.RPCTimeout)
+		err := s.cfg.Probe(pctx)
+		cancel()
+		if err == nil {
+			last = time.Now()
+			continue
+		}
+		if ctx.Err() != nil {
+			return false
+		}
+		quiet := time.Since(last)
+		s.log.WithError(err).WithField("quiet", quiet.Round(time.Second).String()).Warn("controller probe failed")
+		if quiet >= s.cfg.Silence {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Supervisor) restoreBeforeBoot(ctx context.Context) error {

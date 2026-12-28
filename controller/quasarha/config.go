@@ -11,6 +11,7 @@
 package quasarha
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -30,6 +31,7 @@ const (
 	DefaultAcquireInterval  = 1 * time.Second
 	DefaultSnapshotInterval = 30 * time.Second
 	DefaultRPCTimeout       = 8 * time.Second
+	DefaultSilence          = 2 * time.Minute
 )
 
 // Config configures native hanzod Quasar HA for the ZT controller.
@@ -50,6 +52,12 @@ type Config struct {
 	AcquireInterval  time.Duration
 	SnapshotInterval time.Duration
 	RPCTimeout       time.Duration
+
+	// Probe reports whether the controller on this node answers. A leader whose
+	// controller fails it for Silence, counted from winning the lease or from its
+	// last answer, gives the lease up. Without a Probe nothing is checked.
+	Probe   func(ctx context.Context) error
+	Silence time.Duration
 }
 
 // Enabled reports whether native hanzod Quasar HA is configured via HA_ENDPOINTS.
@@ -111,6 +119,7 @@ func ConfigFromEnv() (Config, error) {
 		AcquireInterval:  envDurationOrDefault("HA_ACQUIRE_INTERVAL", DefaultAcquireInterval),
 		SnapshotInterval: envDurationOrDefault("HA_SNAPSHOT_INTERVAL", DefaultSnapshotInterval),
 		RPCTimeout:       envDurationOrDefault("HA_RPC_TIMEOUT", DefaultRPCTimeout),
+		Silence:          envDurationOrDefault("HA_SILENCE", DefaultSilence),
 	}
 
 	if cfg.RenewInterval >= cfg.LeaseTTL {

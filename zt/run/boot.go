@@ -119,6 +119,9 @@ func Controller(cmd *cobra.Command, opts Options) error {
 		if err != nil {
 			return err
 		}
+		if haCfg.Probe, err = quasarha.ProbeFromConfig(cfg); err != nil {
+			return err
+		}
 		dbPath, err := quasarha.DBPathFromConfig(cfg)
 		if err != nil {
 			return err
