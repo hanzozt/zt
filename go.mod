@@ -49,14 +49,14 @@ require (
 	github.com/hanzozt/cobra-to-md v1.0.3
 	github.com/hanzozt/edge-api v0.27.7
 	github.com/hanzozt/foundation/v2 v2.0.92
-	github.com/hanzozt/identity v1.0.129
+	github.com/hanzozt/identity v1.0.130
 	github.com/hanzozt/jwks v1.0.8
 	github.com/hanzozt/metrics v1.4.6
 	github.com/hanzozt/runzmd v1.0.91
-	github.com/hanzozt/sdk-golang v1.6.3
+	github.com/hanzozt/sdk-golang v1.6.4
 	github.com/hanzozt/secretstream v0.1.51
 	github.com/hanzozt/storage v0.4.40
-	github.com/hanzozt/transport/v2 v2.0.221
+	github.com/hanzozt/transport/v2 v2.0.222
 	github.com/hanzozt/x509-claims v1.0.5
 	github.com/hanzozt/xweb/v3 v3.0.5
 	github.com/hanzozt/zt-db-explorer v1.1.5

@@ -166,7 +166,9 @@ func rootPostRun(cmd *cobra.Command, _ []string) {
 		if err != nil {
 			log.Fatal(err)
 		}
-		if creds.CaPool, err = trust(controller); err != nil {
+		defer creds.Close()
+		creds.CaPool, err = retryTrust(cmd.Context(), trust, controller, iamRetryMin, iamRetryMax)
+		if err != nil {
 			log.Fatal(err)
 		}
 		log.Infof("logging in to %s by IAM token", controller)

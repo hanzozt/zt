@@ -1,13 +1,16 @@
 package tunnel
 
 import (
+	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"math/rand/v2"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -18,7 +21,13 @@ import (
 	"github.com/hanzozt/edge-api/rest_model"
 	"github.com/hanzozt/edge-api/rest_util"
 	apis "github.com/hanzozt/sdk-golang/edge-apis"
+	"github.com/hanzozt/zt/v2/common/pqtls"
 	"github.com/michaelquigley/pfxlog"
+)
+
+const (
+	iamRetryMin = 2 * time.Second
+	iamRetryMax = 60 * time.Second
 )
 
 // iam logs the tunnel in by ext-jwt with a Hanzo IAM access token: the
@@ -26,39 +35,84 @@ import (
 // whose externalId is the token's sub. The command runs at start, a minute
 // before each token's exp, and before every login after the first, because
 // the SDK logs in again only once the controller has refused its session or
-// its last login with a 401.
+// its last login with a 401. Transient token command failures retry with
+// exponential backoff rather than crashing the tunnel process.
 type iam struct {
 	apis.BaseCredentials
 	command []string
 
-	mu     sync.Mutex
-	token  string
-	exp    time.Time
-	logins int
+	retryMin time.Duration
+	retryMax time.Duration
+
+	refreshMu  sync.Mutex
+	mu         sync.Mutex
+	token      string
+	exp        time.Time
+	logins     int
+	refreshErr error
+
+	stopOnce sync.Once
+	stopCh   chan struct{}
 }
 
 var _ apis.Credentials = (*iam)(nil)
 
-// newIAM fetches the first token and keeps it fresh from then on.
+// newIAM initializes IAM token credentials and keeps the token fresh with
+// exponential backoff on transient failures. Only an empty token command
+// fails synchronously; transient runtime/startup failures are retried cleanly.
 func newIAM(command string) (*iam, error) {
-	c := &iam{command: strings.Fields(command)}
+	return newIAMWithBackoff(command, iamRetryMin, iamRetryMax)
+}
+
+func newIAMWithBackoff(command string, retryMin, retryMax time.Duration) (*iam, error) {
+	fields := strings.Fields(command)
+	if len(fields) == 0 {
+		return nil, fmt.Errorf("token command is empty")
+	}
+	if retryMin <= 0 {
+		retryMin = iamRetryMin
+	}
+	if retryMax < retryMin {
+		retryMax = retryMin
+	}
+	c := &iam{
+		command:  fields,
+		retryMin: retryMin,
+		retryMax: retryMax,
+		stopCh:   make(chan struct{}),
+	}
 	if err := c.refresh(); err != nil {
-		return nil, err
+		pfxlog.Logger().WithError(err).Warn("initial IAM token fetch failed, retrying with backoff")
+		c.mu.Lock()
+		c.refreshErr = err
+		c.mu.Unlock()
 	}
 	go c.keep()
 	return c, nil
 }
 
+func (c *iam) Close() {
+	c.stopOnce.Do(func() {
+		close(c.stopCh)
+	})
+}
+
 func (c *iam) Method() apis.AuthMethod { return apis.AuthMethodJwtExt }
 
-// Payload opens every login, so a login after a refusal fetches a token first.
+// Payload opens every login, so a login without a valid token yet or after a
+// refusal refreshes the token first without crashing on transient errors.
 func (c *iam) Payload() *rest_model.Authenticate {
 	c.mu.Lock()
 	c.logins++
-	again := c.logins > 1
+	needRefresh := c.logins > 1 || c.token == ""
 	c.mu.Unlock()
-	if again {
-		c.must()
+	if needRefresh {
+		if err := c.refresh(); err != nil {
+			pfxlog.Logger().WithError(err).Warn("IAM token refresh before login failed; authenticate will retry")
+			c.mu.Lock()
+			c.refreshErr = err
+			c.mu.Unlock()
+		}
 	}
 	return c.BaseCredentials.Payload()
 }
@@ -69,32 +123,84 @@ func (c *iam) AuthenticateRequest(r runtime.ClientRequest, reg strfmt.Registry) 
 	}
 	c.mu.Lock()
 	token := c.token
+	refreshErr := c.refreshErr
 	c.mu.Unlock()
+	if refreshErr != nil {
+		return refreshErr
+	}
+	if token == "" {
+		return fmt.Errorf("no IAM access token available yet")
+	}
 	return r.SetHeaderParam("Authorization", "Bearer "+token)
 }
 
-// keep refreshes a minute before exp. The ten-second floor paces a command
-// that can only hand back a token already inside that minute.
+// keep refreshes a minute before exp (minimum 10s), and backs off cleanly on
+// transient failures until a valid token is fetched again.
 func (c *iam) keep() {
+	attempt := 0
 	for {
 		c.mu.Lock()
-		wait := max(time.Until(c.exp.Add(-time.Minute)), 10*time.Second)
+		haveToken := c.token != ""
+		exp := c.exp
 		c.mu.Unlock()
-		time.Sleep(wait)
-		c.must()
+
+		var wait time.Duration
+		if !haveToken || attempt > 0 {
+			wait = backoffDelay(attempt, c.retryMin, c.retryMax)
+		} else {
+			wait = max(time.Until(exp.Add(-time.Minute)), 10*time.Second)
+		}
+
+		timer := time.NewTimer(wait)
+		select {
+		case <-c.stopCh:
+			timer.Stop()
+			return
+		case <-timer.C:
+		}
+
+		if err := c.refresh(); err != nil {
+			pfxlog.Logger().WithError(err).WithField("attempt", attempt+1).Warn("IAM token background refresh failed, retrying with backoff")
+			attempt++
+			continue
+		}
+		attempt = 0
 	}
 }
 
-// must refreshes or ends the tunnel: nothing else can log it in.
-func (c *iam) must() {
-	if err := c.refresh(); err != nil {
-		pfxlog.Logger().Fatal(err)
+func backoffDelay(attempt int, minD, maxD time.Duration) time.Duration {
+	if minD <= 0 {
+		minD = iamRetryMin
 	}
+	if maxD < minD {
+		maxD = minD
+	}
+	shift := min(max(attempt, 0), 10)
+	base := minD
+	for range shift {
+		if base >= maxD/2 {
+			base = maxD
+			break
+		}
+		base *= 2
+	}
+	if base > maxD {
+		base = maxD
+	}
+	jitterBound := min(base/4+1, 2*time.Second)
+	delay := base + rand.N(jitterBound)
+	if delay > maxD {
+		return maxD
+	}
+	return delay
 }
 
 // refresh runs the command and reads exp without verifying the token: the
 // controller verifies it, the tunnel only schedules around it.
 func (c *iam) refresh() error {
+	c.refreshMu.Lock()
+	defer c.refreshMu.Unlock()
+
 	name := strings.Join(c.command, " ")
 	if len(c.command) == 0 {
 		return fmt.Errorf("token command is empty")
@@ -111,7 +217,7 @@ func (c *iam) refresh() error {
 		return fmt.Errorf("token command %q %v", name, err)
 	}
 	c.mu.Lock()
-	c.token, c.exp = token, exp
+	c.token, c.exp, c.refreshErr = token, exp, nil
 	c.mu.Unlock()
 	return nil
 }
@@ -151,16 +257,26 @@ func parseJWTExpiry(token string) (time.Time, error) {
 
 // trust is the system roots, which verify the controller behind its public
 // certificate, plus the network's own CAs, which verify the routers. The CAs
-// are read from the controller over that verified connection.
+// are read from the controller over a Pure-PQ TLS 1.3 connection preferring
+// ML-KEM-1024 (with X25519MLKEM768 interop if behind a hybrid edge proxy).
 func trust(controller string) (*x509.CertPool, error) {
 	pool, err := x509.SystemCertPool()
 	if err != nil {
 		return nil, err
 	}
+	return trustWithRoots(controller, pool)
+}
+
+func trustWithRoots(controller string, pool *x509.CertPool) (*x509.CertPool, error) {
+	if pool == nil {
+		pool = x509.NewCertPool()
+	}
 	cas, err := rest_util.GetControllerWellKnownCasWithTlsConfig(controller, &tls.Config{
-		RootCAs:          pool,
-		MinVersion:       tls.VersionTLS13,
-		CurvePreferences: []tls.CurveID{tls.X25519MLKEM768},
+		RootCAs:                pool,
+		MinVersion:             tls.VersionTLS13,
+		MaxVersion:             tls.VersionTLS13,
+		SessionTicketsDisabled: true,
+		CurvePreferences:       slices.Clone(pqtls.HybridPQInteropCurves),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("reading the network CAs from %s: %w", controller, err)
@@ -169,4 +285,29 @@ func trust(controller string) (*x509.CertPool, error) {
 		pool.AddCert(ca)
 	}
 	return pool, nil
+}
+
+func retryTrust(ctx context.Context, fetch func(string) (*x509.CertPool, error), controller string, minD, maxD time.Duration) (*x509.CertPool, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	for attempt := 0; ; attempt++ {
+		pool, err := fetch(controller)
+		if err == nil {
+			return pool, nil
+		}
+		wait := backoffDelay(attempt, minD, maxD)
+		pfxlog.Logger().WithError(err).WithFields(map[string]any{
+			"controller": controller,
+			"attempt":    attempt + 1,
+			"retryIn":    wait,
+		}).Warn("failed to read controller CA pool, retrying with backoff")
+		timer := time.NewTimer(wait)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return nil, ctx.Err()
+		case <-timer.C:
+		}
+	}
 }

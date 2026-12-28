@@ -49,6 +49,7 @@ import (
 	flags "github.com/jessevdk/go-flags"
 	"golang.org/x/net/netutil"
 
+	"github.com/hanzozt/zt/v2/common/pqtls"
 	"github.com/hanzozt/zt/v2/controller/rest_server/operations"
 )
 
@@ -297,8 +298,9 @@ func (s *Server) Serve() (err error) {
 			httpsServer.TLSConfig.ClientAuth = tls.RequireAndVerifyClientCert
 		}
 
-		// call custom TLS configurator
+		// call custom TLS configurator, then re-pin strict Pure-PQ TLS 1.3 (ML-KEM-1024).
 		configureTLS(httpsServer.TLSConfig)
+		pqtls.EnforceStrictPQ(httpsServer.TLSConfig)
 
 		if len(httpsServer.TLSConfig.Certificates) == 0 && httpsServer.TLSConfig.GetCertificate == nil {
 			// after standard and custom config are passed, this ends up with no certificate
