@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/hanzozt/channel/v4"
+	"github.com/hanzozt/channel/v4/codec"
 	"github.com/hanzozt/channel/v4/trace/pb"
 	"github.com/hanzozt/sdk-golang/xgress"
 	"github.com/hanzozt/zt/v2/common/pb/ctrl_pb"
@@ -144,7 +145,7 @@ func (self *streamTracesAction) getContentType(name string) (int32, error) {
 
 func (self *streamTracesAction) HandleReceive(msg *channel.Message, _ channel.Channel) {
 	event := &trace_pb.ChannelMessage{}
-	err := proto.Unmarshal(msg.Body, event)
+	err := codec.Unmarshal(msg.Body, event)
 	if err != nil {
 		panic(err)
 	}

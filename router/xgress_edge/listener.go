@@ -24,7 +24,7 @@ import (
 	"time"
 
 	"github.com/hanzozt/channel/v4"
-	"github.com/hanzozt/channel/v4/protobufs"
+	"github.com/hanzozt/zt/v2/common/protobufs"
 	"github.com/hanzozt/foundation/v2/concurrenz"
 	"github.com/hanzozt/identity"
 	"github.com/hanzozt/metrics"
@@ -52,7 +52,6 @@ import (
 	"github.com/pkg/errors"
 	"github.com/sirupsen/logrus"
 	"go.uber.org/atomic"
-	"google.golang.org/protobuf/proto"
 )
 
 var peerHeaderRequestMappings = map[uint32]uint32{
@@ -1178,7 +1177,7 @@ func (self *edgeClientConn) processPostureResponse(msg *channel.Message, ch chan
 	if msg.ContentType == int32(edge_client_pb.ContentType_PostureResponseType) {
 		postureResponses := &edge_client_pb.PostureResponses{}
 
-		if err := proto.Unmarshal(msg.Body, postureResponses); err != nil {
+		if err := protobufs.Unmarshal(msg.Body, postureResponses); err != nil {
 			pfxlog.Logger().WithError(err).Error("failed to unmarshal posture responses")
 		}
 

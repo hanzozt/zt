@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/hanzozt/channel/v4"
-	"github.com/hanzozt/channel/v4/protobufs"
+	"github.com/hanzozt/zt/v2/common/protobufs"
 	"github.com/hanzozt/foundation/v2/goroutines"
 	id "github.com/hanzozt/identity"
 	"github.com/hanzozt/metrics"

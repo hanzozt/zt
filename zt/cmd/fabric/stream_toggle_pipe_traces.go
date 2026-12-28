@@ -21,12 +21,12 @@ import (
 	"time"
 
 	"github.com/hanzozt/channel/v4"
+	"github.com/hanzozt/channel/v4/codec"
 	trace_pb "github.com/hanzozt/channel/v4/trace/pb"
 	"github.com/hanzozt/zt/v2/common/pb/mgmt_pb"
 	"github.com/hanzozt/zt/v2/zt/cmd/api"
 	"github.com/hanzozt/zt/v2/zt/cmd/common"
 	"github.com/spf13/cobra"
-	"google.golang.org/protobuf/proto"
 )
 
 type streamTogglePipeTracesAction struct {
@@ -76,7 +76,7 @@ func (self *streamTogglePipeTracesAction) togglePipeTraces(_ *cobra.Command, arg
 		request.PipeRegex = args[2]
 	}
 
-	if body, err := proto.Marshal(request); err == nil {
+	if body, err := codec.Marshal(request); err == nil {
 		requestMsg := channel.NewMessage(int32(mgmt_pb.ContentType_TogglePipeTracesRequestType), body)
 		responseMsg, err := requestMsg.WithTimeout(5 * time.Second).SendForReply(ch)
 		if err != nil {

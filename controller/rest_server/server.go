@@ -265,13 +265,13 @@ func (s *Server) Serve() (err error) {
 		}
 		httpsServer.Handler = s.handler
 
-		// Pure Post-Quantum TLS 1.3 (ML-KEM-1024 only; zero EC/P-256 or TLS 1.2).
+		// Post-Quantum TLS 1.3 (ML-KEM-1024 + X25519MLKEM768 hybrid; zero classical EC or TLS 1.2).
 		httpsServer.TLSConfig = &tls.Config{
 			NextProtos:             []string{"h2", "http/1.1"},
 			MinVersion:             tls.VersionTLS13,
 			MaxVersion:             tls.VersionTLS13,
 			SessionTicketsDisabled: true,
-			CurvePreferences:       []tls.CurveID{tls.MLKEM1024},
+			CurvePreferences:       append([]tls.CurveID(nil), pqtls.HybridPQInteropCurves...),
 		}
 
 		// build standard config from server options
@@ -298,9 +298,9 @@ func (s *Server) Serve() (err error) {
 			httpsServer.TLSConfig.ClientAuth = tls.RequireAndVerifyClientCert
 		}
 
-		// call custom TLS configurator, then re-pin strict Pure-PQ TLS 1.3 (ML-KEM-1024).
+		// call custom TLS configurator, then re-pin PQ TLS 1.3 (ML-KEM-1024 + X25519MLKEM768 hybrid; zero classical EC/TLS 1.2).
 		configureTLS(httpsServer.TLSConfig)
-		pqtls.EnforceStrictPQ(httpsServer.TLSConfig)
+		pqtls.EnforceHybridPQInterop(httpsServer.TLSConfig)
 
 		if len(httpsServer.TLSConfig.Certificates) == 0 && httpsServer.TLSConfig.GetCertificate == nil {
 			// after standard and custom config are passed, this ends up with no certificate

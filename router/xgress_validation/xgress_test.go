@@ -13,6 +13,7 @@ import (
 	"github.com/hanzozt/metrics"
 	"github.com/hanzozt/sdk-golang/xgress"
 	"github.com/hanzozt/zt/v2/common/eid"
+	commonmetrics "github.com/hanzozt/zt/v2/common/metrics"
 	"github.com/hanzozt/zt/v2/common/pb/ctrl_pb"
 	"github.com/hanzozt/zt/v2/router/env"
 	"github.com/hanzozt/zt/v2/router/forwarder"
@@ -42,9 +43,10 @@ func (self *testSetup) init() {
 	metricsRegistry := metrics.NewUsageRegistry(registryConfig)
 
 	fwdOptions := env.DefaultForwarderOptions()
+	chMetrics := commonmetrics.ChannelRegistry(metricsRegistry)
 	self.fwd = forwarder.NewForwarder(metricsRegistry, nil, fwdOptions, self.closeNotify)
 	acker := xgress_router.NewAcker(self.fwd, metricsRegistry, self.closeNotify)
-	retransmitter := xgress.NewRetransmitter(self.fwd, metricsRegistry, self.closeNotify)
+	retransmitter := xgress.NewRetransmitter(self.fwd, chMetrics, self.closeNotify)
 	payloadIngester := xgress.NewPayloadIngester(self.closeNotify)
 
 	self.dataPlaneAdapter = handler_xgress.NewXgressDataPlaneAdapter(handler_xgress.DataPlaneAdapterConfig{
@@ -52,7 +54,7 @@ func (self *testSetup) init() {
 		Forwarder:       self.fwd,
 		Retransmitter:   retransmitter,
 		PayloadIngester: payloadIngester,
-		Metrics:         xgress.NewMetrics(metricsRegistry),
+		Metrics:         xgress.NewMetrics(chMetrics),
 	})
 	self.options = xgress.DefaultOptions()
 }

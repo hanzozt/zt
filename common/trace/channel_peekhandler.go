@@ -22,13 +22,13 @@ import (
 	"time"
 
 	"github.com/hanzozt/channel/v4"
+	"github.com/hanzozt/channel/v4/codec"
 	"github.com/hanzozt/channel/v4/trace/pb"
 	"github.com/hanzozt/foundation/v2/concurrenz"
 	"github.com/hanzozt/sdk-golang/xgress"
 	"github.com/hanzozt/zt/v2/common/pb/ctrl_pb"
 	"github.com/hanzozt/zt/v2/common/pb/mgmt_pb"
 	"github.com/michaelquigley/pfxlog"
-	"google.golang.org/protobuf/proto"
 )
 
 var decoders = []channel.TraceMessageDecoder{channel.Decoder{}, ctrl_pb.Decoder{}, xgress.Decoder{}, mgmt_pb.Decoder{}}
@@ -147,7 +147,7 @@ type channelSink struct {
 func (sink *channelSink) Accept(event *trace_pb.ChannelMessage) {
 	log := pfxlog.Logger()
 
-	bytes, err := proto.Marshal(event)
+	bytes, err := codec.Marshal(event)
 	if err != nil {
 		log.Errorf("Failed to encode metrics message: %v", err)
 		return

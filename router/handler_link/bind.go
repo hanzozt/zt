@@ -5,7 +5,7 @@ import (
 
 	"github.com/hanzozt/channel/v4"
 	"github.com/hanzozt/channel/v4/latency"
-	"github.com/hanzozt/channel/v4/protobufs"
+	"github.com/hanzozt/zt/v2/common/protobufs"
 	"github.com/hanzozt/foundation/v2/concurrenz"
 	nfpem "github.com/hanzozt/foundation/v2/pem"
 	"github.com/hanzozt/metrics"

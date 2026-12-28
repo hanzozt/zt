@@ -31,7 +31,7 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/hanzozt/channel/v4"
-	"github.com/hanzozt/channel/v4/protobufs"
+	"github.com/hanzozt/zt/v2/common/protobufs"
 	"github.com/hanzozt/foundation/v2/concurrenz"
 	"github.com/hanzozt/foundation/v2/goroutines"
 	"github.com/hanzozt/sdk-golang/pb/edge_client_pb"

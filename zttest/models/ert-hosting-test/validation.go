@@ -24,7 +24,7 @@ import (
 	"time"
 
 	"github.com/hanzozt/channel/v4"
-	"github.com/hanzozt/channel/v4/protobufs"
+	"github.com/hanzozt/zt/v2/common/protobufs"
 	"github.com/hanzozt/fablab/kernel/model"
 	"github.com/hanzozt/zt/v2/common/pb/mgmt_pb"
 	"github.com/hanzozt/zt/v2/controller/rest_client/terminator"

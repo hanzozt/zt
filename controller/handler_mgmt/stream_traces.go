@@ -18,6 +18,7 @@ package handler_mgmt
 
 import (
 	"github.com/hanzozt/channel/v4"
+	"github.com/hanzozt/channel/v4/codec"
 	"github.com/hanzozt/channel/v4/trace/pb"
 	"github.com/hanzozt/zt/v2/common/handler_common"
 	"github.com/hanzozt/zt/v2/common/pb/mgmt_pb"
@@ -79,7 +80,7 @@ func (handler *traceEventsHandler) Accept(event *trace_pb.ChannelMessage) {
 	if !handler.filter.Accept(event) {
 		return
 	}
-	body, err := proto.Marshal(event)
+	body, err := codec.Marshal(event)
 	if err != nil {
 		pfxlog.Logger().Errorf("unexpected error unmarshalling ChannelMessage (%s)", err)
 		return

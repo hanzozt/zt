@@ -24,7 +24,7 @@ import (
 	"time"
 
 	"github.com/hanzozt/channel/v4"
-	"github.com/hanzozt/channel/v4/protobufs"
+	"github.com/hanzozt/zt/v2/common/protobufs"
 	"github.com/hanzozt/foundation/v2/stringz"
 	"github.com/hanzozt/zt/v2/common"
 	"github.com/hanzozt/zt/v2/common/eid"
@@ -35,7 +35,6 @@ import (
 	cmap "github.com/orcaman/concurrent-map/v2"
 	"github.com/pkg/errors"
 	"github.com/sirupsen/logrus"
-	"google.golang.org/protobuf/proto"
 )
 
 // RouterSender represents a connection from an Edge Router to the controller. Used
@@ -290,7 +289,7 @@ func (rtx *RouterSender) handleModelChange() {
 }
 
 func (rtx *RouterSender) marshal(message protobufs.TypedMessage) (*channel.Message, error) {
-	b, err := proto.Marshal(message)
+	b, err := protobufs.Marshal(message)
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshal %v (%w)", reflect.TypeOf(message), err)
 	}

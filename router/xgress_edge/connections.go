@@ -29,7 +29,7 @@ import (
 	"time"
 
 	"github.com/hanzozt/channel/v4"
-	"github.com/hanzozt/channel/v4/protobufs"
+	"github.com/hanzozt/zt/v2/common/protobufs"
 	"github.com/hanzozt/metrics"
 	edgeSdk "github.com/hanzozt/sdk-golang/zt/edge"
 	"github.com/hanzozt/zt/v2/common"

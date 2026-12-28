@@ -5,6 +5,7 @@ import (
 
 	"github.com/hanzozt/metrics"
 	"github.com/hanzozt/sdk-golang/xgress"
+	commonmetrics "github.com/hanzozt/zt/v2/common/metrics"
 )
 
 type mockFaulter struct{}
@@ -37,7 +38,7 @@ func NewMockEnv() *MockEnv {
 	closeNotify := make(chan struct{})
 	metricsRegistry := metrics.NewRegistry("test", nil)
 	return &MockEnv{
-		retransmitter:   xgress.NewRetransmitter(mockFaulter{}, metricsRegistry, closeNotify),
+		retransmitter:   xgress.NewRetransmitter(mockFaulter{}, commonmetrics.ChannelRegistry(metricsRegistry), closeNotify),
 		payloadIngester: xgress.NewPayloadIngester(closeNotify),
 		metrics:         noopMetrics{},
 	}

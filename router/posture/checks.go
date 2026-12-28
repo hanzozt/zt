@@ -5,6 +5,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/hanzozt/channel/v4/codec"
 	"github.com/hanzozt/foundation/v2/stringz"
 	"github.com/hanzozt/sdk-golang/pb/edge_client_pb"
 	"github.com/hanzozt/zt/v2/common"
@@ -12,7 +13,6 @@ import (
 	"github.com/michaelquigley/pfxlog"
 	cmap "github.com/orcaman/concurrent-map/v2"
 	"golang.org/x/exp/slices"
-	"google.golang.org/protobuf/proto"
 )
 
 type Cache struct {
@@ -367,13 +367,13 @@ func isProcessListDifferent(listA *edge_client_pb.PostureResponse_ProcessList, l
 }
 
 func compareProc(procA, procB *edge_client_pb.PostureResponse_Process) int {
-	aBytes, err := proto.Marshal(procA)
+	aBytes, err := codec.Marshal(procA)
 
 	if err != nil {
 		return -1
 	}
 
-	bBytes, err := proto.Marshal(procB)
+	bBytes, err := codec.Marshal(procB)
 
 	if err != nil {
 		return -1

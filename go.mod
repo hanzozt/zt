@@ -45,7 +45,7 @@ require (
 	github.com/gorilla/securecookie v1.1.2
 	github.com/gorilla/websocket v1.5.3
 	github.com/hanzozt/agent v1.0.35
-	github.com/hanzozt/channel/v4 v4.3.10
+	github.com/hanzozt/channel/v4 v4.3.12
 	github.com/hanzozt/cobra-to-md v1.0.3
 	github.com/hanzozt/edge-api v0.27.7
 	github.com/hanzozt/foundation/v2 v2.0.92
@@ -53,7 +53,7 @@ require (
 	github.com/hanzozt/jwks v1.0.8
 	github.com/hanzozt/metrics v1.4.6
 	github.com/hanzozt/runzmd v1.0.91
-	github.com/hanzozt/sdk-golang v1.6.4
+	github.com/hanzozt/sdk-golang v1.6.6
 	github.com/hanzozt/secretstream v0.1.51
 	github.com/hanzozt/storage v0.4.40
 	github.com/hanzozt/transport/v2 v2.0.222
@@ -176,7 +176,6 @@ require (
 	github.com/muhlemmer/httpforwarded v0.1.0 // indirect
 	github.com/oklog/ulid v1.3.1 // indirect
 	github.com/openziti-incubator/cf v0.0.3 // indirect
-	github.com/parallaxsecond/parsec-client-go v0.0.0-20221025095442-f0a77d263cf9 // indirect
 	github.com/pelletier/go-toml/v2 v2.2.4 // indirect
 	github.com/pion/dtls/v3 v3.0.10 // indirect
 	github.com/pion/logging v0.2.4 // indirect

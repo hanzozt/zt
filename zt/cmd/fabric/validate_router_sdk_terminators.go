@@ -21,7 +21,7 @@ import (
 	"time"
 
 	"github.com/hanzozt/channel/v4"
-	"github.com/hanzozt/channel/v4/protobufs"
+	"github.com/hanzozt/zt/v2/common/protobufs"
 	"github.com/hanzozt/zt/v2/common/pb/mgmt_pb"
 	"github.com/hanzozt/zt/v2/zt/cmd/api"
 	"github.com/hanzozt/zt/v2/zt/cmd/common"

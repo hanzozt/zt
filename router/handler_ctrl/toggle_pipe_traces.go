@@ -18,12 +18,12 @@ package handler_ctrl
 
 import (
 	"github.com/hanzozt/channel/v4"
+	"github.com/hanzozt/channel/v4/codec"
 	trace_pb "github.com/hanzozt/channel/v4/trace/pb"
 	"github.com/hanzozt/identity"
 	"github.com/hanzozt/zt/v2/common/pb/ctrl_pb"
 	"github.com/hanzozt/zt/v2/common/trace"
 	"github.com/michaelquigley/pfxlog"
-	"google.golang.org/protobuf/proto"
 )
 
 func newTraceHandler(appId *identity.TokenId, controller trace.Controller, ctrlCh channel.Channel) *traceHandler {
@@ -49,7 +49,7 @@ func (*traceHandler) ContentType() int32 {
 func (handler *traceHandler) HandleReceive(msg *channel.Message, ch channel.Channel) {
 	request := &trace_pb.TogglePipeTracesRequest{}
 
-	if err := proto.Unmarshal(msg.Body, request); err != nil {
+	if err := codec.Unmarshal(msg.Body, request); err != nil {
 		handler.sendFailure(msg, ch, err.Error())
 		return
 	}

@@ -2,11 +2,11 @@ package handler_ctrl
 
 import (
 	"github.com/hanzozt/channel/v4"
+	"github.com/hanzozt/channel/v4/codec"
 	"github.com/hanzozt/channel/v4/trace/pb"
 	"github.com/hanzozt/zt/v2/common/pb/ctrl_pb"
 	"github.com/hanzozt/zt/v2/common/trace"
 	"github.com/michaelquigley/pfxlog"
-	"google.golang.org/protobuf/proto"
 )
 
 type traceHandler struct {
@@ -23,7 +23,7 @@ func (*traceHandler) ContentType() int32 {
 
 func (handler *traceHandler) HandleReceive(msg *channel.Message, _ channel.Channel) {
 	event := &trace_pb.ChannelMessage{}
-	if err := proto.Unmarshal(msg.Body, event); err == nil {
+	if err := codec.Unmarshal(msg.Body, event); err == nil {
 		go handler.dispatcher.Accept(event)
 	} else {
 		pfxlog.Logger().Errorf("unexpected error decoding trace message (%s)", err)

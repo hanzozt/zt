@@ -29,7 +29,7 @@ import (
 	"github.com/go-openapi/runtime"
 	"github.com/google/uuid"
 	"github.com/hanzozt/channel/v4"
-	"github.com/hanzozt/channel/v4/protobufs"
+	"github.com/hanzozt/zt/v2/common/protobufs"
 	"github.com/hanzozt/edge-api/rest_model"
 	"github.com/hanzozt/fablab/kernel/lib/parallel"
 	"github.com/hanzozt/fablab/kernel/model"

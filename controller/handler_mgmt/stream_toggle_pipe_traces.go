@@ -24,13 +24,13 @@ import (
 	"github.com/hanzozt/zt/v2/controller/model"
 
 	"github.com/hanzozt/channel/v4"
+	"github.com/hanzozt/channel/v4/codec"
 	trace_pb "github.com/hanzozt/channel/v4/trace/pb"
 	"github.com/hanzozt/zt/v2/common/handler_common"
 	"github.com/hanzozt/zt/v2/common/pb/ctrl_pb"
 	"github.com/hanzozt/zt/v2/common/pb/mgmt_pb"
 	"github.com/hanzozt/zt/v2/common/trace"
 	"github.com/hanzozt/zt/v2/controller/network"
-	"google.golang.org/protobuf/proto"
 )
 
 type traceTogglePipeHandler struct {
@@ -52,7 +52,7 @@ func (*traceTogglePipeHandler) ContentType() int32 {
 func (handler *traceTogglePipeHandler) HandleReceive(msg *channel.Message, ch channel.Channel) {
 	request := &trace_pb.TogglePipeTracesRequest{}
 
-	if err := proto.Unmarshal(msg.Body, request); err != nil {
+	if err := codec.Unmarshal(msg.Body, request); err != nil {
 		handler_common.SendFailure(msg, ch, err.Error())
 		return
 	}

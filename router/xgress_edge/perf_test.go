@@ -10,6 +10,7 @@ import (
 	"github.com/hanzozt/sdk-golang/xgress"
 	"github.com/hanzozt/sdk-golang/zt/edge"
 	"github.com/hanzozt/zt/v2/common/inspect"
+	commonmetrics "github.com/hanzozt/zt/v2/common/metrics"
 	"github.com/hanzozt/zt/v2/common/pb/ctrl_pb"
 	"github.com/hanzozt/zt/v2/router/env"
 	"github.com/hanzozt/zt/v2/router/forwarder"
@@ -145,9 +146,10 @@ func writePerf(b *testing.B, mux edge.ConnMux[*state.ConnState]) {
 	metricsRegistry := metrics.NewUsageRegistry(registryConfig)
 
 	fwdOptions := env.DefaultForwarderOptions()
+	chMetrics := commonmetrics.ChannelRegistry(metricsRegistry)
 	fwd := forwarder.NewForwarder(metricsRegistry, nil, fwdOptions, nil)
 	acker := xgress_router.NewAcker(fwd, metricsRegistry, nil)
-	retransmitter := xgress.NewRetransmitter(fwd, metricsRegistry, nil)
+	retransmitter := xgress.NewRetransmitter(fwd, chMetrics, nil)
 	payloadIngester := xgress.NewPayloadIngester(nil)
 
 	link := newMirrorLink(fwd)
@@ -171,7 +173,7 @@ func writePerf(b *testing.B, mux edge.ConnMux[*state.ConnState]) {
 		Forwarder:       fwd,
 		Retransmitter:   retransmitter,
 		PayloadIngester: payloadIngester,
-		Metrics:         xgress.NewMetrics(metricsRegistry),
+		Metrics:         xgress.NewMetrics(chMetrics),
 	})
 	x.SetDataPlaneAdapter(dataPlaneAdapter)
 	xgMetrics := metrics2.NewXgressMetrics(metricsRegistry)
@@ -233,9 +235,10 @@ func Benchmark_BaselinePerf(b *testing.B) {
 	metricsRegistry := metrics.NewUsageRegistry(registryConfig)
 
 	fwdOptions := env.DefaultForwarderOptions()
+	chMetrics := commonmetrics.ChannelRegistry(metricsRegistry)
 	fwd := forwarder.NewForwarder(metricsRegistry, nil, fwdOptions, nil)
 	acker := xgress_router.NewAcker(fwd, metricsRegistry, nil)
-	retransmitter := xgress.NewRetransmitter(fwd, metricsRegistry, nil)
+	retransmitter := xgress.NewRetransmitter(fwd, chMetrics, nil)
 	payloadIngester := xgress.NewPayloadIngester(nil)
 
 	link := newMirrorLink(fwd)
@@ -260,7 +263,7 @@ func Benchmark_BaselinePerf(b *testing.B) {
 		Forwarder:       fwd,
 		Retransmitter:   retransmitter,
 		PayloadIngester: payloadIngester,
-		Metrics:         xgress.NewMetrics(metricsRegistry),
+		Metrics:         xgress.NewMetrics(chMetrics),
 	})
 	x.SetDataPlaneAdapter(dataPlaneAdapter)
 	xgMetrics := metrics2.NewXgressMetrics(metricsRegistry)

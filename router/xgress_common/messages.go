@@ -18,10 +18,9 @@ package xgress_common
 
 import (
 	"github.com/hanzozt/channel/v4"
-	"github.com/hanzozt/channel/v4/protobufs"
 	"github.com/hanzozt/zt/v2/common/pb/edge_ctrl_pb"
+	"github.com/hanzozt/zt/v2/common/protobufs"
 	"github.com/pkg/errors"
-	"google.golang.org/protobuf/proto"
 )
 
 const (
@@ -45,7 +44,7 @@ func GetResultOrFailure(msg *channel.Message, err error, result protobufs.TypedM
 		return errors.Errorf("unexpected response type %v to request. expected %v", msg.ContentType, result.GetContentType())
 	}
 
-	return proto.Unmarshal(msg.Body, result)
+	return protobufs.Unmarshal(msg.Body, result)
 }
 
 func CheckForFailureResult(msg *channel.Message, err error, successType edge_ctrl_pb.ContentType) error {
