@@ -77,6 +77,11 @@ type RouterAction struct {
 	Options
 	EnableDebugOps            bool
 	ForceCertificateExtension bool
+
+	// Embedded marks a router that shares its process with other services. It
+	// waits for a controller however long that takes, where a router on its own
+	// exits after the configured startup timeout.
+	Embedded bool
 }
 
 func (self *RouterAction) Run(cmd *cobra.Command, args []string) {
@@ -106,6 +111,9 @@ func (self *RouterAction) RunWithContext(ctx context.Context, cfgPath string) er
 	}
 
 	config.Edge.ForceExtendEnrollment = self.ForceCertificateExtension
+	if self.Embedded {
+		config.Ctrl.StartupTimeout = 0
+	}
 
 	startLogger = startLogger.WithField("routerId", config.Id.Token)
 	startLogger.Info("starting zt router")

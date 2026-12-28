@@ -188,7 +188,7 @@ func runInProcessEdgeRouter(ctx context.Context, cfgPath string, opts Options) e
 		if ctx.Err() != nil {
 			return nil
 		}
-		err := (&RouterAction{Options: opts}).RunWithContext(ctx, cfgPath)
+		err := (&RouterAction{Options: opts, Embedded: true}).RunWithContext(ctx, cfgPath)
 		if ctx.Err() != nil {
 			return nil
 		}
