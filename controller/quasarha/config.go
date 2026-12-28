@@ -14,6 +14,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"time"
 )
@@ -129,6 +130,25 @@ func ConfigFromEnv() (Config, error) {
 		cfg.RenewInterval = 500 * time.Millisecond
 	}
 	return cfg, nil
+}
+
+// storeAddrs lists where the snapshot store is reached: this node's own hanzod,
+// then the members that answer for the lease.
+func (c Config) storeAddrs() []string {
+	var raw []string
+	if strings.TrimSpace(c.QuasarZAPAddr) != "" {
+		raw = append(raw, c.QuasarZAPAddr)
+	}
+	if IsZAPLeaseEndpoints(c.Endpoints) {
+		raw = append(raw, c.Endpoints...)
+	}
+	var addrs []string
+	for _, r := range raw {
+		if addr := normalizeZAPLeaseEndpoint(r); addr != "" && !slices.Contains(addrs, addr) {
+			addrs = append(addrs, addr)
+		}
+	}
+	return addrs
 }
 
 func envOrDefault(key, def string) string {

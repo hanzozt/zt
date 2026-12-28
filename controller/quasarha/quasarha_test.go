@@ -446,7 +446,16 @@ func TestQuasarZAPClient_PurePQRoundTrip(t *testing.T) {
 		}
 	}()
 
-	cli, err := NewQuasarZAPClient(ln.Addr().String(), "zt-node-a", cliTLS, 5*time.Second)
+	// This node's own address refuses, the next accepts and says nothing.
+	gone, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	refused := gone.Addr().String()
+	require.NoError(t, gone.Close())
+	silent, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	defer silent.Close()
+
+	cli, err := NewQuasarZAPClient([]string{refused, silent.Addr().String(), ln.Addr().String()}, "zt-node-a", cliTLS, 2*time.Second)
 	require.NoError(t, err)
 
 	ctx := context.Background()
@@ -461,6 +470,18 @@ func TestQuasarZAPClient_PurePQRoundTrip(t *testing.T) {
 	got, err := cli.Get(ctx, DefaultSnapshotPath)
 	require.NoError(t, err)
 	require.Equal(t, payload, got)
+}
+
+func TestStoreAddrs(t *testing.T) {
+	cfg := Config{
+		QuasarZAPAddr: "10.44.2.2:9182",
+		Endpoints:     []string{"zap+pq://10.0.0.19:9182", "zap+pq://10.44.2.2:9182", "zap+pq://10.0.0.57:9182"},
+	}
+	require.Equal(t, []string{"10.44.2.2:9182", "10.0.0.19:9182", "10.0.0.57:9182"}, cfg.storeAddrs())
+
+	// Endpoints that speak HTTP serve leases only.
+	cfg.Endpoints = []string{"https://10.0.0.19:3690"}
+	require.Equal(t, []string{"10.44.2.2:9182"}, cfg.storeAddrs())
 }
 
 // --- 3. BoltDB Snapshot Capture, Verification, and Atomic Restore ---

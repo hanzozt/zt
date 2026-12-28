@@ -39,13 +39,13 @@ const (
 	zapMaxFrameSize             = 64 * 1024 * 1024
 
 	// KeeperAdapter operation codes (daemon/src/ha/quasar_zap.rs).
-	opGet                int32 = 4
-	opSet                int32 = 5
-	opMulti              int32 = 14
-	opCreateIfNotExists  int32 = 502
-	zkOK                 int32 = 0
-	zkNoNode             int32 = -101
-	mutKindRequest       uint8 = 1
+	opGet               int32 = 4
+	opSet               int32 = 5
+	opMulti             int32 = 14
+	opCreateIfNotExists int32 = 502
+	zkOK                int32 = 0
+	zkNoNode            int32 = -101
+	mutKindRequest      uint8 = 1
 )
 
 var (
@@ -61,8 +61,10 @@ type SnapshotStore interface {
 }
 
 // QuasarZAPClient speaks hanzod's native Pure-PQ mTLS 1.3 ZAP Quasar protocol (:9182).
+// Any member answers for the whole store, so it uses the first address that
+// completes a handshake.
 type QuasarZAPClient struct {
-	addr      string
+	addrs     []string
 	nodeID    string
 	tlsConfig *tls.Config
 	timeout   time.Duration
@@ -129,9 +131,10 @@ func verifyPurePQLeaf(cert *x509.Certificate) error {
 	return nil
 }
 
-// NewQuasarZAPClient constructs a native hanzod Pure-PQ ZAP Quasar client.
-func NewQuasarZAPClient(addr, nodeID string, tlsCfg *tls.Config, timeout time.Duration) (*QuasarZAPClient, error) {
-	if strings.TrimSpace(addr) == "" {
+// NewQuasarZAPClient constructs a native hanzod Pure-PQ ZAP Quasar client that
+// tries addrs in order.
+func NewQuasarZAPClient(addrs []string, nodeID string, tlsCfg *tls.Config, timeout time.Duration) (*QuasarZAPClient, error) {
+	if len(addrs) == 0 {
 		return nil, fmt.Errorf("quasarha: Quasar ZAP address is required")
 	}
 	if tlsCfg == nil {
@@ -144,7 +147,7 @@ func NewQuasarZAPClient(addr, nodeID string, tlsCfg *tls.Config, timeout time.Du
 		nodeID = "zt-controller"
 	}
 	return &QuasarZAPClient{
-		addr:      addr,
+		addrs:     addrs,
 		nodeID:    nodeID,
 		tlsConfig: tlsCfg,
 		timeout:   timeout,
@@ -360,30 +363,47 @@ func (c *QuasarZAPClient) dialAndHandshake(ctx context.Context) (net.Conn, error
 	if dl, ok := ctx.Deadline(); ok && dl.Before(deadline) {
 		deadline = dl
 	}
-	dialer := &net.Dialer{Timeout: time.Until(deadline)}
+	var errs []error
+	for i, addr := range c.addrs {
+		// An address that does not answer costs its share of the time left.
+		share := time.Until(deadline) / time.Duration(len(c.addrs)-i)
+		conn, err := c.dial(ctx, addr, time.Now().Add(share))
+		if err == nil {
+			_ = conn.SetDeadline(deadline)
+			return conn, nil
+		}
+		errs = append(errs, err)
+	}
+	return nil, errors.Join(errs...)
+}
+
+func (c *QuasarZAPClient) dial(ctx context.Context, addr string, deadline time.Time) (net.Conn, error) {
+	ctx, cancel := context.WithDeadline(ctx, deadline)
+	defer cancel()
+	dialer := &net.Dialer{}
 	tlsDialer := &tls.Dialer{
 		NetDialer: dialer,
 		Config:    c.tlsConfig.Clone(),
 	}
-	conn, err := tlsDialer.DialContext(ctx, "tcp", c.addr)
+	conn, err := tlsDialer.DialContext(ctx, "tcp", addr)
 	if err != nil {
-		return nil, fmt.Errorf("quasarha: dial Pure-PQ ZAP %s: %w", c.addr, err)
+		return nil, fmt.Errorf("quasarha: dial Pure-PQ ZAP %s: %w", addr, err)
 	}
 	_ = conn.SetDeadline(deadline)
 
 	hs := encodeZAPNodeIDHandshake(c.nodeID)
 	if err := writeLEFrame(conn, hs); err != nil {
 		_ = conn.Close()
-		return nil, fmt.Errorf("quasarha: send ZAP handshake: %w", err)
+		return nil, fmt.Errorf("quasarha: send ZAP handshake to %s: %w", addr, err)
 	}
 	srvHS, err := readLEFrame(conn)
 	if err != nil {
 		_ = conn.Close()
-		return nil, fmt.Errorf("quasarha: read ZAP server handshake: %w", err)
+		return nil, fmt.Errorf("quasarha: read ZAP server handshake from %s: %w", addr, err)
 	}
 	if _, ok := decodeZAPNodeIDHandshake(srvHS); !ok {
 		_ = conn.Close()
-		return nil, fmt.Errorf("quasarha: invalid ZAP server handshake")
+		return nil, fmt.Errorf("quasarha: invalid ZAP server handshake from %s", addr)
 	}
 	return conn, nil
 }

@@ -52,7 +52,7 @@ func NewSupervisor(cfg Config, dbPath string) (*Supervisor, error) {
 	if err != nil {
 		return nil, err
 	}
-	zapClient, err := NewQuasarZAPClient(cfg.QuasarZAPAddr, "zt-"+cfg.NodeID, tlsCfg, cfg.RPCTimeout)
+	zapClient, err := NewQuasarZAPClient(cfg.storeAddrs(), "zt-"+cfg.NodeID, tlsCfg, cfg.RPCTimeout)
 	if err != nil {
 		return nil, err
 	}
