@@ -157,6 +157,7 @@ func (self *identityState) clearReported() int {
 }
 
 type connectionTracker struct {
+	drainUntil         atomic.Pointer[time.Time]
 	enabled            bool
 	lock               sync.Mutex
 	controllers        env.NetworkControllers
@@ -362,6 +363,9 @@ func (self *connectionTracker) markConnected(identityId string, ch channel.Chann
 		return valueInMap
 	})
 
+	if until := self.drainUntil.Load(); until != nil && time.Now().Before(*until) {
+		sendSDKDrain(ch)
+	}
 	if queueEvent {
 		self.queuedEventCounter.Add(1)
 	}

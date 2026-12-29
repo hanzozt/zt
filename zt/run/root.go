@@ -28,6 +28,9 @@ import (
 )
 
 type Options struct {
+	// SDKDrain is an optional embedded-router preStop signal. It does not stop the controller.
+	SDKDrain <-chan struct{}
+
 	Verbose      bool
 	LogFormatter string
 

@@ -119,6 +119,7 @@ func (self *RouterAction) RunWithContext(ctx context.Context, cfgPath string) er
 	startLogger.Info("starting zt router")
 
 	r := router.Create(config, version.GetCmdBuildInfo())
+	r.SDKDrain = self.SDKDrain
 
 	if self.CliAgentEnabled {
 		if self.EnableDebugOps {

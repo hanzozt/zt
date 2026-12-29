@@ -85,6 +85,9 @@ import (
 )
 
 type Router struct {
+	// SDKDrain optionally signals the admission hint once, before Run shuts down.
+	SDKDrain <-chan struct{}
+
 	config              *env.Config
 	ctrls               env.NetworkControllers
 	ctrlBindhandler     channel.BindHandler
@@ -682,6 +685,9 @@ func (self *Router) registerComponents() error {
 
 	// Register edge-related xgress factories
 	xgressEdgeFactory := xgress_edge.NewFactory(self.config, self, self.stateManager)
+	if self.SDKDrain != nil {
+		go xgressEdgeFactory.WatchSDKDrain(self.SDKDrain, self.shutdownC)
+	}
 	self.xgRegistry.Register(common.EdgeBinding, xgressEdgeFactory)
 	if err := self.RegisterXrctrl(xgressEdgeFactory); err != nil {
 		return fmt.Errorf("error registering edge in framework (%w)", err)
