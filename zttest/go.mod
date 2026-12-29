@@ -1,6 +1,6 @@
 module github.com/hanzozt/zt/zttest
 
-go 1.25.3
+go 1.27.5
 
 // use parent project
 replace github.com/hanzozt/zt/v2 => ../
