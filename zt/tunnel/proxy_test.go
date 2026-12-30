@@ -35,3 +35,25 @@ func TestProxyDialOnlyFlagDefaultsFalse(t *testing.T) {
 		t.Fatalf("host subcommand must not expose --%s", dialOnlyFlag)
 	}
 }
+
+func TestProxySocksFlagDefaultsEmptyAndRequiresLoopback(t *testing.T) {
+	f := NewProxyCmd().Flag(socksFlag)
+	if f == nil || f.DefValue != "" {
+		t.Fatalf("--%s default = %v, want empty", socksFlag, f)
+	}
+	if NewHostCmd().Flag(socksFlag) != nil {
+		t.Fatalf("host subcommand must not expose --%s", socksFlag)
+	}
+
+	for _, valid := range []string{"", "127.0.0.1:1085", "127.0.0.2:0", "[::1]:1085"} {
+		got, err := proxySocks(valid)
+		if err != nil || got != valid {
+			t.Fatalf("proxySocks(%q) = %q, %v; want %q, nil", valid, got, err, valid)
+		}
+	}
+	for _, invalid := range []string{"0.0.0.0:1085", "[::]:1085", ":1085", "localhost:1085", "192.168.1.1:1085", "127.0.0.1"} {
+		if _, err := proxySocks(invalid); err == nil {
+			t.Fatalf("proxySocks(%q) accepted non-loopback/invalid addr", invalid)
+		}
+	}
+}

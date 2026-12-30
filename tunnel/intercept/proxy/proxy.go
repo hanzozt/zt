@@ -71,10 +71,12 @@ func (self *Service) Stop() error {
 }
 
 type interceptor struct {
-	interceptIP net.IP
-	services    map[string]*Service
-	lock        sync.Mutex
-	alerter     Alerter
+	interceptIP   net.IP
+	services      map[string]*Service
+	dialable      map[string]*entities.Service
+	socksListener net.Listener
+	lock          sync.Mutex
+	alerter       Alerter
 }
 
 type Alerter interface {
@@ -91,8 +93,23 @@ func NewDelegate(alerter Alerter) intercept.Interceptor {
 	return &interceptor{
 		interceptIP: net.IPv4(127, 0, 0, 1),
 		services:    map[string]*Service{},
+		dialable:    map[string]*entities.Service{},
 		alerter:     alerter,
 	}
+}
+
+func NewWithSocks(alerter Alerter, ip net.IP, serviceList []string, socksAddr string) (intercept.Interceptor, error) {
+	ic, err := New(alerter, ip, serviceList)
+	if err != nil {
+		return nil, err
+	}
+	if socksAddr != "" {
+		if err := ic.(*interceptor).EnableSocks(socksAddr); err != nil {
+			ic.Stop()
+			return nil, err
+		}
+	}
+	return ic, nil
 }
 
 func New(alerter Alerter, ip net.IP, serviceList []string) (intercept.Interceptor, error) {
@@ -135,6 +152,7 @@ func New(alerter Alerter, ip net.IP, serviceList []string) (intercept.Intercepto
 	p := interceptor{
 		interceptIP: ip,
 		services:    services,
+		dialable:    map[string]*entities.Service{},
 		alerter:     alerter,
 	}
 	return &p, nil
@@ -143,6 +161,13 @@ func New(alerter Alerter, ip net.IP, serviceList []string) (intercept.Intercepto
 func (p *interceptor) Intercept(service *entities.Service, _ dns.Resolver, _ intercept.AddressTracker) error {
 	p.lock.Lock()
 	defer p.lock.Unlock()
+
+	if service != nil && service.Name != nil {
+		if p.dialable == nil {
+			p.dialable = map[string]*entities.Service{}
+		}
+		p.dialable[strings.ToLower(*service.Name)] = service
+	}
 
 	log := pfxlog.Logger().WithField("service", service.Name)
 
@@ -319,7 +344,21 @@ func (p *interceptor) handleUDP(service *Service) error {
 func (p *interceptor) Stop() {
 	pfxlog.Logger().Info("stopping proxy interceptor")
 
+	p.lock.Lock()
+	socksLn := p.socksListener
+	p.socksListener = nil
+	clear(p.dialable)
+	services := make([]*Service, 0, len(p.services))
 	for _, service := range p.services {
+		services = append(services, service)
+	}
+	p.lock.Unlock()
+
+	if socksLn != nil {
+		_ = socksLn.Close()
+	}
+
+	for _, service := range services {
 		_ = service.Stop()
 	}
 }
@@ -329,6 +368,7 @@ func (p *interceptor) StopIntercepting(serviceName string, _ intercept.AddressTr
 	defer p.lock.Unlock()
 
 	pfxlog.Logger().WithField("service", serviceName).Info("stopping proxy interceptor for service")
+	delete(p.dialable, strings.ToLower(serviceName))
 	if service, ok := p.services[serviceName]; ok {
 		return service.Stop()
 	}

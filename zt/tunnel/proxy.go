@@ -29,6 +29,7 @@ import (
 const (
 	bindFlag     = "bind"
 	dialOnlyFlag = "dial-only"
+	socksFlag    = "socks"
 )
 
 func NewProxyCmd() *cobra.Command {
@@ -41,6 +42,7 @@ func NewProxyCmd() *cobra.Command {
 	}
 	cmd.Flags().String(bindFlag, net.IPv4zero.String(), "IPv4 address the listeners bind to, e.g. 127.0.0.1 to keep a dial on this machine")
 	cmd.Flags().Bool(dialOnlyFlag, false, "Do not host services this identity may bind; dial only")
+	cmd.Flags().String(socksFlag, "", "Loopback-only SOCKS5 listen address (e.g. 127.0.0.1:1085) to multiplex all dialable services")
 	return cmd
 }
 
@@ -51,6 +53,17 @@ func proxyBind(s string) (net.IP, error) {
 		return nil, errors.Errorf("--%s %q is not an IPv4 address", bindFlag, s)
 	}
 	return ip.To4(), nil
+}
+
+// proxySocks validates --socks: empty (disabled) or a loopback-only host:port.
+func proxySocks(s string) (string, error) {
+	if s == "" {
+		return "", nil
+	}
+	if err := proxy.ValidateSocksAddr(s); err != nil {
+		return "", errors.Wrapf(err, "invalid --%s", socksFlag)
+	}
+	return s, nil
 }
 
 func runProxy(cmd *cobra.Command, args []string) error {
@@ -65,7 +78,11 @@ func runProxy(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	if interceptor, err = proxy.New(proxy.DefaultAlerter{}, bind, args); err != nil {
+	socksAddr, err := proxySocks(cmd.Flag(socksFlag).Value.String())
+	if err != nil {
+		return err
+	}
+	if interceptor, err = proxy.NewWithSocks(proxy.DefaultAlerter{}, bind, args, socksAddr); err != nil {
 		return errors.Wrap(err, "failed to initialize proxy interceptor")
 	}
 	return nil
