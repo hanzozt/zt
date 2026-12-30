@@ -21,11 +21,10 @@ import (
 
 	"github.com/hanzozt/foundation/v2/errorz"
 	"github.com/hanzozt/storage/ast"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/storage/objectz"
 	"github.com/michaelquigley/pfxlog"
 	"github.com/pkg/errors"
-	"go.etcd.io/bbolt"
 )
 
 const (
@@ -37,7 +36,7 @@ const (
 
 type EntityRetriever[T Entity] interface {
 	BaseLoad(id string) (T, error)
-	BaseLoadInTx(tx *bbolt.Tx, id string) (T, error)
+	BaseLoadInTx(tx storage.Tx, id string) (T, error)
 
 	BaseList(query string) (*EntityListResult[T], error)
 	BasePreparedList(query ast.Query) (*EntityListResult[T], error)
@@ -47,7 +46,7 @@ type EntityRetriever[T Entity] interface {
 
 	PreparedListAssociatedWithHandler(id string, association string, query ast.Query, handler ListResultHandler) error
 
-	GetListStore() boltz.Store
+	GetListStore() storage.Store
 
 	// GetEntityTypeId returns a unique id for the entity type. Some entities may share a storage type, such
 	// as fabric and edge services, and fabric and edge routers. However, they should have distinct entity type
@@ -67,8 +66,8 @@ type Entity interface {
 }
 
 type NameIndexedStore interface {
-	boltz.Store
-	GetNameIndex() boltz.ReadIndex
+	storage.Store
+	GetNameIndex() storage.ReadIndex
 }
 
 type BaseEntity struct {
@@ -103,7 +102,7 @@ func (entity *BaseEntity) IsSystemEntity() bool {
 	return entity.IsSystem
 }
 
-func (entity *BaseEntity) FillCommon(boltEntity boltz.ExtEntity) {
+func (entity *BaseEntity) FillCommon(boltEntity storage.ExtEntity) {
 	entity.Id = boltEntity.GetId()
 	entity.CreatedAt = boltEntity.GetCreatedAt()
 	entity.UpdatedAt = boltEntity.GetUpdatedAt()
@@ -111,8 +110,8 @@ func (entity *BaseEntity) FillCommon(boltEntity boltz.ExtEntity) {
 	entity.IsSystem = boltEntity.IsSystemEntity()
 }
 
-func (entity *BaseEntity) ToBoltBaseExtEntity() *boltz.BaseExtEntity {
-	return &boltz.BaseExtEntity{
+func (entity *BaseEntity) ToBoltBaseExtEntity() *storage.BaseExtEntity {
+	return &storage.BaseExtEntity{
 		Id:        entity.Id,
 		CreatedAt: entity.CreatedAt,
 		UpdatedAt: entity.UpdatedAt,
@@ -123,7 +122,7 @@ func (entity *BaseEntity) ToBoltBaseExtEntity() *boltz.BaseExtEntity {
 
 type EntityListResult[T any] struct {
 	Loader interface {
-		BaseLoadInTx(tx *bbolt.Tx, id string) (T, error)
+		BaseLoadInTx(tx storage.Tx, id string) (T, error)
 	}
 	Entities []T
 	QueryMetaData
@@ -137,7 +136,7 @@ func (result *EntityListResult[T]) GetMetaData() *QueryMetaData {
 	return &result.QueryMetaData
 }
 
-func (result *EntityListResult[T]) Collect(tx *bbolt.Tx, ids []string, queryMetaData *QueryMetaData) error {
+func (result *EntityListResult[T]) Collect(tx storage.Tx, ids []string, queryMetaData *QueryMetaData) error {
 	result.QueryMetaData = *queryMetaData
 	for _, key := range ids {
 		entity, err := result.Loader.BaseLoadInTx(tx, key)
@@ -156,11 +155,11 @@ type QueryMetaData struct {
 	FilterableFields []string
 }
 
-type BaseEntityManager[E boltz.ExtEntity] struct {
-	Store boltz.EntityStore[E]
+type BaseEntityManager[E storage.ExtEntity] struct {
+	Store storage.EntityStore[E]
 }
 
-func (ctrl *BaseEntityManager[E]) GetStore() boltz.EntityStore[E] {
+func (ctrl *BaseEntityManager[E]) GetStore() storage.EntityStore[E] {
 	return ctrl.Store
 }
 
@@ -168,11 +167,11 @@ func (ctrl *BaseEntityManager[E]) GetSymbolTypes() ast.SymbolTypes {
 	return ctrl.Store
 }
 
-func (ctrl *BaseEntityManager[E]) GetListStore() boltz.Store {
+func (ctrl *BaseEntityManager[E]) GetListStore() storage.Store {
 	return ctrl.Store
 }
 
-type ListResultHandler func(tx *bbolt.Tx, ids []string, qmd *QueryMetaData) error
+type ListResultHandler func(tx storage.Tx, ids []string, qmd *QueryMetaData) error
 
 func (ctrl *BaseEntityManager[E]) checkLimits(query ast.Query) {
 	if query.GetLimit() == nil || *query.GetLimit() < -1 || *query.GetLimit() == 0 {
@@ -188,7 +187,7 @@ func (ctrl *BaseEntityManager[E]) checkLimits(query ast.Query) {
 	}
 }
 
-func (ctrl *BaseEntityManager[E]) ListWithTx(tx *bbolt.Tx, queryString string, resultHandler ListResultHandler) error {
+func (ctrl *BaseEntityManager[E]) ListWithTx(tx storage.Tx, queryString string, resultHandler ListResultHandler) error {
 	query, err := ast.Parse(ctrl.Store, queryString)
 	if err != nil {
 		return err
@@ -197,7 +196,7 @@ func (ctrl *BaseEntityManager[E]) ListWithTx(tx *bbolt.Tx, queryString string, r
 	return ctrl.PreparedListWithTx(tx, query, resultHandler)
 }
 
-func (ctrl *BaseEntityManager[E]) PreparedListWithTx(tx *bbolt.Tx, query ast.Query, resultHandler ListResultHandler) error {
+func (ctrl *BaseEntityManager[E]) PreparedListWithTx(tx storage.Tx, query ast.Query, resultHandler ListResultHandler) error {
 	ctrl.checkLimits(query)
 
 	keys, count, err := ctrl.Store.QueryIdsC(tx, query)
@@ -213,7 +212,7 @@ func (ctrl *BaseEntityManager[E]) PreparedListWithTx(tx *bbolt.Tx, query ast.Que
 	return resultHandler(tx, keys, qmd)
 }
 
-func (ctrl *BaseEntityManager[E]) PreparedListAssociatedWithTx(tx *bbolt.Tx, id, association string, query ast.Query, resultHandler ListResultHandler) error {
+func (ctrl *BaseEntityManager[E]) PreparedListAssociatedWithTx(tx storage.Tx, id, association string, query ast.Query, resultHandler ListResultHandler) error {
 	ctrl.checkLimits(query)
 
 	var count int64
@@ -230,7 +229,7 @@ func (ctrl *BaseEntityManager[E]) PreparedListAssociatedWithTx(tx *bbolt.Tx, id,
 		return errors.Errorf("invalid association: '%v'", association)
 	}
 
-	cursorProvider := func(tx *bbolt.Tx, forward bool) ast.SetCursor {
+	cursorProvider := func(tx storage.Tx, forward bool) ast.SetCursor {
 		return symbol.GetStore().GetRelatedEntitiesCursor(tx, id, association, forward)
 	}
 
@@ -247,7 +246,7 @@ func (ctrl *BaseEntityManager[E]) PreparedListAssociatedWithTx(tx *bbolt.Tx, id,
 	return resultHandler(tx, keys, qmd)
 }
 
-func (ctrl *BaseEntityManager[E]) PreparedListIndexedWithTx(tx *bbolt.Tx, cursorProvider ast.SetCursorProvider, query ast.Query, resultHandler ListResultHandler) error {
+func (ctrl *BaseEntityManager[E]) PreparedListIndexedWithTx(tx storage.Tx, cursorProvider ast.SetCursorProvider, query ast.Query, resultHandler ListResultHandler) error {
 	ctrl.checkLimits(query)
 
 	keys, count, err := ctrl.Store.QueryWithCursorC(tx, cursorProvider, query)
@@ -269,10 +268,10 @@ type Named interface {
 	GetName() string
 }
 
-func (ctrl *BaseEntityManager[E]) ValidateNameOnUpdate(ctx boltz.MutateContext, updatedEntity, existingEntity boltz.Entity, checker boltz.FieldChecker) error {
+func (ctrl *BaseEntityManager[E]) ValidateNameOnUpdate(ctx storage.MutateContext, updatedEntity, existingEntity storage.Entity, checker storage.FieldChecker) error {
 	// validate name for named entities
-	if namedEntity, ok := updatedEntity.(boltz.NamedExtEntity); ok {
-		existingNamed := existingEntity.(boltz.NamedExtEntity)
+	if namedEntity, ok := updatedEntity.(storage.NamedExtEntity); ok {
+		existingNamed := existingEntity.(storage.NamedExtEntity)
 		if (checker == nil || checker.IsUpdated("name")) && namedEntity.GetName() != existingNamed.GetName() {
 			if namedEntity.GetName() == "" {
 				return errorz.NewFieldError("name is required", "name", namedEntity.GetName())
@@ -289,13 +288,13 @@ func (ctrl *BaseEntityManager[E]) ValidateNameOnUpdate(ctx boltz.MutateContext, 
 	return nil
 }
 
-func (handler *BaseEntityManager[E]) ValidateName(db boltz.Db, boltEntity Named) error {
-	return db.View(func(tx *bbolt.Tx) error {
+func (handler *BaseEntityManager[E]) ValidateName(db storage.Db, boltEntity Named) error {
+	return db.View(func(tx storage.Tx) error {
 		return handler.ValidateNameOnCreate(tx, boltEntity)
 	})
 }
 
-func (handler *BaseEntityManager[E]) ValidateNameOnCreate(tx *bbolt.Tx, entity interface{}) error {
+func (handler *BaseEntityManager[E]) ValidateNameOnCreate(tx storage.Tx, entity interface{}) error {
 	// validate name for named entities
 	if namedEntity, ok := entity.(Named); ok {
 		if namedEntity.GetName() == "" {

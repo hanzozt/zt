@@ -17,6 +17,7 @@
 package main
 
 import (
+	"github.com/hanzozt/storage"
 	"bufio"
 	"embed"
 	_ "embed"
@@ -46,7 +47,6 @@ import (
 	"github.com/hanzozt/zt/zttest/models/test_resources"
 	"github.com/hanzozt/zt/zttest/ztlab"
 	"github.com/hanzozt/zt/zttest/ztlab/actions/edge"
-	"go.etcd.io/bbolt"
 )
 
 const (
@@ -69,7 +69,7 @@ type dbStrategy struct {
 	routerMappings map[string]string
 }
 
-func (self *dbStrategy) ProcessDbModel(tx *bbolt.Tx, m *model.Model, builder *ztlab.ZitiDbBuilder) error {
+func (self *dbStrategy) ProcessDbModel(tx storage.Tx, m *model.Model, builder *ztlab.ZitiDbBuilder) error {
 	dbFile := self.GetDbFile(m)
 	dbDir := path.Dir(dbFile)
 	mapFile := path.Join(dbDir, "edge-router-mapping.csv")
@@ -111,7 +111,7 @@ func (self *dbStrategy) GetDbFile(m *model.Model) string {
 	return m.MustStringVariable("db_file")
 }
 
-func (self *dbStrategy) ProcessEdgeRouters(tx *bbolt.Tx, m *model.Model, builder *ztlab.ZitiDbBuilder) error {
+func (self *dbStrategy) ProcessEdgeRouters(tx storage.Tx, m *model.Model, builder *ztlab.ZitiDbBuilder) error {
 	ids, _, err := builder.GetStores().EdgeRouter.QueryIds(tx, "true limit none")
 	if err != nil {
 		return err
@@ -245,7 +245,7 @@ func (self *dbStrategy) ProcessEdgeRouters(tx *bbolt.Tx, m *model.Model, builder
 	return nil
 }
 
-func (self *dbStrategy) CreateEnrollIdentitiesAction(tx *bbolt.Tx, m *model.Model, builder *ztlab.ZitiDbBuilder) error {
+func (self *dbStrategy) CreateEnrollIdentitiesAction(tx storage.Tx, m *model.Model, builder *ztlab.ZitiDbBuilder) error {
 	ids, _, err := builder.GetStores().Identity.QueryIds(tx, `type != "Router" limit none`)
 	if err != nil {
 		return err

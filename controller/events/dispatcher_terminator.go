@@ -17,6 +17,7 @@
 package events
 
 import (
+	"github.com/hanzozt/storage"
 	"strings"
 	"time"
 
@@ -27,7 +28,6 @@ import (
 	"github.com/hanzozt/zt/v2/controller/xt"
 	"github.com/michaelquigley/pfxlog"
 	"github.com/pkg/errors"
-	"go.etcd.io/bbolt"
 )
 
 func (self *Dispatcher) AddTerminatorEventHandler(handler event.TerminatorEventHandler) {
@@ -159,7 +159,7 @@ func (self *terminatorEventAdapter) RouterDisconnected(r *model.Router) {
 
 func (self *terminatorEventAdapter) routerChange(eventType event.TerminatorEventType, r *model.Router) {
 	var terminators []*db.Terminator
-	err := self.Network.GetDb().View(func(tx *bbolt.Tx) error {
+	err := self.Network.GetDb().View(func(tx storage.Tx) error {
 		cursor := self.Network.GetStores().Router.GetRelatedEntitiesCursor(tx, r.Id, db.EntityTypeTerminators, true)
 		for cursor.IsValid() {
 			id := cursor.Current()

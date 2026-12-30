@@ -21,7 +21,7 @@ import (
 	"time"
 
 	nfpem "github.com/hanzozt/foundation/v2/pem"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/common/pb/edge_cmd_pb"
 	"github.com/hanzozt/zt/v2/controller/change"
 	"github.com/hanzozt/zt/v2/controller/command"
@@ -56,7 +56,7 @@ func (self *ControllerManager) Create(entity *Controller, ctx *change.Context) e
 	return DispatchCreate[*Controller](self, entity, ctx)
 }
 
-func (self *ControllerManager) ApplyCreate(cmd *command.CreateEntityCommand[*Controller], ctx boltz.MutateContext) error {
+func (self *ControllerManager) ApplyCreate(cmd *command.CreateEntityCommand[*Controller], ctx storage.MutateContext) error {
 	_, err := self.createEntity(cmd.Entity, ctx)
 	return err
 }
@@ -65,7 +65,7 @@ func (self *ControllerManager) Update(entity *Controller, checker fields.Updated
 	return DispatchUpdate[*Controller](self, entity, checker, ctx)
 }
 
-func (self *ControllerManager) ApplyUpdate(cmd *command.UpdateEntityCommand[*Controller], ctx boltz.MutateContext) error {
+func (self *ControllerManager) ApplyUpdate(cmd *command.UpdateEntityCommand[*Controller], ctx storage.MutateContext) error {
 	return self.updateEntity(cmd.Entity, cmd.UpdatedFields, ctx)
 }
 

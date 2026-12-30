@@ -21,10 +21,9 @@ import (
 
 	"github.com/hanzozt/foundation/v2/sequence"
 	"github.com/hanzozt/storage/ast"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/controller/xt"
 	"github.com/michaelquigley/pfxlog"
-	"go.etcd.io/bbolt"
 )
 
 const (
@@ -44,7 +43,7 @@ const (
 )
 
 type Terminator struct {
-	boltz.BaseExtEntity
+	storage.BaseExtEntity
 	Service         string      `json:"service"`
 	Router          string      `json:"router"`
 	Binding         string      `json:"binding"`
@@ -108,8 +107,8 @@ func (entity *Terminator) GetSourceCtrl() string {
 }
 
 type TerminatorStore interface {
-	boltz.EntityStore[*Terminator]
-	GetTerminatorsInIdentityGroup(tx *bbolt.Tx, terminatorId string) ([]*Terminator, error)
+	storage.EntityStore[*Terminator]
+	GetTerminatorsInIdentityGroup(tx storage.Tx, terminatorId string) ([]*Terminator, error)
 }
 
 func newTerminatorStore(stores *stores) *terminatorStoreImpl {
@@ -119,7 +118,7 @@ func newTerminatorStore(stores *stores) *terminatorStoreImpl {
 
 	store.baseStore = baseStore[*Terminator]{
 		stores:    stores,
-		BaseStore: boltz.NewBaseStore(NewStoreDefinition[*Terminator](store)),
+		BaseStore: storage.NewBaseStore(NewStoreDefinition[*Terminator](store)),
 	}
 
 	store.InitImpl(store)
@@ -130,8 +129,8 @@ type terminatorStoreImpl struct {
 	baseStore[*Terminator]
 	sequence *sequence.Sequence
 
-	serviceSymbol boltz.EntitySymbol
-	routerSymbol  boltz.EntitySymbol
+	serviceSymbol storage.EntitySymbol
+	routerSymbol  storage.EntitySymbol
 }
 
 func (store *terminatorStoreImpl) initializeLocal() {
@@ -145,7 +144,7 @@ func (store *terminatorStoreImpl) initializeLocal() {
 	store.serviceSymbol = store.AddFkSymbol(FieldTerminatorService, store.stores.service)
 	store.routerSymbol = store.AddFkSymbol(FieldTerminatorRouter, store.stores.router)
 
-	store.AddConstraint(boltz.NewSystemEntityEnforcementConstraint(store))
+	store.AddConstraint(storage.NewSystemEntityEnforcementConstraint(store))
 }
 
 func (store *terminatorStoreImpl) initializeLinked() {
@@ -160,7 +159,7 @@ func (store *terminatorStoreImpl) NewEntity() *Terminator {
 	return &Terminator{}
 }
 
-func (store *terminatorStoreImpl) FillEntity(entity *Terminator, bucket *boltz.TypedBucket) {
+func (store *terminatorStoreImpl) FillEntity(entity *Terminator, bucket *storage.TypedBucket) {
 	entity.LoadBaseValues(bucket)
 	entity.Service = bucket.GetStringOrError(FieldTerminatorService)
 	entity.Router = bucket.GetStringOrError(FieldTerminatorRouter)
@@ -184,7 +183,7 @@ func (store *terminatorStoreImpl) FillEntity(entity *Terminator, bucket *boltz.T
 	}
 }
 
-func (store *terminatorStoreImpl) PersistEntity(entity *Terminator, ctx *boltz.PersistContext) {
+func (store *terminatorStoreImpl) PersistEntity(entity *Terminator, ctx *storage.PersistContext) {
 	entity.SetBaseValues(ctx)
 
 	if entity.Precedence == "" {
@@ -253,7 +252,7 @@ func (store *terminatorStoreImpl) PersistEntity(entity *Terminator, ctx *boltz.P
 	ctx.Bucket.SetError(strategy.HandleTerminatorChange(event))
 }
 
-func (store *terminatorStoreImpl) Create(ctx boltz.MutateContext, entity *Terminator) error {
+func (store *terminatorStoreImpl) Create(ctx storage.MutateContext, entity *Terminator) error {
 	if entity.GetId() == "" {
 		var err error
 		id, err := store.sequence.NextHash()
@@ -265,7 +264,7 @@ func (store *terminatorStoreImpl) Create(ctx boltz.MutateContext, entity *Termin
 	return store.baseStore.Create(ctx, entity)
 }
 
-func (store *terminatorStoreImpl) DeleteById(ctx boltz.MutateContext, id string) error {
+func (store *terminatorStoreImpl) DeleteById(ctx storage.MutateContext, id string) error {
 	ctx = ctx.GetSystemContext()
 	if terminator, _, _ := store.FindById(ctx.Tx(), id); terminator != nil {
 		if service, _, err := store.stores.service.FindById(ctx.Tx(), terminator.Service); service != nil {
@@ -291,13 +290,13 @@ func (store *terminatorStoreImpl) DeleteById(ctx boltz.MutateContext, id string)
 	return store.baseStore.DeleteById(ctx, id)
 }
 
-func (store *terminatorStoreImpl) GetTerminatorsInIdentityGroup(tx *bbolt.Tx, terminatorId string) ([]*Terminator, error) {
+func (store *terminatorStoreImpl) GetTerminatorsInIdentityGroup(tx storage.Tx, terminatorId string) ([]*Terminator, error) {
 	terminator, _, err := store.FindById(tx, terminatorId)
 	if err != nil {
 		return nil, err
 	}
 	if terminator == nil {
-		return nil, boltz.NewNotFoundError("terminator", "id", terminatorId)
+		return nil, storage.NewNotFoundError("terminator", "id", terminatorId)
 	}
 
 	serviceId := terminator.GetServiceId()

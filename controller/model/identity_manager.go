@@ -26,7 +26,7 @@ import (
 	"github.com/hanzozt/foundation/v2/errorz"
 	"github.com/hanzozt/metrics"
 	"github.com/hanzozt/sdk-golang/zt"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/common/ctrlchan"
 	"github.com/hanzozt/zt/v2/common/eid"
 	"github.com/hanzozt/zt/v2/common/inspect"
@@ -43,7 +43,6 @@ import (
 	"github.com/hanzozt/zt/v2/controller/permissions"
 	"github.com/michaelquigley/pfxlog"
 	cmap "github.com/orcaman/concurrent-map/v2"
-	"go.etcd.io/bbolt"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -105,7 +104,7 @@ func (self *IdentityManager) Create(entity *Identity, ctx *change.Context) error
 	return DispatchCreate[*Identity](self, entity, ctx)
 }
 
-func (self *IdentityManager) ApplyCreate(cmd *command.CreateEntityCommand[*Identity], ctx boltz.MutateContext) error {
+func (self *IdentityManager) ApplyCreate(cmd *command.CreateEntityCommand[*Identity], ctx storage.MutateContext) error {
 	_, err := self.createEntity(cmd.Entity, ctx)
 	return err
 }
@@ -136,11 +135,11 @@ func (self *IdentityManager) CreateWithEnrollments(identityModel *Identity, enro
 	return self.Dispatch(cmd)
 }
 
-func (self *IdentityManager) ApplyCreateWithEnrollments(cmd *CreateIdentityWithEnrollmentsCmd, ctx boltz.MutateContext) error {
+func (self *IdentityManager) ApplyCreateWithEnrollments(cmd *CreateIdentityWithEnrollmentsCmd, ctx storage.MutateContext) error {
 	identityModel := cmd.identity
 	enrollmentsModels := cmd.enrollments
 
-	return self.GetDb().Update(ctx, func(ctx boltz.MutateContext) error {
+	return self.GetDb().Update(ctx, func(ctx storage.MutateContext) error {
 		boltEntity, err := identityModel.toBoltEntityForCreate(ctx.Tx(), self.env)
 		if err != nil {
 			return err
@@ -181,7 +180,7 @@ func (self *IdentityManager) CreateWithAuthenticators(identity *Identity, authen
 
 	identityType, err := self.env.GetManagers().IdentityType.ReadByIdOrName(identity.IdentityTypeId)
 
-	if err != nil && !boltz.IsErrNotFoundErr(err) {
+	if err != nil && !storage.IsErrNotFoundErr(err) {
 		return "", nil, err
 	}
 
@@ -208,8 +207,8 @@ func (self *IdentityManager) CreateWithAuthenticators(identity *Identity, authen
 	return identity.Id, authenticatorIds, nil
 }
 
-func (self *IdentityManager) ApplyCreateWithAuthenticators(cmd *CreateIdentityWithAuthenticatorsCmd, ctx boltz.MutateContext) error {
-	return self.env.GetDb().Update(ctx, func(ctx boltz.MutateContext) error {
+func (self *IdentityManager) ApplyCreateWithAuthenticators(cmd *CreateIdentityWithAuthenticatorsCmd, ctx storage.MutateContext) error {
+	return self.env.GetDb().Update(ctx, func(ctx storage.MutateContext) error {
 		boltIdentity, err := cmd.identity.toBoltEntityForCreate(ctx.Tx(), self.env)
 		if err != nil {
 			return err
@@ -242,8 +241,8 @@ func (self *IdentityManager) Update(entity *Identity, checker fields.UpdatedFiel
 	return DispatchUpdate[*Identity](self, entity, checker, ctx)
 }
 
-func (self *IdentityManager) ApplyUpdate(cmd *command.UpdateEntityCommand[*Identity], ctx boltz.MutateContext) error {
-	var checker boltz.FieldChecker
+func (self *IdentityManager) ApplyUpdate(cmd *command.UpdateEntityCommand[*Identity], ctx storage.MutateContext) error {
+	var checker storage.FieldChecker
 
 	if cmd.UpdatedFields == nil {
 		checker = &AndFieldChecker{
@@ -315,7 +314,7 @@ func (self *IdentityManager) InitializeDefaultAdmin(username, password, name str
 
 	identity, err := self.ReadDefaultAdmin()
 
-	if err != nil && !boltz.IsErrNotFoundErr(err) {
+	if err != nil && !storage.IsErrNotFoundErr(err) {
 		return err
 	}
 
@@ -365,7 +364,7 @@ func (self *IdentityManager) InitializeDefaultAdmin(username, password, name str
 }
 
 func (self *IdentityManager) CollectAuthenticators(id string, collector func(entity *Authenticator) error) error {
-	return self.GetDb().View(func(tx *bbolt.Tx) error {
+	return self.GetDb().View(func(tx storage.Tx) error {
 		_, err := self.readInTx(tx, id)
 		if err != nil {
 			return err
@@ -385,7 +384,7 @@ func (self *IdentityManager) CollectAuthenticators(id string, collector func(ent
 	})
 }
 
-func (self *IdentityManager) visitAuthenticators(tx *bbolt.Tx, id string, visitor func(entity *Authenticator) bool) error {
+func (self *IdentityManager) visitAuthenticators(tx storage.Tx, id string, visitor func(entity *Authenticator) bool) error {
 	_, err := self.readInTx(tx, id)
 	if err != nil {
 		return err
@@ -405,12 +404,12 @@ func (self *IdentityManager) visitAuthenticators(tx *bbolt.Tx, id string, visito
 }
 
 func (self *IdentityManager) CollectEnrollments(id string, collector func(entity *Enrollment) error) error {
-	return self.GetDb().View(func(tx *bbolt.Tx) error {
+	return self.GetDb().View(func(tx storage.Tx) error {
 		return self.collectEnrollmentsInTx(tx, id, collector)
 	})
 }
 
-func (self *IdentityManager) collectEnrollmentsInTx(tx *bbolt.Tx, id string, collector func(entity *Enrollment) error) error {
+func (self *IdentityManager) collectEnrollmentsInTx(tx storage.Tx, id string, collector func(entity *Enrollment) error) error {
 	_, err := self.readInTx(tx, id)
 	if err != nil {
 		return err
@@ -453,9 +452,9 @@ func (self *IdentityManager) RemoveServiceConfigs(id string, serviceConfigs []Se
 	return self.Dispatch(cmd)
 }
 
-func (self *IdentityManager) ApplyUpdateServiceConfigs(cmd *UpdateServiceConfigsCmd, ctx boltz.MutateContext) error {
+func (self *IdentityManager) ApplyUpdateServiceConfigs(cmd *UpdateServiceConfigsCmd, ctx storage.MutateContext) error {
 	identityStore := self.env.GetStores().Identity
-	return self.GetDb().Update(ctx, func(ctx boltz.MutateContext) error {
+	return self.GetDb().Update(ctx, func(ctx storage.MutateContext) error {
 		identity, err := identityStore.LoadById(ctx.Tx(), cmd.identityId)
 		if err != nil {
 			return err
@@ -483,7 +482,7 @@ func (self *IdentityManager) ApplyUpdateServiceConfigs(cmd *UpdateServiceConfigs
 			}
 		}
 
-		return identityStore.Update(ctx, identity, boltz.MapFieldChecker{
+		return identityStore.Update(ctx, identity, storage.MapFieldChecker{
 			db.FieldIdentityServiceConfigs: struct{}{},
 		})
 	})
@@ -546,7 +545,7 @@ func (self *IdentityManager) HasErConnection(id string) bool {
 	return self.connections.GetIdentityOnlineState(id) == IdentityStateOnline || self.identityStatusMap.HasEdgeRouterConnection(id)
 }
 
-func (self *IdentityManager) VisitIdentityAuthenticatorFingerprints(tx *bbolt.Tx, identityId string, visitor func(string) bool) (bool, error) {
+func (self *IdentityManager) VisitIdentityAuthenticatorFingerprints(tx storage.Tx, identityId string, visitor func(string) bool) (bool, error) {
 	stopVisit := false
 	err := self.visitAuthenticators(tx, identityId, func(authenticator *Authenticator) bool {
 		for _, authPrint := range authenticator.Fingerprints() {
@@ -564,7 +563,7 @@ func (self *IdentityManager) ReadByExternalId(externalId string) (*Identity, err
 	modelEntity := &Identity{}
 	index := self.env.GetStores().Identity.GetExternalIdIndex()
 	if err := self.readEntityWithIndex("externalId", []byte(externalId), index, modelEntity); err != nil {
-		if boltz.IsErrNotFoundErr(err) {
+		if storage.IsErrNotFoundErr(err) {
 			return nil, nil
 		}
 		return nil, err
@@ -888,7 +887,7 @@ type CreateIdentityWithEnrollmentsCmd struct {
 	ctx         *change.Context
 }
 
-func (self *CreateIdentityWithEnrollmentsCmd) Apply(ctx boltz.MutateContext) error {
+func (self *CreateIdentityWithEnrollmentsCmd) Apply(ctx storage.MutateContext) error {
 	return self.manager.ApplyCreateWithEnrollments(self, ctx)
 }
 
@@ -945,7 +944,7 @@ type CreateIdentityWithAuthenticatorsCmd struct {
 	ctx            *change.Context
 }
 
-func (self *CreateIdentityWithAuthenticatorsCmd) Apply(ctx boltz.MutateContext) error {
+func (self *CreateIdentityWithAuthenticatorsCmd) Apply(ctx storage.MutateContext) error {
 	return self.manager.ApplyCreateWithAuthenticators(self, ctx)
 }
 
@@ -1336,7 +1335,7 @@ type UpdateServiceConfigsCmd struct {
 	ctx            *change.Context
 }
 
-func (self *UpdateServiceConfigsCmd) Apply(ctx boltz.MutateContext) error {
+func (self *UpdateServiceConfigsCmd) Apply(ctx storage.MutateContext) error {
 	return self.manager.ApplyUpdateServiceConfigs(self, ctx)
 }
 

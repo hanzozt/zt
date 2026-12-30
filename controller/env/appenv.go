@@ -47,7 +47,7 @@ import (
 	"github.com/hanzozt/identity"
 	"github.com/hanzozt/metrics"
 	"github.com/hanzozt/sdk-golang/zt"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/xweb/v3"
 	"github.com/hanzozt/zt/v2/common"
 	"github.com/hanzozt/zt/v2/common/cert"
@@ -216,7 +216,7 @@ func (ae *AppEnv) ValidateAccessToken(token string) (*common.AccessClaims, error
 
 	tokenRevocation, err := ae.GetManagers().Revocation.Read(accessClaims.JWTID)
 
-	if err != nil && !boltz.IsErrNotFoundErr(err) {
+	if err != nil && !storage.IsErrNotFoundErr(err) {
 		return nil, err
 	}
 
@@ -226,7 +226,7 @@ func (ae *AppEnv) ValidateAccessToken(token string) (*common.AccessClaims, error
 
 	revocation, err := ae.GetManagers().Revocation.Read(accessClaims.Subject)
 
-	if err != nil && !boltz.IsErrNotFoundErr(err) {
+	if err != nil && !storage.IsErrNotFoundErr(err) {
 		return nil, err
 	}
 
@@ -272,7 +272,7 @@ func (ae *AppEnv) ValidateServiceAccessToken(token string, apiSessionId *string)
 
 	tokenRevocation, err := ae.GetManagers().Revocation.Read(serviceAccessClaims.ID)
 
-	if err != nil && !boltz.IsErrNotFoundErr(err) {
+	if err != nil && !storage.IsErrNotFoundErr(err) {
 		return nil, err
 	}
 
@@ -282,7 +282,7 @@ func (ae *AppEnv) ValidateServiceAccessToken(token string, apiSessionId *string)
 
 	revocation, err := ae.GetManagers().Revocation.Read(serviceAccessClaims.IdentityId)
 
-	if err != nil && !boltz.IsErrNotFoundErr(err) {
+	if err != nil && !storage.IsErrNotFoundErr(err) {
 		return nil, err
 	}
 
@@ -456,7 +456,7 @@ func (ae *AppEnv) getCertForHostname(tlsCerts []*tls.Certificate, hostname strin
 }
 
 // GetDb returns the database instance.
-func (ae *AppEnv) GetDb() boltz.Db {
+func (ae *AppEnv) GetDb() storage.Db {
 	return ae.HostController.GetDb()
 }
 
@@ -525,7 +525,7 @@ func (ae *AppEnv) GetId() string {
 	return ae.HostController.GetNetwork().GetAppId()
 }
 
-func (ae *AppEnv) HandleServicePolicyChange(ctx boltz.MutateContext, policyChange *edge_ctrl_pb.DataState_ServicePolicyChange) {
+func (ae *AppEnv) HandleServicePolicyChange(ctx storage.MutateContext, policyChange *edge_ctrl_pb.DataState_ServicePolicyChange) {
 	ae.Broker.GetRouterSyncStrategy().HandleServicePolicyChange(ctx, policyChange)
 }
 
@@ -543,7 +543,7 @@ type HostController interface {
 	IsRaftEnabled() bool
 	IsRaftLeader() bool
 	GetStartRaftIndex() uint64
-	GetDb() boltz.Db
+	GetDb() storage.Db
 	GetCommandDispatcher() command.Dispatcher
 	GetPeerSigners() []*x509.Certificate
 	GetEventDispatcher() event.Dispatcher
@@ -664,7 +664,7 @@ func (ae *AppEnv) ProcessZtSession(rc *response.RequestContext, ztSession string
 		var err error
 		rc.Identity, err = ae.GetManagers().Identity.Read(rc.ApiSession.IdentityId)
 		if err != nil {
-			if boltz.IsErrNotFoundErr(err) {
+			if storage.IsErrNotFoundErr(err) {
 				apiErr := errorz.NewUnauthorized()
 				apiErr.Cause = fmt.Errorf("associated identity %s not found", rc.ApiSession.IdentityId)
 				apiErr.AppendCause = true
@@ -680,7 +680,7 @@ func (ae *AppEnv) ProcessZtSession(rc *response.RequestContext, ztSession string
 		rc.AuthPolicy, err = ae.GetManagers().AuthPolicy.Read(rc.Identity.AuthPolicyId)
 
 		if err != nil {
-			if boltz.IsErrNotFoundErr(err) {
+			if storage.IsErrNotFoundErr(err) {
 				apiErr := errorz.NewUnauthorized()
 				apiErr.Cause = fmt.Errorf("associated auth policy %s not found", rc.Identity.AuthPolicyId)
 				apiErr.AppendCause = true
@@ -736,7 +736,7 @@ func (ae *AppEnv) ProcessJwt(rc *response.RequestContext, token *jwt.Token) erro
 	rc.Identity, err = ae.GetManagers().Identity.Read(rc.Claims.Subject)
 
 	if err != nil {
-		if boltz.IsErrNotFoundErr(err) {
+		if storage.IsErrNotFoundErr(err) {
 			apiErr := errorz.NewUnauthorized()
 			apiErr.Cause = fmt.Errorf("jwt associated identity %s not found", rc.Claims.Subject)
 			apiErr.AppendCause = true
@@ -779,7 +779,7 @@ func (ae *AppEnv) ProcessJwt(rc *response.RequestContext, token *jwt.Token) erro
 	rc.AuthPolicy, err = ae.GetManagers().AuthPolicy.Read(rc.Identity.AuthPolicyId)
 
 	if err != nil {
-		if boltz.IsErrNotFoundErr(err) {
+		if storage.IsErrNotFoundErr(err) {
 			apiErr := errorz.NewUnauthorized()
 			apiErr.Cause = fmt.Errorf("jwt associated auth policy %s not found", rc.Identity.AuthPolicyId)
 			apiErr.AppendCause = true
@@ -940,9 +940,9 @@ func NewAppEnv(host HostController) (*AppEnv, error) {
 
 	c := host.GetConfig().Edge
 
-	timelineMode := boltz.TimelineModeDefault
+	timelineMode := storage.TimelineModeDefault
 	if !host.GetConfig().IsRaftEnabled() {
-		timelineMode = boltz.TimelineModeInitIfEmpty
+		timelineMode = storage.TimelineModeInitIfEmpty
 	}
 	timelineId, err := host.GetConfig().Db.GetTimelineId(timelineMode, shortid.Generate)
 	if err != nil {
@@ -1012,7 +1012,7 @@ func NewAppEnv(host HostController) (*AppEnv, error) {
 		principal, err = ae.GetManagers().ApiSession.ReadByToken(token)
 
 		if err != nil {
-			if !boltz.IsErrNotFoundErr(err) {
+			if !storage.IsErrNotFoundErr(err) {
 				pfxlog.Logger().WithError(err).Errorf("encountered error checking for session that was not expected; returning masking unauthorized response")
 			}
 
@@ -1076,7 +1076,7 @@ func (ae *AppEnv) InitPersistence() error {
 	ae.GetHostController().GetEventDispatcher().(*events.Dispatcher).InitializeEdgeEvents(stores)
 
 	db.ServiceEvents.AddServiceEventHandler(ae.HandleServiceEvent)
-	stores.Identity.AddEntityIdListener(ae.IdentityRefreshMap.Remove, boltz.EntityDeletedAsync)
+	stores.Identity.AddEntityIdListener(ae.IdentityRefreshMap.Remove, storage.EntityDeletedAsync)
 
 	return err
 }

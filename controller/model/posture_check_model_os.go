@@ -17,6 +17,7 @@
 package model
 
 import (
+	"github.com/hanzozt/storage"
 	"fmt"
 	"strings"
 	"time"
@@ -27,7 +28,6 @@ import (
 	"github.com/hanzozt/zt/v2/controller/db"
 	"github.com/michaelquigley/pfxlog"
 	"github.com/pkg/errors"
-	"go.etcd.io/bbolt"
 )
 
 var _ PostureCheckSubType = &PostureCheckOperatingSystem{}
@@ -149,7 +149,7 @@ func newPostureCheckOperatingSystem() PostureCheckSubType {
 	return &PostureCheckOperatingSystem{}
 }
 
-func (p *PostureCheckOperatingSystem) fillFrom(_ Env, tx *bbolt.Tx, check *db.PostureCheck, subType db.PostureCheckSubType) error {
+func (p *PostureCheckOperatingSystem) fillFrom(_ Env, tx storage.Tx, check *db.PostureCheck, subType db.PostureCheckSubType) error {
 	subCheck := subType.(*db.PostureCheckOperatingSystem)
 
 	if subCheck == nil {
@@ -179,7 +179,7 @@ func (p *PostureCheckOperatingSystem) validateOsVersions() error {
 	return nil
 }
 
-func (p *PostureCheckOperatingSystem) toBoltEntityForCreate(*bbolt.Tx, Env) (db.PostureCheckSubType, error) {
+func (p *PostureCheckOperatingSystem) toBoltEntityForCreate(storage.Tx, Env) (db.PostureCheckSubType, error) {
 	ret := &db.PostureCheckOperatingSystem{
 		OperatingSystems: []db.OperatingSystem{},
 	}

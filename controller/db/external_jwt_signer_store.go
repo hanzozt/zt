@@ -24,7 +24,7 @@ import (
 	"github.com/go-openapi/jsonpointer"
 	"github.com/hanzozt/foundation/v2/errorz"
 	"github.com/hanzozt/storage/ast"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/controller/apierror"
 )
 
@@ -59,7 +59,7 @@ const (
 )
 
 type ExternalJwtSigner struct {
-	boltz.BaseExtEntity
+	storage.BaseExtEntity
 	Name                          string     `json:"name"`
 	Fingerprint                   *string    `json:"fingerprint"`
 	Kid                           *string    `json:"kid"`
@@ -108,18 +108,18 @@ func newExternalJwtSignerStore(stores *stores) *externalJwtSignerStoreImpl {
 
 type externalJwtSignerStoreImpl struct {
 	*baseStore[*ExternalJwtSigner]
-	indexName          boltz.ReadIndex
-	symbolFingerprint  boltz.EntitySymbol
-	symbolAuthPolicies boltz.EntitySetSymbol
-	fingerprintIndex   boltz.ReadIndex
-	symbolKid          boltz.EntitySymbol
-	kidIndex           boltz.ReadIndex
-	symbolIssuer       boltz.EntitySymbol
-	issuerIndex        boltz.ReadIndex
-	enrollAuthPolicyId boltz.EntitySymbol
+	indexName          storage.ReadIndex
+	symbolFingerprint  storage.EntitySymbol
+	symbolAuthPolicies storage.EntitySetSymbol
+	fingerprintIndex   storage.ReadIndex
+	symbolKid          storage.EntitySymbol
+	kidIndex           storage.ReadIndex
+	symbolIssuer       storage.EntitySymbol
+	issuerIndex        storage.ReadIndex
+	enrollAuthPolicyId storage.EntitySymbol
 }
 
-func (store *externalJwtSignerStoreImpl) GetNameIndex() boltz.ReadIndex {
+func (store *externalJwtSignerStoreImpl) GetNameIndex() storage.ReadIndex {
 	return store.indexName
 }
 
@@ -153,7 +153,7 @@ func (store *externalJwtSignerStoreImpl) initializeLocal() {
 	store.AddSymbol(FieldExternalJwtSignerEnrollNameClaimsSelector, ast.NodeTypeString)
 
 	store.enrollAuthPolicyId = store.AddFkSymbol(FieldExternalJwtSignerEnrollAuthPolicyId, store.stores.authPolicy)
-	store.AddFkConstraint(store.enrollAuthPolicyId, true, boltz.CascadeNone)
+	store.AddFkConstraint(store.enrollAuthPolicyId, true, storage.CascadeNone)
 
 	store.symbolAuthPolicies = store.AddFkSetSymbol(FieldExternalJwtSignerAuthPolicies, store.stores.authPolicy)
 }
@@ -165,7 +165,7 @@ func (store *externalJwtSignerStoreImpl) NewEntity() *ExternalJwtSigner {
 	return &ExternalJwtSigner{}
 }
 
-func (store *externalJwtSignerStoreImpl) FillEntity(entity *ExternalJwtSigner, bucket *boltz.TypedBucket) {
+func (store *externalJwtSignerStoreImpl) FillEntity(entity *ExternalJwtSigner, bucket *storage.TypedBucket) {
 	entity.LoadBaseValues(bucket)
 	entity.Name = bucket.GetStringWithDefault(FieldName, "")
 	entity.CertPem = bucket.GetString(FieldExternalJwtSignerCertPem)
@@ -195,7 +195,7 @@ func (store *externalJwtSignerStoreImpl) FillEntity(entity *ExternalJwtSigner, b
 	}
 }
 
-func (store *externalJwtSignerStoreImpl) PersistEntity(entity *ExternalJwtSigner, ctx *boltz.PersistContext) {
+func (store *externalJwtSignerStoreImpl) PersistEntity(entity *ExternalJwtSigner, ctx *storage.PersistContext) {
 	entity.SetBaseValues(ctx)
 
 	ctx.SetString(FieldName, entity.Name)
@@ -329,7 +329,7 @@ func (store *externalJwtSignerStoreImpl) verifyJsonPointer(selector string) erro
 	return err
 }
 
-func (store *externalJwtSignerStoreImpl) DeleteById(ctx boltz.MutateContext, id string) error {
+func (store *externalJwtSignerStoreImpl) DeleteById(ctx storage.MutateContext, id string) error {
 	ids, _, err := store.stores.authPolicy.QueryIds(ctx.Tx(), fmt.Sprintf(`anyOf(%s) = "%s"`, FieldAuthPolicyPrimaryExtJwtAllowedSigners, id))
 
 	if err != nil {
@@ -337,7 +337,7 @@ func (store *externalJwtSignerStoreImpl) DeleteById(ctx boltz.MutateContext, id 
 	}
 
 	if len(ids) > 0 {
-		return boltz.NewReferenceByIdsError(EntityTypeExternalJwtSigners, id, EntityTypeAuthPolicies, ids, FieldAuthPolicyPrimaryExtJwtAllowedSigners)
+		return storage.NewReferenceByIdsError(EntityTypeExternalJwtSigners, id, EntityTypeAuthPolicies, ids, FieldAuthPolicyPrimaryExtJwtAllowedSigners)
 	}
 
 	err = store.BaseStore.DeleteById(ctx, id)

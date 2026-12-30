@@ -28,54 +28,53 @@ import (
 	"github.com/hanzozt/foundation/v2/errorz"
 	"github.com/hanzozt/foundation/v2/rate"
 	"github.com/hanzozt/storage/ast"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/controller/change"
 	"github.com/michaelquigley/pfxlog"
-	"go.etcd.io/bbolt"
 	"go4.org/sort"
 )
 
-func NewStoreDefinition[E boltz.ExtEntity](strategy boltz.EntityStrategy[E]) boltz.StoreDefinition[E] {
+func NewStoreDefinition[E storage.ExtEntity](strategy storage.EntityStrategy[E]) storage.StoreDefinition[E] {
 	entityType := strategy.NewEntity().GetEntityType()
-	return boltz.StoreDefinition[E]{
+	return storage.StoreDefinition[E]{
 		EntityType:     entityType,
 		EntityStrategy: strategy,
 		BasePath:       []string{RootBucket},
 		EntityNotFoundF: func(id string) error {
-			return boltz.NewNotFoundError(boltz.GetSingularEntityType(entityType), "id", id)
+			return storage.NewNotFoundError(storage.GetSingularEntityType(entityType), "id", id)
 		},
 	}
 }
 
-func (store *Stores) AddCheckable(checkable boltz.Checkable) {
+func (store *Stores) AddCheckable(checkable storage.Checkable) {
 	store.lock.Lock()
 	defer store.lock.Unlock()
 	store.checkables = append(store.checkables, checkable)
 }
 
-func (stores *Stores) GetStoreList() []boltz.Store {
-	var result []boltz.Store
+func (stores *Stores) GetStoreList() []storage.Store {
+	var result []storage.Store
 	for _, store := range stores.storeMap {
 		result = append(result, store)
 	}
 	return result
 }
 
-func (stores *Stores) CheckIntegrity(db boltz.Db, ctx context.Context, fix bool, errorHandler func(error, bool)) error {
+func (stores *Stores) CheckIntegrity(db storage.Db, ctx context.Context, fix bool, errorHandler func(error, bool)) error {
 	if fix {
-		changeCtx := boltz.NewMutateContext(ctx)
-		return db.Update(changeCtx, func(changeCtx boltz.MutateContext) error {
+		changeCtx := storage.NewMutateContext(ctx)
+		return db.Update(changeCtx, func(changeCtx storage.MutateContext) error {
 			return stores.CheckIntegrityInTx(db, changeCtx, fix, errorHandler)
 		})
 	}
 
-	return db.View(func(tx *bbolt.Tx) error {
-		changeCtx := boltz.NewTxMutateContext(ctx, tx)
+	return db.View(func(tx storage.Tx) error {
+		changeCtx := storage.NewTxMutateContext(ctx, tx)
 		return stores.CheckIntegrityInTx(db, changeCtx, fix, errorHandler)
 	})
 }
 
-func (stores *Stores) CheckIntegrityInTx(db boltz.Db, ctx boltz.MutateContext, fix bool, errorHandler func(error, bool)) error {
+func (stores *Stores) CheckIntegrityInTx(db storage.Db, ctx storage.MutateContext, fix bool, errorHandler func(error, bool)) error {
 	if fix {
 		pfxlog.Logger().Info("creating database snapshot before attempting to fix data integrity issues")
 		if _, _, err := db.SnapshotInTx(ctx.Tx(), db.GetDefaultSnapshotPath()); err != nil {
@@ -114,7 +113,7 @@ type Stores struct {
 	EdgeService             EdgeServiceStore
 	Identity                IdentityStore
 	IdentityType            IdentityTypeStore
-	Index                   boltz.Store
+	Index                   storage.Store
 	Session                 SessionStore
 	Revocation              RevocationStore
 	ServiceEdgeRouterPolicy ServiceEdgeRouterPolicyStore
@@ -125,18 +124,18 @@ type Stores struct {
 	PostureCheck            PostureCheckStore
 	PostureCheckType        PostureCheckTypeStore
 	Mfa                     MfaStore
-	storeMap                map[reflect.Type]boltz.Store
+	storeMap                map[reflect.Type]storage.Store
 	lock                    sync.Mutex
-	checkables              []boltz.Checkable
+	checkables              []storage.Checkable
 }
 
 func (stores *Stores) buildStoreMap() {
-	stores.storeMap = map[reflect.Type]boltz.Store{}
+	stores.storeMap = map[reflect.Type]storage.Store{}
 	val := reflect.ValueOf(stores).Elem()
 	for i := 0; i < val.NumField(); i++ {
 		f := val.Field(i)
 		if f.CanInterface() {
-			if store, ok := f.Interface().(boltz.Store); ok && store.GetEntityType() != "indexes" {
+			if store, ok := f.Interface().(storage.Store); ok && store.GetEntityType() != "indexes" {
 				entityType := store.GetEntityReflectType()
 				stores.storeMap[entityType] = store
 				stores.AddCheckable(store)
@@ -145,10 +144,10 @@ func (stores *Stores) buildStoreMap() {
 	}
 }
 
-func (stores *Stores) GetEntityCounts(db boltz.Db) (map[string]int64, error) {
+func (stores *Stores) GetEntityCounts(db storage.Db) (map[string]int64, error) {
 	result := map[string]int64{}
 	for _, store := range stores.storeMap {
-		err := db.View(func(tx *bbolt.Tx) error {
+		err := db.View(func(tx storage.Tx) error {
 			key := store.GetEntityType()
 			if store.IsChildStore() {
 				if _, ok := store.(TransitRouterStore); ok {
@@ -184,13 +183,13 @@ func (stores *Stores) getStoresForInit() []initializableStore {
 	return result
 }
 
-func (stores *Stores) GetStoreForEntity(entity boltz.Entity) boltz.Store {
+func (stores *Stores) GetStoreForEntity(entity storage.Entity) storage.Store {
 	key := reflect.TypeOf(entity)
 	return stores.storeMap[key]
 }
 
-func (stores *Stores) GetStores() []boltz.Store {
-	var result []boltz.Store
+func (stores *Stores) GetStores() []storage.Store {
+	var result []storage.Store
 	for _, store := range stores.storeMap {
 		result = append(result, store)
 	}
@@ -232,17 +231,17 @@ type stores struct {
 }
 
 type DbProvider interface {
-	GetDb() boltz.Db
+	GetDb() storage.Db
 }
 
-type DbProviderF func() boltz.Db
+type DbProviderF func() storage.Db
 
-func (f DbProviderF) GetDb() boltz.Db {
+func (f DbProviderF) GetDb() storage.Db {
 	return f()
 }
 
-func InitStores(db boltz.Db, rateLimiter rate.RateLimiter, signingCert *x509.Certificate) (*Stores, error) {
-	dbProvider := DbProviderF(func() boltz.Db {
+func InitStores(db storage.Db, rateLimiter rate.RateLimiter, signingCert *x509.Certificate) (*Stores, error) {
+	dbProvider := DbProviderF(func() storage.Db {
 		return db
 	})
 	errorHolder := &errorz.ErrorHolderImpl{}
@@ -314,14 +313,14 @@ func InitStores(db boltz.Db, rateLimiter rate.RateLimiter, signingCert *x509.Cer
 		PostureCheckType:        internalStores.postureCheckType,
 		Mfa:                     internalStores.mfa,
 
-		storeMap: make(map[reflect.Type]boltz.Store),
+		storeMap: make(map[reflect.Type]storage.Store),
 	}
 
 	externalStores.EventualEventer = internalStores.EventualEventer
 
 	// The Index store is used for querying indexes. It's a convenient store with only a single value (id), which
 	// is only ever queried using an index set cursor
-	indexStoreDef := boltz.StoreDefinition[boltz.ExtEntity]{
+	indexStoreDef := storage.StoreDefinition[storage.ExtEntity]{
 		EntityType: "indexes",
 		BasePath:   []string{RootBucket},
 		EntityNotFoundF: func(id string) error {
@@ -329,7 +328,7 @@ func InitStores(db boltz.Db, rateLimiter rate.RateLimiter, signingCert *x509.Cer
 		},
 	}
 
-	indexStore := boltz.NewBaseStore(indexStoreDef)
+	indexStore := storage.NewBaseStore(indexStoreDef)
 	indexStore.AddIdSymbol("id", ast.NodeTypeString)
 
 	externalStores.Index = indexStore
@@ -345,7 +344,7 @@ func InitStores(db boltz.Db, rateLimiter rate.RateLimiter, signingCert *x509.Cer
 	})
 
 	mutateCtx := change.New().SetSourceType("system.initialization").SetChangeAuthorType(change.AuthorTypeController).NewMutateContext()
-	err := dbProvider.GetDb().Update(mutateCtx, func(ctx boltz.MutateContext) error {
+	err := dbProvider.GetDb().Update(mutateCtx, func(ctx storage.MutateContext) error {
 		for _, store := range storeList {
 			store.initializeLocal()
 		}
@@ -370,20 +369,20 @@ func InitStores(db boltz.Db, rateLimiter rate.RateLimiter, signingCert *x509.Cer
 	return externalStores, nil
 }
 
-func newBaseStore[E boltz.ExtEntity](stores *stores, strategy boltz.EntityStrategy[E]) *baseStore[E] {
+func newBaseStore[E storage.ExtEntity](stores *stores, strategy storage.EntityStrategy[E]) *baseStore[E] {
 	return &baseStore[E]{
 		stores:    stores,
-		BaseStore: boltz.NewBaseStore(NewStoreDefinition[E](strategy)),
+		BaseStore: storage.NewBaseStore(NewStoreDefinition[E](strategy)),
 	}
 }
 
-func newChildBaseStore[E boltz.ExtEntity](stores *stores, parentMapper func(entity boltz.Entity) boltz.Entity, strategy boltz.EntityStrategy[E], parent boltz.Store, path string) *baseStore[E] {
+func newChildBaseStore[E storage.ExtEntity](stores *stores, parentMapper func(entity storage.Entity) storage.Entity, strategy storage.EntityStrategy[E], parent storage.Store, path string) *baseStore[E] {
 	def := NewStoreDefinition[E](strategy)
 	def.BasePath = []string{path}
 	def.Parent = parent
 	def.ParentMapper = parentMapper
 	return &baseStore[E]{
 		stores:    stores,
-		BaseStore: boltz.NewBaseStore[E](def),
+		BaseStore: storage.NewBaseStore[E](def),
 	}
 }

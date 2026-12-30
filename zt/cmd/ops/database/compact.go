@@ -17,48 +17,63 @@
 package database
 
 import (
-	"math"
+	"io"
+	"os"
 
+	"github.com/hanzozt/storage"
 	"github.com/spf13/cobra"
-	"go.etcd.io/bbolt"
+	"lux.network/zapdb/bucket"
 )
 
-type CompactAction struct {
-	useArrayFreelists bool
-}
+type CompactAction struct{}
 
 func NewCompactAction() *cobra.Command {
 	action := &CompactAction{}
 
-	cmd := &cobra.Command{
+	return &cobra.Command{
 		Use:   "compact <src> <dest>",
-		Short: "Compact a bbolt database",
+		Short: "Compact a ZapDB database store (or import a dump/legacy file) into a fresh store",
 		Args:  cobra.ExactArgs(2),
 		RunE:  action.Run,
 	}
-
-	cmd.Flags().BoolVar(&action.useArrayFreelists, "array-freelist", true, "Use array freelist")
-	return cmd
 }
 
-// Run implements this command
+// Run streams src into a freshly built ZapDB store at dest.
 func (o *CompactAction) Run(cmd *cobra.Command, args []string) error {
-	srcOptions := *bbolt.DefaultOptions
-	srcOptions.ReadOnly = true
-
-	srcDb, err := bbolt.Open(args[0], 0400, &srcOptions)
+	info, err := os.Stat(args[0])
 	if err != nil {
 		return err
 	}
-
-	dstOptions := *bbolt.DefaultOptions
-	if !o.useArrayFreelists {
-		dstOptions.FreelistType = bbolt.FreelistMapType
+	if !info.IsDir() {
+		f, err := os.Open(args[0])
+		if err != nil {
+			return err
+		}
+		defer func() { _ = f.Close() }()
+		return bucket.Restore(args[1], f)
 	}
-	dstDb, err := bbolt.Open(args[1], 0600, &dstOptions)
+
+	srcDb, err := bucket.Open(args[0], &bucket.Options{ReadOnly: true})
 	if err != nil {
 		return err
 	}
+	defer func() { _ = srcDb.Close() }()
 
-	return bbolt.Compact(dstDb, srcDb, math.MaxUint16)
+	pr, pw := io.Pipe()
+	writeErr := make(chan error, 1)
+	go func() {
+		err := srcDb.View(func(tx storage.Tx) error {
+			_, err := tx.WriteTo(pw)
+			return err
+		})
+		_ = pw.CloseWithError(err)
+		writeErr <- err
+	}()
+
+	restoreErr := bucket.Restore(args[1], pr)
+	_ = pr.Close()
+	if err := <-writeErr; err != nil && restoreErr == nil {
+		return err
+	}
+	return restoreErr
 }

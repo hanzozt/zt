@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/stretchr/testify/require"
 )
 
@@ -57,7 +57,7 @@ func TestSupervisor_DatastoreStallDuringRenewKeepsLeadership(t *testing.T) {
 	demoted := make(chan struct{})
 	done := make(chan error, 1)
 	go func() {
-		done <- sup.Run(ctx, func(leaderCtx context.Context, _ func(boltz.Db)) error {
+		done <- sup.Run(ctx, func(leaderCtx context.Context, _ func(storage.Db)) error {
 			<-leaderCtx.Done()
 			close(demoted)
 			return nil
@@ -127,7 +127,7 @@ func TestSupervisor_RenewHangDemotesBeforeExpiry(t *testing.T) {
 	demoted := make(chan time.Time, 1)
 	done := make(chan error, 1)
 	go func() {
-		done <- sup.Run(ctx, func(leaderCtx context.Context, _ func(boltz.Db)) error {
+		done <- sup.Run(ctx, func(leaderCtx context.Context, _ func(storage.Db)) error {
 			<-leaderCtx.Done()
 			demoted <- time.Now()
 			return nil

@@ -19,7 +19,7 @@ package db
 import (
 	"fmt"
 
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 )
 
 const (
@@ -49,7 +49,7 @@ type TransitRouterStore interface {
 }
 
 func newTransitRouterStore(stores *stores) *transitRouterStoreImpl {
-	parentMapper := func(entity boltz.Entity) boltz.Entity {
+	parentMapper := func(entity storage.Entity) storage.Entity {
 		if transitRouter, ok := entity.(*TransitRouter); ok {
 			return &transitRouter.Router
 		}
@@ -67,11 +67,11 @@ func newTransitRouterStore(stores *stores) *transitRouterStoreImpl {
 
 type transitRouterStoreImpl struct {
 	*baseStore[*TransitRouter]
-	indexName         boltz.ReadIndex
-	symbolEnrollments boltz.EntitySetSymbol
+	indexName         storage.ReadIndex
+	symbolEnrollments storage.EntitySetSymbol
 }
 
-func (store *transitRouterStoreImpl) HandleUpdate(ctx boltz.MutateContext, entity *Router, checker boltz.FieldChecker) (bool, error) {
+func (store *transitRouterStoreImpl) HandleUpdate(ctx storage.MutateContext, entity *Router, checker storage.FieldChecker) (bool, error) {
 	er, found, err := store.FindById(ctx.Tx(), entity.Id)
 	if err != nil {
 		return false, err
@@ -84,11 +84,11 @@ func (store *transitRouterStoreImpl) HandleUpdate(ctx boltz.MutateContext, entit
 	return true, store.Update(ctx, er, checker)
 }
 
-func (store *transitRouterStoreImpl) HandleDelete(ctx boltz.MutateContext, entity *Router) error {
+func (store *transitRouterStoreImpl) HandleDelete(ctx storage.MutateContext, entity *Router) error {
 	return store.cleanupEnrollments(ctx, entity.Id)
 }
 
-func (store *transitRouterStoreImpl) GetStore() boltz.Store {
+func (store *transitRouterStoreImpl) GetStore() storage.Store {
 	return store
 }
 
@@ -105,11 +105,11 @@ func (store *transitRouterStoreImpl) initializeLocal() {
 func (store *transitRouterStoreImpl) initializeLinked() {
 }
 
-func (store *transitRouterStoreImpl) GetNameIndex() boltz.ReadIndex {
+func (store *transitRouterStoreImpl) GetNameIndex() storage.ReadIndex {
 	return store.indexName
 }
 
-func (store *transitRouterStoreImpl) FillEntity(entity *TransitRouter, bucket *boltz.TypedBucket) {
+func (store *transitRouterStoreImpl) FillEntity(entity *TransitRouter, bucket *storage.TypedBucket) {
 	store.stores.router.FillEntity(&entity.Router, store.getParentBucket(entity, bucket))
 
 	if bucket.Bucket == nil {
@@ -124,7 +124,7 @@ func (store *transitRouterStoreImpl) FillEntity(entity *TransitRouter, bucket *b
 	entity.UnverifiedCertPem = bucket.GetString(FieldEdgeRouterUnverifiedCertPEM)
 }
 
-func (store *transitRouterStoreImpl) PersistEntity(entity *TransitRouter, ctx *boltz.PersistContext) {
+func (store *transitRouterStoreImpl) PersistEntity(entity *TransitRouter, ctx *storage.PersistContext) {
 	store.stores.router.PersistEntity(&entity.Router, ctx.GetParentContext())
 	if ctx.Bucket != nil {
 		ctx.SetBool(FieldTransitRouterIsVerified, entity.IsVerified)
@@ -133,7 +133,7 @@ func (store *transitRouterStoreImpl) PersistEntity(entity *TransitRouter, ctx *b
 	}
 }
 
-func (store *transitRouterStoreImpl) cleanupEnrollments(ctx boltz.MutateContext, id string) error {
+func (store *transitRouterStoreImpl) cleanupEnrollments(ctx storage.MutateContext, id string) error {
 	if entity, _ := store.LoadById(ctx.Tx(), id); entity != nil {
 		// Remove outstanding enrollments
 		if err := store.stores.enrollment.DeleteWhere(ctx, fmt.Sprintf(`transitRouter="%s"`, entity.Id)); err != nil {

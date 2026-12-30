@@ -18,7 +18,7 @@ package db
 
 import (
 	"github.com/hanzozt/storage/ast"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 )
 
 const (
@@ -27,7 +27,7 @@ const (
 )
 
 type EventualEvent struct {
-	boltz.BaseExtEntity
+	storage.BaseExtEntity
 	Type string `json:"type"`
 	Data []byte `json:"data"`
 }
@@ -64,13 +64,13 @@ func (store *eventualEventStoreImpl) NewEntity() *EventualEvent {
 	return &EventualEvent{}
 }
 
-func (store *eventualEventStoreImpl) FillEntity(entity *EventualEvent, bucket *boltz.TypedBucket) {
+func (store *eventualEventStoreImpl) FillEntity(entity *EventualEvent, bucket *storage.TypedBucket) {
 	entity.LoadBaseValues(bucket)
 	entity.Type = bucket.GetStringOrError(FieldEventualEventType)
 	entity.Data = bucket.Get([]byte(FieldEventualEventData))
 }
 
-func (store *eventualEventStoreImpl) PersistEntity(entity *EventualEvent, ctx *boltz.PersistContext) {
+func (store *eventualEventStoreImpl) PersistEntity(entity *EventualEvent, ctx *storage.PersistContext) {
 	entity.SetBaseValues(ctx)
 	ctx.SetString(FieldEventualEventType, entity.Type)
 	ctx.Bucket.SetError(ctx.Bucket.Put([]byte(FieldEventualEventData), entity.Data))

@@ -33,7 +33,7 @@ import (
 	"github.com/hanzozt/identity"
 	"github.com/hanzozt/zt/v2/common/pqtls"
 	"github.com/hanzozt/sdk-golang/xgress"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/transport/v2"
 	transporttls "github.com/hanzozt/transport/v2/tls"
 	"github.com/hanzozt/zt/v2/common"
@@ -108,7 +108,7 @@ type Config struct {
 	Raft    *RaftConfig
 	Network *NetworkConfig
 	Edge    *EdgeConfig
-	Db      boltz.Db
+	Db      storage.Db
 	Trace   struct {
 		Handler *channel.TraceHandler
 	}

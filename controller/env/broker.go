@@ -20,14 +20,13 @@ import (
 	"crypto"
 
 	"github.com/hanzozt/channel/v4"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/common"
 	"github.com/hanzozt/zt/v2/common/pb/edge_ctrl_pb"
 	"github.com/hanzozt/zt/v2/controller/db"
 	"github.com/hanzozt/zt/v2/controller/event"
 	"github.com/hanzozt/zt/v2/controller/model"
 	"github.com/michaelquigley/pfxlog"
-	"go.etcd.io/bbolt"
 )
 
 const (
@@ -72,11 +71,11 @@ func NewBroker(ae *AppEnv, synchronizer RouterSyncStrategy) *Broker {
 		routerMsgBufferSize: 100,
 	}
 
-	broker.ae.GetStores().Session.AddEntityEventListenerF(broker.routerSyncStrategy.SessionDeleted, boltz.EntityDeletedAsync)
-	broker.ae.GetStores().ApiSession.AddEntityEventListenerF(broker.routerSyncStrategy.ApiSessionDeleted, boltz.EntityDeletedAsync)
+	broker.ae.GetStores().Session.AddEntityEventListenerF(broker.routerSyncStrategy.SessionDeleted, storage.EntityDeletedAsync)
+	broker.ae.GetStores().ApiSession.AddEntityEventListenerF(broker.routerSyncStrategy.ApiSessionDeleted, storage.EntityDeletedAsync)
 	broker.ae.GetStores().ApiSession.GetEventsEmitter().AddListener(db.EventFullyAuthenticated, broker.apiSessionFullyAuthenticated)
-	broker.ae.GetStores().ApiSessionCertificate.AddEntityEventListenerF(broker.apiSessionCertificateCreated, boltz.EntityCreatedAsync)
-	broker.ae.GetStores().ApiSessionCertificate.AddEntityEventListenerF(broker.apiSessionCertificateDeleted, boltz.EntityDeletedAsync)
+	broker.ae.GetStores().ApiSessionCertificate.AddEntityEventListenerF(broker.apiSessionCertificateCreated, storage.EntityCreatedAsync)
+	broker.ae.GetStores().ApiSessionCertificate.AddEntityEventListenerF(broker.apiSessionCertificateDeleted, storage.EntityDeletedAsync)
 
 	ae.HostController.GetNetwork().AddRouterPresenceHandler(broker)
 
@@ -193,14 +192,14 @@ func (broker *Broker) apiSessionCertificateDeleted(entity *db.ApiSessionCertific
 func (broker *Broker) apiSessionCertificateHandler(delete bool, apiSessionCert *db.ApiSessionCertificate) {
 	var apiSession *db.ApiSession
 	var err error
-	err = broker.ae.GetDb().View(func(tx *bbolt.Tx) error {
+	err = broker.ae.GetDb().View(func(tx storage.Tx) error {
 		apiSession, err = broker.ae.GetStores().ApiSession.LoadById(tx, apiSessionCert.ApiSessionId)
 		return err
 	})
 
 	if err != nil {
 		// If it's not found, it's because it was deleted, which is expected when the cert was deleted via session delete cascade
-		if !delete || !boltz.IsErrNotFoundErr(err) {
+		if !delete || !storage.IsErrNotFoundErr(err) {
 			pfxlog.Logger().WithError(err).Error("could not process API Session certificate event, failed to query for parent API Session")
 		}
 		return

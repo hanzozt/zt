@@ -18,10 +18,9 @@ package model
 
 import (
 	"github.com/hanzozt/foundation/v2/versions"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/controller/db"
 	"github.com/hanzozt/zt/v2/controller/models"
-	"go.etcd.io/bbolt"
 )
 
 type EdgeRouter struct {
@@ -47,10 +46,10 @@ func (self *EdgeRouter) GetName() string {
 	return self.Name
 }
 
-func (entity *EdgeRouter) toBoltEntityForCreate(*bbolt.Tx, Env) (*db.EdgeRouter, error) {
+func (entity *EdgeRouter) toBoltEntityForCreate(storage.Tx, Env) (*db.EdgeRouter, error) {
 	boltEntity := &db.EdgeRouter{
 		Router: db.Router{
-			BaseExtEntity: *boltz.NewExtEntity(entity.Id, entity.Tags),
+			BaseExtEntity: *storage.NewExtEntity(entity.Id, entity.Tags),
 			Name:          entity.Name,
 			Cost:          entity.Cost,
 			NoTraversal:   entity.NoTraversal,
@@ -66,10 +65,10 @@ func (entity *EdgeRouter) toBoltEntityForCreate(*bbolt.Tx, Env) (*db.EdgeRouter,
 	return boltEntity, nil
 }
 
-func (entity *EdgeRouter) toBoltEntityForUpdate(*bbolt.Tx, Env, boltz.FieldChecker) (*db.EdgeRouter, error) {
+func (entity *EdgeRouter) toBoltEntityForUpdate(storage.Tx, Env, storage.FieldChecker) (*db.EdgeRouter, error) {
 	return &db.EdgeRouter{
 		Router: db.Router{
-			BaseExtEntity: *boltz.NewExtEntity(entity.Id, entity.Tags),
+			BaseExtEntity: *storage.NewExtEntity(entity.Id, entity.Tags),
 			Name:          entity.Name,
 			Fingerprint:   entity.Fingerprint,
 			Cost:          entity.Cost,
@@ -87,7 +86,7 @@ func (entity *EdgeRouter) toBoltEntityForUpdate(*bbolt.Tx, Env, boltz.FieldCheck
 	}, nil
 }
 
-func (entity *EdgeRouter) fillFrom(_ Env, _ *bbolt.Tx, boltEdgeRouter *db.EdgeRouter) error {
+func (entity *EdgeRouter) fillFrom(_ Env, _ storage.Tx, boltEdgeRouter *db.EdgeRouter) error {
 	entity.FillCommon(boltEdgeRouter)
 	entity.Name = boltEdgeRouter.Name
 	entity.RoleAttributes = boltEdgeRouter.RoleAttributes

@@ -25,7 +25,7 @@ import (
 	"github.com/hanzozt/zt/v2/common/protobufs"
 	"github.com/hanzozt/foundation/v2/concurrenz"
 	"github.com/hanzozt/foundation/v2/goroutines"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/common/inspect"
 	"github.com/hanzozt/zt/v2/common/pb/ctrl_pb"
 	"github.com/hanzozt/zt/v2/controller/change"
@@ -72,7 +72,7 @@ func NewRouterMessaging(env model.Env, routerCommPool goroutines.Pool) *RouterMe
 		queuedTerminatorDeletes: map[string]struct{}{},
 	}
 
-	env.GetManagers().Terminator.GetStore().AddEntityEventListenerF(result.TerminatorCreated, boltz.EntityCreated)
+	env.GetManagers().Terminator.GetStore().AddEntityEventListenerF(result.TerminatorCreated, storage.EntityCreated)
 
 	return result
 }

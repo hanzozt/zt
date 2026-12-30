@@ -1,10 +1,10 @@
 package db
 
 import (
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 )
 
-func (stores *stores) migrateTerminatorIdentityFields(step *boltz.MigrationStep) {
+func (stores *stores) migrateTerminatorIdentityFields(step *storage.MigrationStep) {
 	terminatorIds, _, err := stores.terminator.QueryIds(step.Ctx.Tx(), "true")
 	step.SetError(err)
 

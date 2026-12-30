@@ -20,11 +20,10 @@ import (
 	"time"
 
 	nfpem "github.com/hanzozt/foundation/v2/pem"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/controller/apierror"
 	"github.com/hanzozt/zt/v2/controller/db"
 	"github.com/hanzozt/zt/v2/controller/models"
-	"go.etcd.io/bbolt"
 )
 
 type ExternalJwtSigner struct {
@@ -56,7 +55,7 @@ type ExternalJwtSigner struct {
 
 func (entity *ExternalJwtSigner) toBoltEntity() (*db.ExternalJwtSigner, error) {
 	signer := &db.ExternalJwtSigner{
-		BaseExtEntity:                 *boltz.NewExtEntity(entity.Id, entity.Tags),
+		BaseExtEntity:                 *storage.NewExtEntity(entity.Id, entity.Tags),
 		Name:                          entity.Name,
 		CertPem:                       entity.CertPem,
 		JwksEndpoint:                  entity.JwksEndpoint,
@@ -95,15 +94,15 @@ func (entity *ExternalJwtSigner) toBoltEntity() (*db.ExternalJwtSigner, error) {
 	return signer, nil
 }
 
-func (entity *ExternalJwtSigner) toBoltEntityForCreate(*bbolt.Tx, Env) (*db.ExternalJwtSigner, error) {
+func (entity *ExternalJwtSigner) toBoltEntityForCreate(storage.Tx, Env) (*db.ExternalJwtSigner, error) {
 	return entity.toBoltEntity()
 }
 
-func (entity *ExternalJwtSigner) toBoltEntityForUpdate(*bbolt.Tx, Env, boltz.FieldChecker) (*db.ExternalJwtSigner, error) {
+func (entity *ExternalJwtSigner) toBoltEntityForUpdate(storage.Tx, Env, storage.FieldChecker) (*db.ExternalJwtSigner, error) {
 	return entity.toBoltEntity()
 }
 
-func (entity *ExternalJwtSigner) fillFrom(_ Env, _ *bbolt.Tx, boltExternalJwtSigner *db.ExternalJwtSigner) error {
+func (entity *ExternalJwtSigner) fillFrom(_ Env, _ storage.Tx, boltExternalJwtSigner *db.ExternalJwtSigner) error {
 	entity.FillCommon(boltExternalJwtSigner)
 	entity.Name = boltExternalJwtSigner.Name
 	entity.CommonName = boltExternalJwtSigner.CommonName

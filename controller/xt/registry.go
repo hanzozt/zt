@@ -20,7 +20,7 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 )
 
 func init() {
@@ -68,7 +68,7 @@ func (registry *defaultRegistry) GetStrategy(name string) (Strategy, error) {
 
 		factory := registry.factories.get(name)
 		if factory == nil {
-			return nil, boltz.NewNotFoundError("terminatorStrategy", "name", name)
+			return nil, storage.NewNotFoundError("terminatorStrategy", "name", name)
 		}
 
 		result = factory.NewStrategy()

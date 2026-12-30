@@ -21,10 +21,9 @@ import (
 	"time"
 
 	"github.com/hanzozt/foundation/v2/errorz"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/controller/db"
 	"github.com/hanzozt/zt/v2/controller/models"
-	"go.etcd.io/bbolt"
 )
 
 type EdgeService struct {
@@ -37,14 +36,14 @@ type EdgeService struct {
 	EncryptionRequired bool          `json:"encryptionRequired"`
 }
 
-func (entity *EdgeService) toBoltEntity(tx *bbolt.Tx, env Env) (*db.EdgeService, error) {
+func (entity *EdgeService) toBoltEntity(tx storage.Tx, env Env) (*db.EdgeService, error) {
 	if err := entity.validateConfigs(tx, env); err != nil {
 		return nil, err
 	}
 
 	edgeService := &db.EdgeService{
 		Service: db.Service{
-			BaseExtEntity:      *boltz.NewExtEntity(entity.Id, entity.Tags),
+			BaseExtEntity:      *storage.NewExtEntity(entity.Id, entity.Tags),
 			Name:               entity.Name,
 			MaxIdleTime:        entity.MaxIdleTime,
 			TerminatorStrategy: entity.TerminatorStrategy,
@@ -56,11 +55,11 @@ func (entity *EdgeService) toBoltEntity(tx *bbolt.Tx, env Env) (*db.EdgeService,
 	return edgeService, nil
 }
 
-func (entity *EdgeService) toBoltEntityForCreate(tx *bbolt.Tx, env Env) (*db.EdgeService, error) {
+func (entity *EdgeService) toBoltEntityForCreate(tx storage.Tx, env Env) (*db.EdgeService, error) {
 	return entity.toBoltEntity(tx, env)
 }
 
-func (entity *EdgeService) validateConfigs(tx *bbolt.Tx, env Env) error {
+func (entity *EdgeService) validateConfigs(tx storage.Tx, env Env) error {
 	// only need to check for config type conflicts if there is more than 1 config
 	if len(entity.Configs) < 2 {
 		return nil
@@ -71,7 +70,7 @@ func (entity *EdgeService) validateConfigs(tx *bbolt.Tx, env Env) error {
 	for _, id := range entity.Configs {
 		config, _ := configStore.LoadById(tx, id)
 		if config == nil {
-			return boltz.NewNotFoundError(db.EntityTypeConfigs, "id", id)
+			return storage.NewNotFoundError(db.EntityTypeConfigs, "id", id)
 		}
 		conflictConfig, found := typeMap[config.TypeId]
 		if found {
@@ -88,11 +87,11 @@ func (entity *EdgeService) validateConfigs(tx *bbolt.Tx, env Env) error {
 	return nil
 }
 
-func (entity *EdgeService) toBoltEntityForUpdate(tx *bbolt.Tx, env Env, _ boltz.FieldChecker) (*db.EdgeService, error) {
+func (entity *EdgeService) toBoltEntityForUpdate(tx storage.Tx, env Env, _ storage.FieldChecker) (*db.EdgeService, error) {
 	return entity.toBoltEntity(tx, env)
 }
 
-func (entity *EdgeService) fillFrom(_ Env, _ *bbolt.Tx, boltService *db.EdgeService) error {
+func (entity *EdgeService) fillFrom(_ Env, _ storage.Tx, boltService *db.EdgeService) error {
 	entity.FillCommon(boltService)
 	entity.Name = boltService.Name
 	entity.TerminatorStrategy = boltService.TerminatorStrategy
@@ -114,15 +113,15 @@ type ServiceDetail struct {
 	EncryptionRequired bool                              `json:"encryptionRequired"`
 }
 
-func (entity *ServiceDetail) toBoltEntityForCreate(*bbolt.Tx, Env) (*db.EdgeService, error) {
+func (entity *ServiceDetail) toBoltEntityForCreate(storage.Tx, Env) (*db.EdgeService, error) {
 	panic("should never be called")
 }
 
-func (entity *ServiceDetail) toBoltEntityForUpdate(*bbolt.Tx, Env, boltz.FieldChecker) (*db.EdgeService, error) {
+func (entity *ServiceDetail) toBoltEntityForUpdate(storage.Tx, Env, storage.FieldChecker) (*db.EdgeService, error) {
 	panic("should never be called")
 }
 
-func (entity *ServiceDetail) fillFrom(_ Env, _ *bbolt.Tx, boltService *db.EdgeService) error {
+func (entity *ServiceDetail) fillFrom(_ Env, _ storage.Tx, boltService *db.EdgeService) error {
 	entity.FillCommon(boltService)
 	entity.MaxIdleTime = boltService.MaxIdleTime
 	entity.Name = boltService.Name

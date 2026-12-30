@@ -17,6 +17,7 @@
 package model
 
 import (
+	"github.com/hanzozt/storage"
 	"crypto/x509"
 	"fmt"
 	"net/url"
@@ -28,7 +29,6 @@ import (
 	"github.com/hanzozt/zt/v2/controller/change"
 	"github.com/hanzozt/zt/v2/controller/db"
 	"github.com/hanzozt/zt/v2/controller/models"
-	"go.etcd.io/bbolt"
 )
 
 func NewApiSessionCertificateManager(env Env) *ApiSessionCertificateManager {
@@ -129,7 +129,7 @@ func (self *ApiSessionCertificateManager) Delete(id string, ctx *change.Context)
 	return self.deleteEntity(id, ctx)
 }
 
-func (self *ApiSessionCertificateManager) Query(tx *bbolt.Tx, query string) (*ApiSessionCertificateListResult, error) {
+func (self *ApiSessionCertificateManager) Query(tx storage.Tx, query string) (*ApiSessionCertificateListResult, error) {
 	result := &ApiSessionCertificateListResult{manager: self}
 	err := self.ListWithTx(tx, query, result.collect)
 	if err != nil {
@@ -138,7 +138,7 @@ func (self *ApiSessionCertificateManager) Query(tx *bbolt.Tx, query string) (*Ap
 	return result, nil
 }
 
-func (self *ApiSessionCertificateManager) ReadByApiSessionId(tx *bbolt.Tx, apiSessionId string) ([]*ApiSessionCertificate, error) {
+func (self *ApiSessionCertificateManager) ReadByApiSessionId(tx storage.Tx, apiSessionId string) ([]*ApiSessionCertificate, error) {
 	var result []*ApiSessionCertificate
 
 	certIds := self.env.GetStores().ApiSession.GetRelatedEntitiesIdList(tx, apiSessionId, db.EntityTypeApiSessionCertificates)
@@ -159,7 +159,7 @@ type ApiSessionCertificateListResult struct {
 	models.QueryMetaData
 }
 
-func (result *ApiSessionCertificateListResult) collect(tx *bbolt.Tx, ids []string, queryMetaData *models.QueryMetaData) error {
+func (result *ApiSessionCertificateListResult) collect(tx storage.Tx, ids []string, queryMetaData *models.QueryMetaData) error {
 	result.QueryMetaData = *queryMetaData
 	for _, key := range ids {
 		ApiSessionCertificate, err := result.manager.readInTx(tx, key)

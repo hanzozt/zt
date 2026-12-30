@@ -21,10 +21,9 @@ import (
 
 	"github.com/hanzozt/foundation/v2/errorz"
 	"github.com/hanzozt/sdk-golang/zt"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/controller/db"
 	"github.com/hanzozt/zt/v2/controller/models"
-	"go.etcd.io/bbolt"
 )
 
 type EnvInfo struct {
@@ -101,10 +100,10 @@ type Identity struct {
 	Permissions                []string
 }
 
-func (entity *Identity) toBoltEntityForCreate(_ *bbolt.Tx, env Env) (*db.Identity, error) {
+func (entity *Identity) toBoltEntityForCreate(_ storage.Tx, env Env) (*db.Identity, error) {
 	identityType, err := env.GetManagers().IdentityType.ReadByIdOrName(entity.IdentityTypeId)
 
-	if err != nil && !boltz.IsErrNotFoundErr(err) {
+	if err != nil && !storage.IsErrNotFoundErr(err) {
 		return nil, err
 	}
 
@@ -123,7 +122,7 @@ func (entity *Identity) toBoltEntityForCreate(_ *bbolt.Tx, env Env) (*db.Identit
 	entity.IdentityTypeId = identityType.Id
 
 	boltEntity := &db.Identity{
-		BaseExtEntity:             *boltz.NewExtEntity(entity.Id, entity.Tags),
+		BaseExtEntity:             *storage.NewExtEntity(entity.Id, entity.Tags),
 		Name:                      entity.Name,
 		IdentityTypeId:            entity.IdentityTypeId,
 		AuthPolicyId:              entity.AuthPolicyId,
@@ -217,11 +216,11 @@ func fillPersistenceInfo(identity *db.Identity, envInfo *EnvInfo, sdkInfo *SdkIn
 	}
 }
 
-func (entity *Identity) toBoltEntityForUpdate(tx *bbolt.Tx, env Env, checker boltz.FieldChecker) (*db.Identity, error) {
+func (entity *Identity) toBoltEntityForUpdate(tx storage.Tx, env Env, checker storage.FieldChecker) (*db.Identity, error) {
 	if checker == nil || checker.IsUpdated("type") {
 		identityType, err := env.GetManagers().IdentityType.ReadByIdOrName(entity.IdentityTypeId)
 
-		if err != nil && !boltz.IsErrNotFoundErr(err) {
+		if err != nil && !storage.IsErrNotFoundErr(err) {
 			return nil, err
 		}
 
@@ -239,7 +238,7 @@ func (entity *Identity) toBoltEntityForUpdate(tx *bbolt.Tx, env Env, checker bol
 		Name:                      entity.Name,
 		IdentityTypeId:            entity.IdentityTypeId,
 		AuthPolicyId:              entity.AuthPolicyId,
-		BaseExtEntity:             *boltz.NewExtEntity(entity.Id, entity.Tags),
+		BaseExtEntity:             *storage.NewExtEntity(entity.Id, entity.Tags),
 		RoleAttributes:            entity.RoleAttributes,
 		DefaultHostingPrecedence:  entity.DefaultHostingPrecedence,
 		DefaultHostingCost:        entity.DefaultHostingCost,
@@ -278,7 +277,7 @@ func (entity *Identity) toBoltEntityForUpdate(tx *bbolt.Tx, env Env, checker bol
 	return boltEntity, nil
 }
 
-func (entity *Identity) fillFrom(env Env, _ *bbolt.Tx, boltIdentity *db.Identity) error {
+func (entity *Identity) fillFrom(env Env, _ storage.Tx, boltIdentity *db.Identity) error {
 	entity.FillCommon(boltIdentity)
 	entity.Name = boltIdentity.Name
 	entity.IdentityTypeId = boltIdentity.IdentityTypeId

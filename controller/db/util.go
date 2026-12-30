@@ -22,7 +22,7 @@ import (
 
 	"github.com/hanzozt/foundation/v2/errorz"
 	"github.com/hanzozt/foundation/v2/stringz"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/pkg/errors"
 )
 
@@ -67,7 +67,7 @@ func splitRolesAndIds(values []string) ([]string, []string, error) {
 	return roles, ids, nil
 }
 
-func FieldValuesToIds(new []boltz.FieldTypeAndValue) []string {
+func FieldValuesToIds(new []storage.FieldTypeAndValue) []string {
 	var entityRoles []string
 	for _, fv := range new {
 		entityRoles = append(entityRoles, string(fv.Value))

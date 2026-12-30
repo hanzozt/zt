@@ -3,11 +3,11 @@
 
 // Package quasarha integrates the Hanzo ZT controller natively with hanzod's
 // Quasar HA control plane:
-//   - Fenced leader election & StateLedger visibility via hanzod `/v1/ha/leases`
-//   - Linearizable, atomic BoltDB snapshot replication over hanzod's Pure-PQ
-//     mTLS 1.3 (ML-KEM-1024 + FIPS 204 ML-DSA-65) Quasar ZAP coordination port
-//   - Fail-closed demotion on lease fencing or quorum loss (zero split-brain,
-//     zero Raft, zero external sidecars or sync cron jobs).
+//   - Fenced leader election via hanzod Pure-PQ binary ZAP (0x40..0x45 on :9182)
+//   - Linearizable, chunked pure-binary ZapDB snapshot replication (HZQ2 + zstd)
+//     over hanzod's Pure-PQ mTLS 1.3 (ML-KEM-1024 + FIPS 204 ML-DSA-65) ZAP port
+//   - Fail-closed demotion on lease fencing or quorum loss (zero BoltDB, zero
+//     JSON/base64 snapshot framing, zero Raft, zero external sidecars).
 package quasarha
 
 import (
@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -27,32 +28,39 @@ const (
 	DefaultQuasarTLSDir     = "/etc/hanzo/pq-zap-tls"
 	DefaultQuasarServerName = "hanzo-pq-zap.internal"
 
-	DefaultLeaseTTL         = 30 * time.Second
-	DefaultRenewInterval    = 6 * time.Second
-	DefaultAcquireInterval  = 1 * time.Second
-	DefaultSnapshotInterval = 30 * time.Second
-	DefaultRPCTimeout       = 8 * time.Second
-	DefaultSilence          = 2 * time.Minute
+	DefaultLeaseTTL           = 30 * time.Second
+	DefaultRenewInterval      = 6 * time.Second
+	DefaultAcquireInterval    = 1 * time.Second
+	DefaultSnapshotInterval   = 2 * time.Minute
+	DefaultSnapshotChunkBytes = 128 * 1024
+	DefaultSnapshotChunkDelay = 50 * time.Millisecond
+	DefaultRPCTimeout         = 8 * time.Second
+	DefaultSilence            = 2 * time.Minute
+
+	minSnapshotChunkBytes = 16 * 1024
+	maxSnapshotChunkBytes = 256 * 1024
 )
 
 // Config configures native hanzod Quasar HA for the ZT controller.
 type Config struct {
-	Endpoints        []string
-	Token            string
-	TokenFile        string
-	LeaseKey         string
-	Service          string
-	NodeID           string
-	NodeAddr         string
-	QuasarZAPAddr    string
-	QuasarTLSDir     string
-	QuasarServerName string
-	SnapshotPath     string
-	LeaseTTL         time.Duration
-	RenewInterval    time.Duration
-	AcquireInterval  time.Duration
-	SnapshotInterval time.Duration
-	RPCTimeout       time.Duration
+	Endpoints             []string
+	Token                 string
+	TokenFile             string
+	LeaseKey              string
+	Service               string
+	NodeID                string
+	NodeAddr              string
+	QuasarZAPAddr         string
+	QuasarTLSDir          string
+	QuasarServerName      string
+	SnapshotPath          string
+	LeaseTTL              time.Duration
+	RenewInterval         time.Duration
+	AcquireInterval       time.Duration
+	SnapshotInterval      time.Duration
+	SnapshotMaxChunkBytes int
+	SnapshotChunkDelay    time.Duration
+	RPCTimeout            time.Duration
 
 	// Probe reports whether the controller on this node answers. A leader whose
 	// controller fails it for Silence, counted from winning the lease or from its
@@ -104,23 +112,25 @@ func ConfigFromEnv() (Config, error) {
 	}
 
 	cfg := Config{
-		Endpoints:        eps,
-		Token:            strings.TrimSpace(os.Getenv("HA_TOKEN")),
-		TokenFile:        strings.TrimSpace(os.Getenv("HA_TOKEN_FILE")),
-		LeaseKey:         envOrDefault("HA_LEASE_KEY", DefaultLeaseKey),
-		Service:          envOrDefault("HA_SERVICE", DefaultService),
-		NodeID:           nodeID,
-		NodeAddr:         nodeAddr,
-		QuasarZAPAddr:    envOrDefault("HA_QUASAR_ZAP_ADDR", DefaultQuasarZAPAddr),
-		QuasarTLSDir:     envOrDefault("HA_QUASAR_TLS_DIR", DefaultQuasarTLSDir),
-		QuasarServerName: envOrDefault("HA_QUASAR_TLS_SERVER_NAME", DefaultQuasarServerName),
-		SnapshotPath:     envOrDefault("HA_SNAPSHOT_PATH", DefaultSnapshotPath),
-		LeaseTTL:         envDurationOrDefault("HA_LEASE_TTL", DefaultLeaseTTL),
-		RenewInterval:    envDurationOrDefault("HA_RENEW_INTERVAL", DefaultRenewInterval),
-		AcquireInterval:  envDurationOrDefault("HA_ACQUIRE_INTERVAL", DefaultAcquireInterval),
-		SnapshotInterval: envDurationOrDefault("HA_SNAPSHOT_INTERVAL", DefaultSnapshotInterval),
-		RPCTimeout:       envDurationOrDefault("HA_RPC_TIMEOUT", DefaultRPCTimeout),
-		Silence:          envDurationOrDefault("HA_SILENCE", DefaultSilence),
+		Endpoints:             eps,
+		Token:                 strings.TrimSpace(os.Getenv("HA_TOKEN")),
+		TokenFile:             strings.TrimSpace(os.Getenv("HA_TOKEN_FILE")),
+		LeaseKey:              envOrDefault("HA_LEASE_KEY", DefaultLeaseKey),
+		Service:               envOrDefault("HA_SERVICE", DefaultService),
+		NodeID:                nodeID,
+		NodeAddr:              nodeAddr,
+		QuasarZAPAddr:         envOrDefault("HA_QUASAR_ZAP_ADDR", DefaultQuasarZAPAddr),
+		QuasarTLSDir:          envOrDefault("HA_QUASAR_TLS_DIR", DefaultQuasarTLSDir),
+		QuasarServerName:      envOrDefault("HA_QUASAR_TLS_SERVER_NAME", DefaultQuasarServerName),
+		SnapshotPath:          envOrDefault("HA_SNAPSHOT_PATH", DefaultSnapshotPath),
+		LeaseTTL:              envDurationOrDefault("HA_LEASE_TTL", DefaultLeaseTTL),
+		RenewInterval:         envDurationOrDefault("HA_RENEW_INTERVAL", DefaultRenewInterval),
+		AcquireInterval:       envDurationOrDefault("HA_ACQUIRE_INTERVAL", DefaultAcquireInterval),
+		SnapshotInterval:      envDurationOrDefault("HA_SNAPSHOT_INTERVAL", DefaultSnapshotInterval),
+		SnapshotMaxChunkBytes: clampChunkBytes(envIntOrDefault("HA_SNAPSHOT_CHUNK_BYTES", DefaultSnapshotChunkBytes)),
+		SnapshotChunkDelay:    envDurationOrDefault("HA_SNAPSHOT_CHUNK_DELAY", DefaultSnapshotChunkDelay),
+		RPCTimeout:            envDurationOrDefault("HA_RPC_TIMEOUT", DefaultRPCTimeout),
+		Silence:               envDurationOrDefault("HA_SILENCE", DefaultSilence),
 	}
 
 	if cfg.RenewInterval >= cfg.LeaseTTL {
@@ -132,7 +142,7 @@ func ConfigFromEnv() (Config, error) {
 	return cfg, nil
 }
 
-// storeAddrs lists where the snapshot store is reached: this node's own hanzod,
+// storeAddrs lists where the binary ZAP store is reached: this node's own hanzod,
 // then the members that answer for the lease.
 func (c Config) storeAddrs() []string {
 	var raw []string
@@ -149,6 +159,19 @@ func (c Config) storeAddrs() []string {
 		}
 	}
 	return addrs
+}
+
+func clampChunkBytes(n int) int {
+	if n <= 0 {
+		return DefaultSnapshotChunkBytes
+	}
+	if n < minSnapshotChunkBytes {
+		return minSnapshotChunkBytes
+	}
+	if n > maxSnapshotChunkBytes {
+		return maxSnapshotChunkBytes
+	}
+	return n
 }
 
 func envOrDefault(key, def string) string {
@@ -168,4 +191,16 @@ func envDurationOrDefault(key string, def time.Duration) time.Duration {
 		return def
 	}
 	return d
+}
+
+func envIntOrDefault(key string, def int) int {
+	raw := strings.TrimSpace(os.Getenv(key))
+	if raw == "" {
+		return def
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n <= 0 {
+		return def
+	}
+	return n
 }

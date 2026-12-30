@@ -18,12 +18,11 @@ package model
 
 import (
 	"github.com/hanzozt/foundation/v2/errorz"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/controller/apierror"
 	"github.com/hanzozt/zt/v2/controller/db"
 	"github.com/hanzozt/zt/v2/controller/models"
 	"github.com/xeipuuv/gojsonschema"
-	"go.etcd.io/bbolt"
 )
 
 type Config struct {
@@ -33,7 +32,7 @@ type Config struct {
 	Data   map[string]interface{}
 }
 
-func (entity *Config) toBoltEntity(tx *bbolt.Tx, env Env) (*db.Config, error) {
+func (entity *Config) toBoltEntity(tx storage.Tx, env Env) (*db.Config, error) {
 	if entity.TypeId != "" {
 		providedType := entity.TypeId
 		configTypeStore := env.GetStores().ConfigType
@@ -66,25 +65,25 @@ func (entity *Config) toBoltEntity(tx *bbolt.Tx, env Env) (*db.Config, error) {
 	}
 
 	return &db.Config{
-		BaseExtEntity: *boltz.NewExtEntity(entity.Id, entity.Tags),
+		BaseExtEntity: *storage.NewExtEntity(entity.Id, entity.Tags),
 		Name:          entity.Name,
 		TypeId:        entity.TypeId,
 		Data:          entity.Data,
 	}, nil
 }
 
-func (entity *Config) toBoltEntityForCreate(tx *bbolt.Tx, env Env) (*db.Config, error) {
+func (entity *Config) toBoltEntityForCreate(tx storage.Tx, env Env) (*db.Config, error) {
 	if entity.TypeId == "" {
 		return nil, errorz.NewFieldError("config type must be specified", db.FieldConfigType, entity.TypeId)
 	}
 	return entity.toBoltEntity(tx, env)
 }
 
-func (entity *Config) toBoltEntityForUpdate(tx *bbolt.Tx, env Env, _ boltz.FieldChecker) (*db.Config, error) {
+func (entity *Config) toBoltEntityForUpdate(tx storage.Tx, env Env, _ storage.FieldChecker) (*db.Config, error) {
 	return entity.toBoltEntity(tx, env)
 }
 
-func (entity *Config) fillFrom(_ Env, _ *bbolt.Tx, boltConfig *db.Config) error {
+func (entity *Config) fillFrom(_ Env, _ storage.Tx, boltConfig *db.Config) error {
 	entity.FillCommon(boltConfig)
 	entity.Name = boltConfig.Name
 	entity.TypeId = boltConfig.TypeId

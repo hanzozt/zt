@@ -21,7 +21,7 @@ import (
 	"time"
 
 	"github.com/hanzozt/identity"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/storage/objectz"
 	"github.com/hanzozt/zt/v2/common/datastructures"
 	"github.com/hanzozt/zt/v2/common/logcontext"
@@ -140,7 +140,7 @@ func (self *CircuitManager) Get(id string) (*Circuit, bool) {
 func (self *CircuitManager) BaseLoad(id string) (*Circuit, error) {
 	entity, found := self.Get(id)
 	if !found {
-		return nil, boltz.NewNotFoundError("circuit", "id", id)
+		return nil, storage.NewNotFoundError("circuit", "id", id)
 	}
 	return entity, nil
 }

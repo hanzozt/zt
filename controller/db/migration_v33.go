@@ -18,12 +18,12 @@ package db
 
 import (
 	"github.com/hanzozt/storage/ast"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 )
 
-func (m *Migrations) migrateIdentityTypesToDefault(step *boltz.MigrationStep) {
+func (m *Migrations) migrateIdentityTypesToDefault(step *storage.MigrationStep) {
 	step.SetError(m.stores.IdentityType.Create(step.Ctx, &IdentityType{
-		BaseExtEntity: *boltz.NewExtEntity(DefaultIdentityType, nil),
+		BaseExtEntity: *storage.NewExtEntity(DefaultIdentityType, nil),
 		Name:          DefaultIdentityType,
 	}))
 
@@ -33,7 +33,7 @@ func (m *Migrations) migrateIdentityTypesToDefault(step *boltz.MigrationStep) {
 		if identityEntity, err := m.stores.Identity.LoadById(step.Ctx.Tx(), id); !step.SetError(err) {
 			if identityEntity.IdentityTypeId != RouterIdentityType {
 				identityEntity.IdentityTypeId = DefaultIdentityType
-				err = m.stores.Identity.Update(step.Ctx, identityEntity, boltz.MapFieldChecker{
+				err = m.stores.Identity.Update(step.Ctx, identityEntity, storage.MapFieldChecker{
 					FieldIdentityType: struct{}{},
 					"identityTypeId":  struct{}{},
 				})

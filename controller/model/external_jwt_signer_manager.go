@@ -18,7 +18,7 @@ package model
 
 import (
 	"github.com/hanzozt/storage/ast"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/common/pb/edge_cmd_pb"
 	"github.com/hanzozt/zt/v2/controller/change"
 	"github.com/hanzozt/zt/v2/controller/command"
@@ -53,7 +53,7 @@ func (self *ExternalJwtSignerManager) Create(entity *ExternalJwtSigner, ctx *cha
 	return DispatchCreate[*ExternalJwtSigner](self, entity, ctx)
 }
 
-func (self *ExternalJwtSignerManager) ApplyCreate(cmd *command.CreateEntityCommand[*ExternalJwtSigner], ctx boltz.MutateContext) error {
+func (self *ExternalJwtSignerManager) ApplyCreate(cmd *command.CreateEntityCommand[*ExternalJwtSigner], ctx storage.MutateContext) error {
 	_, err := self.createEntity(cmd.Entity, ctx)
 	return err
 }
@@ -62,7 +62,7 @@ func (self *ExternalJwtSignerManager) Update(entity *ExternalJwtSigner, checker 
 	return DispatchUpdate[*ExternalJwtSigner](self, entity, checker, ctx)
 }
 
-func (self *ExternalJwtSignerManager) ApplyUpdate(cmd *command.UpdateEntityCommand[*ExternalJwtSigner], ctx boltz.MutateContext) error {
+func (self *ExternalJwtSignerManager) ApplyUpdate(cmd *command.UpdateEntityCommand[*ExternalJwtSigner], ctx storage.MutateContext) error {
 	return self.updateEntity(cmd.Entity, cmd.UpdatedFields, ctx)
 }
 

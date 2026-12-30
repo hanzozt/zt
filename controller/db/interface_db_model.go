@@ -21,7 +21,7 @@ import (
 	"fmt"
 	"net"
 
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 )
 
 const (
@@ -98,7 +98,7 @@ func (self *Interface) toBoltMap() map[string]any {
 	return result
 }
 
-func (self *Interface) FillEntity(bucket *boltz.TypedBucket) {
+func (self *Interface) FillEntity(bucket *storage.TypedBucket) {
 	self.Name = bucket.GetStringOrError(FieldName)
 	self.HardwareAddress = bucket.GetStringOrError(FieldInterfaceHardwareAddress)
 	self.MTU = bucket.GetInt64WithDefault(FieldInterfaceMtu, 0)
@@ -110,10 +110,10 @@ func (self *Interface) FillEntity(bucket *boltz.TypedBucket) {
 	}
 }
 
-func loadInterfaces(bucket *boltz.TypedBucket) []*Interface {
+func loadInterfaces(bucket *storage.TypedBucket) []*Interface {
 	var result []*Interface
 	if interfacesBucket := bucket.GetBucket(FieldInterfaces); interfacesBucket != nil {
-		err := interfacesBucket.ForEachTypedBucket(func(_ string, intfBucket *boltz.TypedBucket) error {
+		err := interfacesBucket.ForEachTypedBucket(func(_ string, intfBucket *storage.TypedBucket) error {
 			intf := &Interface{}
 			intf.FillEntity(intfBucket)
 			result = append(result, intf)
@@ -127,7 +127,7 @@ func loadInterfaces(bucket *boltz.TypedBucket) []*Interface {
 	return result
 }
 
-func storeInterfaces(interfaces []*Interface, ctx *boltz.PersistContext) {
+func storeInterfaces(interfaces []*Interface, ctx *storage.PersistContext) {
 	if ctx.ProceedWithSet(FieldInterfaces) {
 		m := map[string]any{}
 		for idx, v := range interfaces {

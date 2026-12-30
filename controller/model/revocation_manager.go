@@ -17,7 +17,7 @@
 package model
 
 import (
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/common/pb/edge_cmd_pb"
 	"github.com/hanzozt/zt/v2/controller/change"
 	"github.com/hanzozt/zt/v2/controller/command"
@@ -42,7 +42,7 @@ type RevocationManager struct {
 	baseEntityManager[*Revocation, *db.Revocation]
 }
 
-func (self *RevocationManager) ApplyUpdate(_ *command.UpdateEntityCommand[*Revocation], ctx boltz.MutateContext) error {
+func (self *RevocationManager) ApplyUpdate(_ *command.UpdateEntityCommand[*Revocation], ctx storage.MutateContext) error {
 	return errors.New("unsupported")
 }
 
@@ -50,7 +50,7 @@ func (self *RevocationManager) Create(entity *Revocation, ctx *change.Context) e
 	return DispatchCreate[*Revocation](self, entity, ctx)
 }
 
-func (self *RevocationManager) ApplyCreate(cmd *command.CreateEntityCommand[*Revocation], ctx boltz.MutateContext) error {
+func (self *RevocationManager) ApplyCreate(cmd *command.CreateEntityCommand[*Revocation], ctx storage.MutateContext) error {
 	_, err := self.createEntity(cmd.Entity, ctx)
 	return err
 }

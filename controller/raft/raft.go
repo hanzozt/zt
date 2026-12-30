@@ -37,7 +37,7 @@ import (
 	"github.com/hanzozt/foundation/v2/versions"
 	"github.com/hanzozt/identity"
 	"github.com/hanzozt/metrics"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/common/pb/cmd_pb"
 	"github.com/hanzozt/zt/v2/controller/apierror"
 	"github.com/hanzozt/zt/v2/controller/change"
@@ -49,7 +49,6 @@ import (
 	"github.com/hanzozt/zt/v2/controller/peermsg"
 	"github.com/hanzozt/zt/v2/controller/raft/mesh"
 	"github.com/hashicorp/raft"
-	raftboltdb "github.com/hashicorp/raft-boltdb/v2"
 	"github.com/michaelquigley/pfxlog"
 	"github.com/mitchellh/mapstructure"
 	"github.com/sirupsen/logrus"
@@ -144,7 +143,7 @@ type Controller struct {
 	Mesh                       mesh.Mesh
 	Raft                       *raft.Raft
 	Fsm                        *BoltDbFsm
-	raftStore                  *raftboltdb.BoltStore
+	raftStore                  *ZapRaftStore
 	bootstrapped               atomic.Bool
 	clusterLock                sync.Mutex
 	closeNotify                <-chan struct{}
@@ -191,7 +190,7 @@ func (self *Controller) GetListenerHeaders() map[int32][]byte {
 }
 
 func (self *Controller) initErrorMappers() {
-	self.errorMappers[fmt.Sprintf("%T", &boltz.RecordNotFoundError{})] = self.parseBoltzNotFoundError
+	self.errorMappers[fmt.Sprintf("%T", &storage.RecordNotFoundError{})] = self.parseBoltzNotFoundError
 	self.errorMappers[fmt.Sprintf("%T", &errorz.FieldError{})] = self.parseFieldError
 }
 
@@ -233,7 +232,7 @@ func (self *Controller) ConfigureMeshHandlers(bindHandler channel.BindHandler) {
 }
 
 // GetDb returns the DB instance
-func (self *Controller) GetDb() boltz.Db {
+func (self *Controller) GetDb() storage.Db {
 	return self.Fsm.GetDb()
 }
 
@@ -452,7 +451,7 @@ func (self *Controller) parseFieldError(m map[string]any) error {
 }
 
 func (self *Controller) parseBoltzNotFoundError(m map[string]any) error {
-	result := &boltz.RecordNotFoundError{}
+	result := &storage.RecordNotFoundError{}
 	err := mapstructure.Decode(m, result)
 	if err != nil {
 		var errList []error
@@ -595,12 +594,12 @@ func (self *Controller) Init() error {
 	conf.NoSnapshotRestoreOnStart = true
 	self.Configure(raftConfig, conf)
 
-	// Create the log store and stable store.
-	raftBoltFile := path.Join(raftConfig.DataDir, "raft.db")
+	// Create the log store and stable store backed natively by ZapDB.
+	raftZapDir := path.Join(raftConfig.DataDir, "raft.zap")
 	var err error
-	self.raftStore, err = raftboltdb.NewBoltStore(raftBoltFile)
+	self.raftStore, err = NewZapRaftStore(raftZapDir)
 	if err != nil {
-		logrus.WithError(err).Error("failed to initialize raft bolt storage")
+		logrus.WithError(err).Error("failed to initialize raft zapdb storage")
 		return err
 	}
 
@@ -1015,9 +1014,9 @@ type InitClusterIdCmd struct {
 	raftController *Controller
 }
 
-func (self *InitClusterIdCmd) Apply(ctx boltz.MutateContext) error {
+func (self *InitClusterIdCmd) Apply(ctx storage.MutateContext) error {
 	self.raftController.clusterId.Store(self.ClusterId)
-	_, err := self.raftController.Fsm.GetDb().GetTimelineId(boltz.TimelineModeForceReset, func() (string, error) {
+	_, err := self.raftController.Fsm.GetDb().GetTimelineId(storage.TimelineModeForceReset, func() (string, error) {
 		return self.TimelineId, nil
 	})
 	if err != nil {

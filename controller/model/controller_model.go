@@ -20,10 +20,9 @@ import (
 	"sort"
 	"time"
 
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/controller/db"
 	"github.com/hanzozt/zt/v2/controller/models"
-	"go.etcd.io/bbolt"
 )
 
 type Controller struct {
@@ -91,9 +90,9 @@ type ApiAddress struct {
 	Version string `json:"version"`
 }
 
-func (entity *Controller) toBoltEntity(tx *bbolt.Tx, env Env) (*db.Controller, error) {
+func (entity *Controller) toBoltEntity(tx storage.Tx, env Env) (*db.Controller, error) {
 	boltEntity := &db.Controller{
-		BaseExtEntity: *boltz.NewExtEntity(entity.Id, entity.Tags),
+		BaseExtEntity: *storage.NewExtEntity(entity.Id, entity.Tags),
 		Name:          entity.Name,
 		CtrlAddress:   entity.CtrlAddress,
 		CertPem:       entity.CertPem,
@@ -116,15 +115,15 @@ func (entity *Controller) toBoltEntity(tx *bbolt.Tx, env Env) (*db.Controller, e
 	return boltEntity, nil
 }
 
-func (entity *Controller) toBoltEntityForCreate(tx *bbolt.Tx, env Env) (*db.Controller, error) {
+func (entity *Controller) toBoltEntityForCreate(tx storage.Tx, env Env) (*db.Controller, error) {
 	return entity.toBoltEntity(tx, env)
 }
 
-func (entity *Controller) toBoltEntityForUpdate(tx *bbolt.Tx, env Env, _ boltz.FieldChecker) (*db.Controller, error) {
+func (entity *Controller) toBoltEntityForUpdate(tx storage.Tx, env Env, _ storage.FieldChecker) (*db.Controller, error) {
 	return entity.toBoltEntity(tx, env)
 }
 
-func (entity *Controller) fillFrom(env Env, tx *bbolt.Tx, boltController *db.Controller) error {
+func (entity *Controller) fillFrom(env Env, tx storage.Tx, boltController *db.Controller) error {
 	entity.FillCommon(boltController)
 	entity.Name = boltController.Name
 	entity.CtrlAddress = boltController.CtrlAddress

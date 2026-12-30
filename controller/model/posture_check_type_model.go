@@ -17,10 +17,9 @@
 package model
 
 import (
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/controller/db"
 	"github.com/hanzozt/zt/v2/controller/models"
-	"go.etcd.io/bbolt"
 )
 
 type PostureCheckType struct {
@@ -42,19 +41,19 @@ func (entity *PostureCheckType) toBoltEntity() (*db.PostureCheckType, error) {
 	return &db.PostureCheckType{
 		Name:             entity.Name,
 		OperatingSystems: operatingSystems,
-		BaseExtEntity:    *boltz.NewExtEntity(entity.Id, entity.Tags),
+		BaseExtEntity:    *storage.NewExtEntity(entity.Id, entity.Tags),
 	}, nil
 }
 
-func (entity *PostureCheckType) toBoltEntityForCreate(*bbolt.Tx, Env) (*db.PostureCheckType, error) {
+func (entity *PostureCheckType) toBoltEntityForCreate(storage.Tx, Env) (*db.PostureCheckType, error) {
 	return entity.toBoltEntity()
 }
 
-func (entity *PostureCheckType) toBoltEntityForUpdate(*bbolt.Tx, Env, boltz.FieldChecker) (*db.PostureCheckType, error) {
+func (entity *PostureCheckType) toBoltEntityForUpdate(storage.Tx, Env, storage.FieldChecker) (*db.PostureCheckType, error) {
 	return entity.toBoltEntity()
 }
 
-func (entity *PostureCheckType) fillFrom(_ Env, _ *bbolt.Tx, boltPostureCheckType *db.PostureCheckType) error {
+func (entity *PostureCheckType) fillFrom(_ Env, _ storage.Tx, boltPostureCheckType *db.PostureCheckType) error {
 	var operatingSystems []OperatingSystem
 
 	for _, os := range boltPostureCheckType.OperatingSystems {

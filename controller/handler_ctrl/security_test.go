@@ -19,7 +19,7 @@ import (
 	"github.com/hanzozt/foundation/v2/versions"
 	"github.com/hanzozt/identity"
 	"github.com/hanzozt/metrics"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/common/ctrlchan"
 	"github.com/hanzozt/zt/v2/common/pb/ctrl_pb"
 	"github.com/hanzozt/zt/v2/controller/change"
@@ -45,7 +45,7 @@ func (c *testNetworkConfig) GetEventDispatcher() event.Dispatcher         { retu
 func (c *testNetworkConfig) GetId() *identity.TokenId                     { return &identity.TokenId{Token: "test"} }
 func (c *testNetworkConfig) GetMetricsRegistry() metrics.Registry         { return c.registry }
 func (c *testNetworkConfig) GetOptions() *config.NetworkConfig            { return c.options }
-func (c *testNetworkConfig) GetDb() boltz.Db                              { return c.ctx.GetDb() }
+func (c *testNetworkConfig) GetDb() storage.Db                              { return c.ctx.GetDb() }
 func (c *testNetworkConfig) GetVersionProvider() versions.VersionProvider { return nil }
 func (c *testNetworkConfig) GetCloseNotify() <-chan struct{}              { return c.closeNotify }
 func (c *testNetworkConfig) GetCommandDispatcher() command.Dispatcher {

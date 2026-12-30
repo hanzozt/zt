@@ -20,7 +20,7 @@ import (
 	"time"
 
 	"github.com/hanzozt/storage/ast"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/common/pb/edge_cmd_pb"
 	"github.com/hanzozt/zt/v2/controller/change"
 	"github.com/hanzozt/zt/v2/controller/command"
@@ -28,7 +28,6 @@ import (
 	"github.com/hanzozt/zt/v2/controller/fields"
 	"github.com/hanzozt/zt/v2/controller/models"
 	"github.com/michaelquigley/pfxlog"
-	"go.etcd.io/bbolt"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -66,7 +65,7 @@ func (self *EdgeServiceManager) Create(entity *EdgeService, ctx *change.Context)
 	return DispatchCreate[*EdgeService](self, entity, ctx)
 }
 
-func (self *EdgeServiceManager) ApplyCreate(cmd *command.CreateEntityCommand[*EdgeService], ctx boltz.MutateContext) error {
+func (self *EdgeServiceManager) ApplyCreate(cmd *command.CreateEntityCommand[*EdgeService], ctx storage.MutateContext) error {
 	_, err := self.createEntity(cmd.Entity, ctx)
 	return err
 }
@@ -78,7 +77,7 @@ func (self *EdgeServiceManager) Update(entity *EdgeService, checker fields.Updat
 	return DispatchUpdate[*EdgeService](self, entity, checker, ctx)
 }
 
-func (self *EdgeServiceManager) ApplyUpdate(cmd *command.UpdateEntityCommand[*EdgeService], ctx boltz.MutateContext) error {
+func (self *EdgeServiceManager) ApplyUpdate(cmd *command.UpdateEntityCommand[*EdgeService], ctx storage.MutateContext) error {
 	return self.updateEntity(cmd.Entity, cmd.UpdatedFields, ctx)
 }
 
@@ -91,7 +90,7 @@ func (self *EdgeServiceManager) ReadByName(name string) (*EdgeService, error) {
 	return entity, nil
 }
 
-func (self *EdgeServiceManager) readInTx(tx *bbolt.Tx, id string) (*ServiceDetail, error) {
+func (self *EdgeServiceManager) readInTx(tx storage.Tx, id string) (*ServiceDetail, error) {
 	entity := &ServiceDetail{}
 	boltEntity := self.GetStore().GetEntityStrategy().NewEntity()
 	found, err := self.GetStore().LoadEntity(tx, id, boltEntity)
@@ -99,7 +98,7 @@ func (self *EdgeServiceManager) readInTx(tx *bbolt.Tx, id string) (*ServiceDetai
 		return nil, err
 	}
 	if !found {
-		return nil, boltz.NewNotFoundError(self.GetStore().GetSingularEntityType(), "id", id)
+		return nil, storage.NewNotFoundError(self.GetStore().GetSingularEntityType(), "id", id)
 	}
 
 	if err = entity.fillFrom(self.env, tx, boltEntity); err != nil {
@@ -110,7 +109,7 @@ func (self *EdgeServiceManager) readInTx(tx *bbolt.Tx, id string) (*ServiceDetai
 
 func (self *EdgeServiceManager) ReadForIdentity(id string, identityId string, configTypes map[string]struct{}, isMgmtAccess bool) (*ServiceDetail, error) {
 	var service *ServiceDetail
-	err := self.GetDb().View(func(tx *bbolt.Tx) error {
+	err := self.GetDb().View(func(tx storage.Tx) error {
 		var err error
 		service, err = self.ReadForIdentityInTx(tx, id, identityId, configTypes, isMgmtAccess)
 		return err
@@ -120,7 +119,7 @@ func (self *EdgeServiceManager) ReadForIdentity(id string, identityId string, co
 
 func (self *EdgeServiceManager) IsDialableByIdentity(id string, identityId string) (bool, error) {
 	result := false
-	err := self.GetDb().View(func(tx *bbolt.Tx) error {
+	err := self.GetDb().View(func(tx storage.Tx) error {
 		var err error
 		result = self.env.GetStores().EdgeService.IsBindableByIdentity(tx, id, identityId)
 		return err
@@ -130,7 +129,7 @@ func (self *EdgeServiceManager) IsDialableByIdentity(id string, identityId strin
 
 func (self *EdgeServiceManager) IsBindableByIdentity(id string, identityId string) (bool, error) {
 	result := false
-	err := self.GetDb().View(func(tx *bbolt.Tx) error {
+	err := self.GetDb().View(func(tx storage.Tx) error {
 		var err error
 		result = self.env.GetStores().EdgeService.IsBindableByIdentity(tx, id, identityId)
 		return err
@@ -138,13 +137,13 @@ func (self *EdgeServiceManager) IsBindableByIdentity(id string, identityId strin
 	return result, err
 }
 
-func (self *EdgeServiceManager) ReadForIdentityInTx(tx *bbolt.Tx, id string, identityId string, configTypes map[string]struct{}, isMgmtAccess bool) (*ServiceDetail, error) {
+func (self *EdgeServiceManager) ReadForIdentityInTx(tx storage.Tx, id string, identityId string, configTypes map[string]struct{}, isMgmtAccess bool) (*ServiceDetail, error) {
 	edgeServiceStore := self.env.GetStores().EdgeService
 	isBindable := edgeServiceStore.IsBindableByIdentity(tx, id, identityId)
 	isDialable := edgeServiceStore.IsDialableByIdentity(tx, id, identityId)
 
 	if !isBindable && !isDialable && !isMgmtAccess { // admin can view services even if policies don't permit bind/dial {
-		return nil, boltz.NewNotFoundError(self.GetStore().GetSingularEntityType(), "id", id)
+		return nil, storage.NewNotFoundError(self.GetStore().GetSingularEntityType(), "id", id)
 	}
 
 	result, err := self.readInTx(tx, id)
@@ -152,7 +151,7 @@ func (self *EdgeServiceManager) ReadForIdentityInTx(tx *bbolt.Tx, id string, ide
 		return nil, err
 	}
 	if result == nil {
-		return nil, boltz.NewNotFoundError(self.GetStore().GetSingularEntityType(), "id", id)
+		return nil, storage.NewNotFoundError(self.GetStore().GetSingularEntityType(), "id", id)
 	}
 	if isBindable {
 		result.Permissions = append(result.Permissions, db.PolicyTypeBindName)
@@ -259,7 +258,7 @@ type ServiceListResult struct {
 	models.QueryMetaData
 }
 
-func (result *ServiceListResult) collect(tx *bbolt.Tx, ids []string, queryMetaData *models.QueryMetaData) error {
+func (result *ServiceListResult) collect(tx storage.Tx, ids []string, queryMetaData *models.QueryMetaData) error {
 	result.QueryMetaData = *queryMetaData
 	var service *ServiceDetail
 	var err error
@@ -278,7 +277,7 @@ func (result *ServiceListResult) collect(tx *bbolt.Tx, ids []string, queryMetaDa
 	return nil
 }
 
-func (self *EdgeServiceManager) mergeConfigs(tx *bbolt.Tx, configTypes map[string]struct{}, service *ServiceDetail,
+func (self *EdgeServiceManager) mergeConfigs(tx storage.Tx, configTypes map[string]struct{}, service *ServiceDetail,
 	identityServiceConfigs map[string]map[string]map[string]interface{}) {
 	service.Config = map[string]map[string]interface{}{}
 
@@ -341,7 +340,7 @@ func (self *EdgeServiceManager) GetPolicyPostureChecks(identityId, serviceId str
 	policyNameSymbol := self.env.GetStores().ServicePolicy.GetSymbol(db.FieldName)
 	policyTypeSymbol := self.env.GetStores().ServicePolicy.GetSymbol(db.FieldServicePolicyType)
 
-	_ = self.GetDb().View(func(tx *bbolt.Tx) error {
+	_ = self.GetDb().View(func(tx storage.Tx) error {
 		if !self.env.GetStores().PostureCheck.IterateIds(tx, ast.BoolNodeTrue).IsValid() {
 			return nil
 		}
@@ -356,10 +355,10 @@ func (self *EdgeServiceManager) GetPolicyPostureChecks(identityId, serviceId str
 			policyIdStr := string(policyIdBytes)
 			policyCursor.Next()
 
-			policyName := boltz.FieldToString(policyNameSymbol.Eval(tx, policyIdBytes))
+			policyName := storage.FieldToString(policyNameSymbol.Eval(tx, policyIdBytes))
 			policyType := db.PolicyTypeDial
-			if fieldType, policyTypeValue := policyTypeSymbol.Eval(tx, policyIdBytes); fieldType == boltz.TypeInt32 {
-				policyType = db.GetPolicyTypeForId(*boltz.BytesToInt32(policyTypeValue))
+			if fieldType, policyTypeValue := policyTypeSymbol.Eval(tx, policyIdBytes); fieldType == storage.TypeInt32 {
+				policyType = db.GetPolicyTypeForId(*storage.BytesToInt32(policyTypeValue))
 			}
 
 			//required to provide an entry for policies w/ no checks
@@ -392,11 +391,11 @@ type ServiceDetailLister struct {
 	manager *EdgeServiceManager
 }
 
-func (self *ServiceDetailLister) GetListStore() boltz.Store {
+func (self *ServiceDetailLister) GetListStore() storage.Store {
 	return self.manager.GetListStore()
 }
 
-func (self *ServiceDetailLister) BaseLoadInTx(tx *bbolt.Tx, id string) (*ServiceDetail, error) {
+func (self *ServiceDetailLister) BaseLoadInTx(tx storage.Tx, id string) (*ServiceDetail, error) {
 	return self.manager.readInTx(tx, id)
 }
 

@@ -17,7 +17,7 @@
 package model
 
 import (
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/common/pb/edge_cmd_pb"
 	"github.com/hanzozt/zt/v2/controller/change"
 	"github.com/hanzozt/zt/v2/controller/command"
@@ -50,7 +50,7 @@ func (self *ServiceEdgeRouterPolicyManager) Create(entity *ServiceEdgeRouterPoli
 	return DispatchCreate[*ServiceEdgeRouterPolicy](self, entity, ctx)
 }
 
-func (self *ServiceEdgeRouterPolicyManager) ApplyCreate(cmd *command.CreateEntityCommand[*ServiceEdgeRouterPolicy], ctx boltz.MutateContext) error {
+func (self *ServiceEdgeRouterPolicyManager) ApplyCreate(cmd *command.CreateEntityCommand[*ServiceEdgeRouterPolicy], ctx storage.MutateContext) error {
 	_, err := self.createEntity(cmd.Entity, ctx)
 	return err
 }
@@ -59,7 +59,7 @@ func (self *ServiceEdgeRouterPolicyManager) Update(entity *ServiceEdgeRouterPoli
 	return DispatchUpdate[*ServiceEdgeRouterPolicy](self, entity, checker, ctx)
 }
 
-func (self *ServiceEdgeRouterPolicyManager) ApplyUpdate(cmd *command.UpdateEntityCommand[*ServiceEdgeRouterPolicy], ctx boltz.MutateContext) error {
+func (self *ServiceEdgeRouterPolicyManager) ApplyUpdate(cmd *command.UpdateEntityCommand[*ServiceEdgeRouterPolicy], ctx storage.MutateContext) error {
 	return self.updateEntity(cmd.Entity, cmd.UpdatedFields, ctx)
 }
 

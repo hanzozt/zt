@@ -17,14 +17,14 @@
 package db
 
 import (
+	"github.com/hanzozt/storage"
 	"encoding/json"
 	"fmt"
 	"testing"
 	"time"
 
-	"github.com/hanzozt/storage/boltztest"
+	"github.com/hanzozt/storage/storagetest"
 	"github.com/hanzozt/zt/v2/common/eid"
-	"go.etcd.io/bbolt"
 )
 
 func Test_ConfigStore(t *testing.T) {
@@ -40,13 +40,13 @@ func (ctx *TestContext) testConfigCrud(*testing.T) {
 	ctx.CleanupAll()
 
 	configType := newConfigType(eid.New())
-	boltztest.RequireCreate(ctx, configType)
+	storagetest.RequireCreate(ctx, configType)
 
 	config := newConfig(eid.New(), "", map[string]interface{}{
 		"dnsHostname": "ssh.yourcompany.com",
 		"port":        int64(22),
 	})
-	err := boltztest.Create(ctx, config)
+	err := storagetest.Create(ctx, config)
 	ctx.EqualError(err, "index on configs.type does not allow null or empty values")
 
 	invalidId := eid.New()
@@ -54,17 +54,17 @@ func (ctx *TestContext) testConfigCrud(*testing.T) {
 		"dnsHostname": "ssh.yourcompany.com",
 		"port":        int64(22),
 	})
-	err = boltztest.Create(ctx, config)
+	err = storagetest.Create(ctx, config)
 	ctx.EqualError(err, fmt.Sprintf("configType with id %v not found", invalidId))
 
 	config = newConfig(eid.New(), configType.Id, map[string]interface{}{
 		"dnsHostname": "ssh.yourcompany.com",
 		"port":        int64(22),
 	})
-	boltztest.RequireCreate(ctx, config)
-	boltztest.ValidateBaseline(ctx, config)
+	storagetest.RequireCreate(ctx, config)
+	storagetest.ValidateBaseline(ctx, config)
 
-	err = ctx.GetDb().View(func(tx *bbolt.Tx) error {
+	err = ctx.GetDb().View(func(tx storage.Tx) error {
 		testConfig, err := ctx.stores.Config.LoadById(tx, config.Id)
 		ctx.NoError(err)
 		ctx.NotNil(testConfig)
@@ -75,7 +75,7 @@ func (ctx *TestContext) testConfigCrud(*testing.T) {
 	ctx.NoError(err)
 
 	config.Id = eid.New()
-	err = boltztest.Create(ctx, config)
+	err = storagetest.Create(ctx, config)
 	ctx.EqualError(err, fmt.Sprintf("duplicate value '%v' in unique index on configs store", config.Name))
 
 	config = newConfig(eid.New(), configType.Id, map[string]interface{}{
@@ -88,8 +88,8 @@ func (ctx *TestContext) testConfigCrud(*testing.T) {
 			"count":    1000.32,
 		},
 	})
-	boltztest.RequireCreate(ctx, config)
-	boltztest.ValidateBaseline(ctx, config)
+	storagetest.RequireCreate(ctx, config)
+	storagetest.ValidateBaseline(ctx, config)
 
 	config = newConfig(eid.New(), configType.Id, map[string]interface{}{
 		"dnsHostname": "ssh.yourcompany.com",
@@ -108,8 +108,8 @@ func (ctx *TestContext) testConfigCrud(*testing.T) {
 			},
 		},
 	})
-	boltztest.RequireCreate(ctx, config)
-	boltztest.ValidateBaseline(ctx, config)
+	storagetest.RequireCreate(ctx, config)
+	storagetest.ValidateBaseline(ctx, config)
 
 	configValue := `
 		{
@@ -124,8 +124,8 @@ func (ctx *TestContext) testConfigCrud(*testing.T) {
 	ctx.NoError(err)
 
 	config = newConfig(eid.New(), configType.Id, configMap)
-	boltztest.RequireCreate(ctx, config)
-	boltztest.ValidateBaseline(ctx, config)
+	storagetest.RequireCreate(ctx, config)
+	storagetest.ValidateBaseline(ctx, config)
 
 	config.Data = map[string]interface{}{
 		"dnsHostname": "ssh.mycompany.com",
@@ -133,17 +133,17 @@ func (ctx *TestContext) testConfigCrud(*testing.T) {
 	}
 
 	time.Sleep(10 * time.Millisecond) // ensure updated time is different than created time
-	boltztest.RequireUpdate(ctx, config)
-	boltztest.ValidateUpdated(ctx, config)
+	storagetest.RequireUpdate(ctx, config)
+	storagetest.ValidateUpdated(ctx, config)
 
-	boltztest.RequireDelete(ctx, config)
+	storagetest.RequireDelete(ctx, config)
 }
 
 func (ctx *TestContext) testConfigQuery(*testing.T) {
 	ctx.CleanupAll()
 
 	configType := newConfigType(eid.New())
-	boltztest.RequireCreate(ctx, configType)
+	storagetest.RequireCreate(ctx, configType)
 
 	config := newConfig(eid.New(), configType.Id, map[string]interface{}{
 		"dnsHostname": "ssh.yourcompany.com",
@@ -162,9 +162,9 @@ func (ctx *TestContext) testConfigQuery(*testing.T) {
 			},
 		},
 	})
-	boltztest.RequireCreate(ctx, config)
+	storagetest.RequireCreate(ctx, config)
 
-	err := ctx.GetDb().View(func(tx *bbolt.Tx) error {
+	err := ctx.GetDb().View(func(tx storage.Tx) error {
 		ids, _, err := ctx.stores.Config.QueryIds(tx, `data.enabled and data.nested.hello = "hi"`)
 		ctx.NoError(err)
 		ctx.Equal(1, len(ids))
@@ -182,5 +182,5 @@ func (ctx *TestContext) testConfigQuery(*testing.T) {
 	})
 	ctx.NoError(err)
 
-	boltztest.RequireDelete(ctx, config)
+	storagetest.RequireDelete(ctx, config)
 }

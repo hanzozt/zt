@@ -21,7 +21,7 @@ import (
 	"time"
 
 	"github.com/hanzozt/storage/ast"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 )
 
 const (
@@ -36,7 +36,7 @@ const (
 )
 
 type Controller struct {
-	boltz.BaseExtEntity
+	storage.BaseExtEntity
 	Name         string    `json:"name"`
 	CtrlAddress  string    `json:"address"`
 	CertPem      string    `json:"certPem"`
@@ -63,7 +63,7 @@ var _ ControllerStore = (*controllerStoreImpl)(nil)
 
 type ControllerStore interface {
 	Store[*Controller]
-	GetNameIndex() boltz.ReadIndex
+	GetNameIndex() storage.ReadIndex
 }
 
 func newControllerStore(stores *stores) *controllerStoreImpl {
@@ -75,10 +75,10 @@ func newControllerStore(stores *stores) *controllerStoreImpl {
 
 type controllerStoreImpl struct {
 	*baseStore[*Controller]
-	indexName boltz.ReadIndex
+	indexName storage.ReadIndex
 }
 
-func (store *controllerStoreImpl) GetNameIndex() boltz.ReadIndex {
+func (store *controllerStoreImpl) GetNameIndex() storage.ReadIndex {
 	return store.indexName
 }
 
@@ -99,7 +99,7 @@ func (store *controllerStoreImpl) NewEntity() *Controller {
 	return &Controller{}
 }
 
-func (store *controllerStoreImpl) FillEntity(entity *Controller, bucket *boltz.TypedBucket) {
+func (store *controllerStoreImpl) FillEntity(entity *Controller, bucket *storage.TypedBucket) {
 	entity.LoadBaseValues(bucket)
 	entity.Name = bucket.GetStringOrError(FieldName)
 	entity.CtrlAddress = bucket.GetStringWithDefault(FieldControllerCtrlAddress, "")
@@ -111,9 +111,9 @@ func (store *controllerStoreImpl) FillEntity(entity *Controller, bucket *boltz.T
 
 	apiListBucket := bucket.GetBucket(FieldControllerApiAddresses)
 	if apiListBucket != nil {
-		bucket.SetError(apiListBucket.ForEachTypedBucket(func(apiKey string, apiBucket *boltz.TypedBucket) error {
+		bucket.SetError(apiListBucket.ForEachTypedBucket(func(apiKey string, apiBucket *storage.TypedBucket) error {
 			entity.ApiAddresses[apiKey] = nil
-			return apiBucket.ForEachTypedBucket(func(_ string, instance *boltz.TypedBucket) error {
+			return apiBucket.ForEachTypedBucket(func(_ string, instance *storage.TypedBucket) error {
 				newInstance := ApiAddress{
 					Url:     instance.GetStringWithDefault(FieldControllerApiAddressUrl, ""),
 					Version: instance.GetStringWithDefault(FieldControllerApiAddressVersion, ""),
@@ -125,7 +125,7 @@ func (store *controllerStoreImpl) FillEntity(entity *Controller, bucket *boltz.T
 	}
 }
 
-func (store *controllerStoreImpl) PersistEntity(entity *Controller, ctx *boltz.PersistContext) {
+func (store *controllerStoreImpl) PersistEntity(entity *Controller, ctx *storage.PersistContext) {
 	entity.SetBaseValues(ctx)
 	ctx.SetString(FieldName, entity.Name)
 	ctx.SetString(FieldControllerCtrlAddress, entity.CtrlAddress)

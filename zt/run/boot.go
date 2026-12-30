@@ -17,7 +17,7 @@ import (
 	"time"
 
 	"github.com/hanzozt/sdk-golang/zt"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/common/version"
 	"github.com/hanzozt/zt/v2/controller"
 	"github.com/hanzozt/zt/v2/controller/change"
@@ -140,7 +140,7 @@ func Controller(cmd *cobra.Command, opts Options) error {
 			ctrlOpts.CliAgentEnabled = false
 		}
 		ctrlFn := func(ctx context.Context) error {
-			return sup.Run(ctx, func(leaderCtx context.Context, onDBReady func(db boltz.Db)) error {
+			return sup.Run(ctx, func(leaderCtx context.Context, onDBReady func(db storage.Db)) error {
 				if err := seed(cfg, issuer, jwks, os.Getenv(iamAudience), admins, os.Getenv(constants.RouterNameVarName), home); err != nil {
 					return err
 				}

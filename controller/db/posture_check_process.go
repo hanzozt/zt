@@ -19,7 +19,7 @@ package db
 import (
 	"strings"
 
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 )
 
 const (
@@ -49,14 +49,14 @@ func (entity *PostureCheckProcess) GetTypeId() string {
 	return PostureCheckTypeProcess
 }
 
-func (entity *PostureCheckProcess) LoadValues(bucket *boltz.TypedBucket) {
+func (entity *PostureCheckProcess) LoadValues(bucket *storage.TypedBucket) {
 	entity.OperatingSystem = bucket.GetStringOrError(FieldPostureCheckProcessOs)
 	entity.Path = bucket.GetStringOrError(FieldPostureCheckProcessPath)
 	entity.Hashes = bucket.GetStringList(FieldPostureCheckProcessHashes)
 	entity.Fingerprint = bucket.GetStringOrError(FieldPostureCheckProcessFingerprint)
 }
 
-func (entity *PostureCheckProcess) SetValues(ctx *boltz.PersistContext, bucket *boltz.TypedBucket) {
+func (entity *PostureCheckProcess) SetValues(ctx *storage.PersistContext, bucket *storage.TypedBucket) {
 
 	entity.Fingerprint = strings.ToLower(entity.Fingerprint)
 

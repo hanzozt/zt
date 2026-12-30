@@ -24,13 +24,12 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/controller/command"
 	"github.com/hanzozt/zt/v2/controller/db"
 	"github.com/michaelquigley/pfxlog"
 	"github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
-	"go.etcd.io/bbolt"
 )
 
 var attrCounter = 0
@@ -73,7 +72,7 @@ type anonymizeDbAction struct {
 	preserveEnrollments    bool
 	preserveTags           bool
 	preserveAppData        bool
-	ztDb                   boltz.Db
+	ztDb                   storage.Db
 	stores                 *db.Stores
 	mappings               map[string]map[string]string
 
@@ -190,7 +189,7 @@ func (self *anonymizeDbAction) initValidation() {
 	self.erIdentityCounts = map[string]int{}
 
 	// load entity relationship verification data
-	err := self.ztDb.View(func(tx *bbolt.Tx) error {
+	err := self.ztDb.View(func(tx storage.Tx) error {
 		ids, _, err := self.stores.Identity.QueryIds(tx, "true limit none")
 		if err != nil {
 			return err
@@ -246,7 +245,7 @@ func (self *anonymizeDbAction) initValidation() {
 	}
 }
 
-func (self *anonymizeDbAction) rename(entity boltz.NamedExtEntity, counter int) string {
+func (self *anonymizeDbAction) rename(entity storage.NamedExtEntity, counter int) string {
 	m, ok := self.mappings[entity.GetEntityType()]
 	if !ok {
 		m = make(map[string]string)
@@ -259,7 +258,7 @@ func (self *anonymizeDbAction) rename(entity boltz.NamedExtEntity, counter int) 
 
 func (self *anonymizeDbAction) anonymizeIdentities() {
 	//  Update Identities
-	err := self.ztDb.Update(nil, func(ctx boltz.MutateContext) error {
+	err := self.ztDb.Update(nil, func(ctx storage.MutateContext) error {
 		ids, _, err := self.stores.Identity.QueryIds(ctx.Tx(), "true limit none")
 		if err != nil {
 			return err
@@ -300,7 +299,7 @@ func (self *anonymizeDbAction) anonymizeIdentities() {
 
 func (self *anonymizeDbAction) anonymizeServices() {
 	// Update Services
-	err := self.ztDb.Update(nil, func(ctx boltz.MutateContext) error {
+	err := self.ztDb.Update(nil, func(ctx storage.MutateContext) error {
 		ids, _, err := self.stores.EdgeService.QueryIds(ctx.Tx(), "true limit none")
 		if err != nil {
 			return err
@@ -339,7 +338,7 @@ func (self *anonymizeDbAction) anonymizeServices() {
 
 func (self *anonymizeDbAction) anonymizeEdgeRouters() {
 	// Update Edge Routers
-	err := self.ztDb.Update(nil, func(ctx boltz.MutateContext) error {
+	err := self.ztDb.Update(nil, func(ctx storage.MutateContext) error {
 		ids, _, err := self.stores.EdgeRouter.QueryIds(ctx.Tx(), "true limit none")
 		if err != nil {
 			return err
@@ -382,7 +381,7 @@ func (self *anonymizeDbAction) anonymizeEdgeRouters() {
 
 func (self *anonymizeDbAction) anonymizeEdgeRouterPolicies() {
 	// Update Edge Router Policies
-	err := self.ztDb.Update(nil, func(ctx boltz.MutateContext) error {
+	err := self.ztDb.Update(nil, func(ctx storage.MutateContext) error {
 		ctx = ctx.GetSystemContext()
 		ids, _, err := self.stores.EdgeRouterPolicy.QueryIds(ctx.Tx(), "true limit none")
 		if err != nil {
@@ -423,7 +422,7 @@ func (self *anonymizeDbAction) anonymizeEdgeRouterPolicies() {
 
 func (self *anonymizeDbAction) anonymizeServiceEdgeRouterPolicies() {
 	// Update Service Edge Router Policies
-	err := self.ztDb.Update(nil, func(ctx boltz.MutateContext) error {
+	err := self.ztDb.Update(nil, func(ctx storage.MutateContext) error {
 		ids, _, err := self.stores.ServiceEdgeRouterPolicy.QueryIds(ctx.Tx(), "true limit none")
 		if err != nil {
 			return err
@@ -463,7 +462,7 @@ func (self *anonymizeDbAction) anonymizeServiceEdgeRouterPolicies() {
 
 func (self *anonymizeDbAction) anonymizeServicePolicies() {
 	// Update Service Policies
-	err := self.ztDb.Update(nil, func(ctx boltz.MutateContext) error {
+	err := self.ztDb.Update(nil, func(ctx storage.MutateContext) error {
 		ids, _, err := self.stores.ServicePolicy.QueryIds(ctx.Tx(), "true limit none")
 		if err != nil {
 			return err
@@ -505,7 +504,7 @@ func (self *anonymizeDbAction) anonymizeServicePolicies() {
 
 func (self *anonymizeDbAction) validateEntityCounts() {
 	// Validate identity references
-	err := self.ztDb.View(func(tx *bbolt.Tx) error {
+	err := self.ztDb.View(func(tx storage.Tx) error {
 		ids, _, err := self.stores.Identity.QueryIds(tx, "true limit none")
 		if err != nil {
 			return err
@@ -527,7 +526,7 @@ func (self *anonymizeDbAction) validateEntityCounts() {
 	}
 
 	// Validate edge router references
-	err = self.ztDb.View(func(tx *bbolt.Tx) error {
+	err = self.ztDb.View(func(tx storage.Tx) error {
 		ids, _, err := self.stores.EdgeRouter.QueryIds(tx, "true limit none")
 		if err != nil {
 			return err
@@ -548,7 +547,7 @@ func (self *anonymizeDbAction) validateEntityCounts() {
 	}
 
 	// Validate service references
-	err = self.ztDb.View(func(tx *bbolt.Tx) error {
+	err = self.ztDb.View(func(tx storage.Tx) error {
 		ids, _, err := self.stores.EdgeService.QueryIds(tx, "true limit none")
 		if err != nil {
 			return err
@@ -601,7 +600,7 @@ func (self *anonymizeDbAction) scrubConfigs() {
 		},
 	}
 
-	err := self.ztDb.Update(nil, func(ctx boltz.MutateContext) error {
+	err := self.ztDb.Update(nil, func(ctx storage.MutateContext) error {
 		ids, _, err := self.stores.Config.QueryIds(ctx.Tx(), "true limit none")
 		if err != nil {
 			return err
@@ -650,7 +649,7 @@ func (self *anonymizeDbAction) scrubConfigs() {
 }
 
 func (self *anonymizeDbAction) scrubAuthenticators() {
-	err := self.ztDb.Update(nil, func(ctx boltz.MutateContext) error {
+	err := self.ztDb.Update(nil, func(ctx storage.MutateContext) error {
 		ids, _, err := self.stores.Authenticator.QueryIds(ctx.Tx(), "true limit none")
 		if err != nil {
 			return err
@@ -680,7 +679,7 @@ func (self *anonymizeDbAction) scrubAuthenticators() {
 }
 
 func (self *anonymizeDbAction) scrubEnrollments() {
-	err := self.ztDb.Update(nil, func(ctx boltz.MutateContext) error {
+	err := self.ztDb.Update(nil, func(ctx storage.MutateContext) error {
 		ids, _, err := self.stores.Enrollment.QueryIds(ctx.Tx(), "true limit none")
 		if err != nil {
 			return err
@@ -709,7 +708,7 @@ func (self *anonymizeDbAction) scrubEnrollments() {
 	}
 }
 
-func getRelatedEntityCount(tx *bbolt.Tx, store boltz.Store, id string, name string) int {
+func getRelatedEntityCount(tx storage.Tx, store storage.Store, id string, name string) int {
 	count := 0
 	cursor := store.GetRelatedEntitiesCursor(tx, id, name, true)
 	for cursor.IsValid() {
@@ -758,7 +757,7 @@ func (self *anonymizeDbAction) mapAttr(attrs []string) []string {
 	return result
 }
 
-func (self *anonymizeDbAction) validateRefCount(tx *bbolt.Tx, store boltz.Store, id string, field string, m map[string]int) {
+func (self *anonymizeDbAction) validateRefCount(tx storage.Tx, store storage.Store, id string, field string, m map[string]int) {
 	count := getRelatedEntityCount(tx, store, id, field)
 
 	if _, ok := m[id]; !ok {
@@ -783,7 +782,7 @@ func (self *anonymizeDbAction) scrubSessions() {
 
 	logger := pfxlog.Logger()
 
-	err := self.ztDb.View(func(tx *bbolt.Tx) error {
+	err := self.ztDb.View(func(tx storage.Tx) error {
 		root := tx.Bucket([]byte(RootBucketName))
 
 		if root == nil {
@@ -870,7 +869,7 @@ func (self *anonymizeDbAction) scrubSessions() {
 		pfxlog.Logger().Errorf("could not read database stats: %v", err)
 	}
 
-	err = self.ztDb.Update(nil, func(ctx boltz.MutateContext) error {
+	err = self.ztDb.Update(nil, func(ctx storage.MutateContext) error {
 		root := ctx.Tx().Bucket([]byte(RootBucketName))
 		if root == nil {
 			return errors.New("root 'zt' bucket not found")

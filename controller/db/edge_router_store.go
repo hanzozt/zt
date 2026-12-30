@@ -21,10 +21,9 @@ import (
 
 	"github.com/hanzozt/foundation/v2/errorz"
 	"github.com/hanzozt/storage/ast"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/common/eid"
 	"github.com/sirupsen/logrus"
-	"go.etcd.io/bbolt"
 )
 
 const (
@@ -40,7 +39,7 @@ const (
 func newEdgeRouter(name string, roleAttributes ...string) *EdgeRouter {
 	return &EdgeRouter{
 		Router: Router{
-			BaseExtEntity: boltz.BaseExtEntity{Id: eid.New()},
+			BaseExtEntity: storage.BaseExtEntity{Id: eid.New()},
 			Name:          name,
 		},
 		RoleAttributes: roleAttributes,
@@ -67,12 +66,12 @@ var _ EdgeRouterStore = (*edgeRouterStoreImpl)(nil)
 type EdgeRouterStore interface {
 	NameIndexed
 	Store[*EdgeRouter]
-	GetRoleAttributesIndex() boltz.SetReadIndex
+	GetRoleAttributesIndex() storage.SetReadIndex
 	GetRoleAttributesCursorProvider(values []string, semantic string) (ast.SetCursorProvider, error)
 }
 
 func newEdgeRouterStore(stores *stores) *edgeRouterStoreImpl {
-	parentMapper := func(entity boltz.Entity) boltz.Entity {
+	parentMapper := func(entity storage.Entity) storage.Entity {
 		if edgeRouter, ok := entity.(*EdgeRouter); ok {
 			return &edgeRouter.Router
 		}
@@ -90,22 +89,22 @@ func newEdgeRouterStore(stores *stores) *edgeRouterStoreImpl {
 type edgeRouterStoreImpl struct {
 	*baseStore[*EdgeRouter]
 
-	indexName           boltz.ReadIndex
-	indexRoleAttributes boltz.SetReadIndex
+	indexName           storage.ReadIndex
+	indexRoleAttributes storage.SetReadIndex
 
-	symbolRoleAttributes            boltz.EntitySetSymbol
-	symbolEdgeRouterPolicies        boltz.EntitySetSymbol
-	symbolServiceEdgeRouterPolicies boltz.EntitySetSymbol
-	symbolEnrollments               boltz.EntitySetSymbol
+	symbolRoleAttributes            storage.EntitySetSymbol
+	symbolEdgeRouterPolicies        storage.EntitySetSymbol
+	symbolServiceEdgeRouterPolicies storage.EntitySetSymbol
+	symbolEnrollments               storage.EntitySetSymbol
 
-	symbolIdentities boltz.EntitySetSymbol
-	symbolServices   boltz.EntitySetSymbol
+	symbolIdentities storage.EntitySetSymbol
+	symbolServices   storage.EntitySetSymbol
 
-	identitiesCollection boltz.RefCountedLinkCollection
-	servicesCollection   boltz.RefCountedLinkCollection
+	identitiesCollection storage.RefCountedLinkCollection
+	servicesCollection   storage.RefCountedLinkCollection
 }
 
-func (store *edgeRouterStoreImpl) HandleUpdate(ctx boltz.MutateContext, entity *Router, checker boltz.FieldChecker) (bool, error) {
+func (store *edgeRouterStoreImpl) HandleUpdate(ctx storage.MutateContext, entity *Router, checker storage.FieldChecker) (bool, error) {
 	er, found, err := store.FindById(ctx.Tx(), entity.Id)
 	if err != nil {
 		return false, err
@@ -118,15 +117,15 @@ func (store *edgeRouterStoreImpl) HandleUpdate(ctx boltz.MutateContext, entity *
 	return true, store.Update(ctx, er, checker)
 }
 
-func (store *edgeRouterStoreImpl) HandleDelete(ctx boltz.MutateContext, entity *Router) error {
+func (store *edgeRouterStoreImpl) HandleDelete(ctx storage.MutateContext, entity *Router) error {
 	return store.cleanupEdgeRouter(ctx, entity.Id)
 }
 
-func (store *edgeRouterStoreImpl) GetStore() boltz.Store {
+func (store *edgeRouterStoreImpl) GetStore() storage.Store {
 	return store
 }
 
-func (store *edgeRouterStoreImpl) GetRoleAttributesIndex() boltz.SetReadIndex {
+func (store *edgeRouterStoreImpl) GetRoleAttributesIndex() storage.SetReadIndex {
 	return store.indexRoleAttributes
 }
 
@@ -169,7 +168,7 @@ func (store *edgeRouterStoreImpl) NewEntity() *EdgeRouter {
 	return &EdgeRouter{}
 }
 
-func (store *edgeRouterStoreImpl) FillEntity(entity *EdgeRouter, bucket *boltz.TypedBucket) {
+func (store *edgeRouterStoreImpl) FillEntity(entity *EdgeRouter, bucket *storage.TypedBucket) {
 	store.stores.router.FillEntity(&entity.Router, store.getParentBucket(entity, bucket))
 
 	entity.CertPem = bucket.GetString(FieldEdgeRouterCertPEM)
@@ -183,7 +182,7 @@ func (store *edgeRouterStoreImpl) FillEntity(entity *EdgeRouter, bucket *boltz.T
 	entity.AppData = bucket.GetMap(FieldEdgeRouterAppData)
 }
 
-func (store *edgeRouterStoreImpl) PersistEntity(entity *EdgeRouter, ctx *boltz.PersistContext) {
+func (store *edgeRouterStoreImpl) PersistEntity(entity *EdgeRouter, ctx *storage.PersistContext) {
 	store.stores.router.PersistEntity(&entity.Router, ctx.GetParentContext())
 
 	ctx.SetStringP(FieldEdgeRouterCertPEM, entity.CertPem)
@@ -202,7 +201,7 @@ func (store *edgeRouterStoreImpl) PersistEntity(entity *EdgeRouter, ctx *boltz.P
 	}
 }
 
-func (store *edgeRouterStoreImpl) rolesChanged(mutateCtx boltz.MutateContext, rowId []byte, _ []boltz.FieldTypeAndValue, new []boltz.FieldTypeAndValue, holder errorz.ErrorHolder) {
+func (store *edgeRouterStoreImpl) rolesChanged(mutateCtx storage.MutateContext, rowId []byte, _ []storage.FieldTypeAndValue, new []storage.FieldTypeAndValue, holder errorz.ErrorHolder) {
 	// Recalculate edge router policy links
 	ctx := &roleAttributeChangeContext{
 		mutateCtx:             mutateCtx,
@@ -226,11 +225,11 @@ func (store *edgeRouterStoreImpl) rolesChanged(mutateCtx boltz.MutateContext, ro
 	UpdateRelatedRoles(ctx, rowId, new, store.stores.serviceEdgeRouterPolicy.symbolSemantic)
 }
 
-func (store *edgeRouterStoreImpl) GetNameIndex() boltz.ReadIndex {
+func (store *edgeRouterStoreImpl) GetNameIndex() storage.ReadIndex {
 	return store.indexName
 }
 
-func (store *edgeRouterStoreImpl) cleanupEdgeRouter(ctx boltz.MutateContext, id string) error {
+func (store *edgeRouterStoreImpl) cleanupEdgeRouter(ctx storage.MutateContext, id string) error {
 	if entity, _ := store.LoadById(ctx.Tx(), id); entity != nil {
 		// Remove entity from EdgeRouterRoles in edge router policies
 		if err := store.deleteEntityReferences(ctx.Tx(), entity, store.stores.edgeRouterPolicy.symbolEdgeRouterRoles); err != nil {
@@ -263,15 +262,15 @@ func (store *edgeRouterStoreImpl) GetRoleAttributesCursorProvider(values []strin
 
 type routerIdentityConstraint struct {
 	stores                *stores
-	routerNameSymbol      boltz.EntitySymbol
-	tunnelerEnabledSymbol boltz.EntitySymbol
+	routerNameSymbol      storage.EntitySymbol
+	tunnelerEnabledSymbol storage.EntitySymbol
 }
 
 func (index *routerIdentityConstraint) Label() string {
 	return "router identity constraint"
 }
 
-func (self *routerIdentityConstraint) ProcessBeforeUpdate(ctx *boltz.IndexingContext) {
+func (self *routerIdentityConstraint) ProcessBeforeUpdate(ctx *storage.IndexingContext) {
 	if !ctx.IsCreate {
 		t, v := self.routerNameSymbol.Eval(ctx.Tx(), ctx.RowId)
 		ctx.PushState(self, t, v)
@@ -281,11 +280,11 @@ func (self *routerIdentityConstraint) ProcessBeforeUpdate(ctx *boltz.IndexingCon
 	}
 }
 
-func (self *routerIdentityConstraint) ProcessAfterUpdate(ctx *boltz.IndexingContext) {
+func (self *routerIdentityConstraint) ProcessAfterUpdate(ctx *storage.IndexingContext) {
 	oldName := ctx.PopStateString(self)
 	oldTunnelerEnabled := ctx.PopStateBool(self)
 	_, currentName := self.routerNameSymbol.Eval(ctx.Tx(), ctx.RowId)
-	currentTunnelerEnabledP := boltz.FieldToBool(self.tunnelerEnabledSymbol.Eval(ctx.Tx(), ctx.RowId))
+	currentTunnelerEnabledP := storage.FieldToBool(self.tunnelerEnabledSymbol.Eval(ctx.Tx(), ctx.RowId))
 	currentTunnelerEnabled := currentTunnelerEnabledP != nil && *currentTunnelerEnabledP
 	name := string(currentName)
 
@@ -295,7 +294,7 @@ func (self *routerIdentityConstraint) ProcessAfterUpdate(ctx *boltz.IndexingCont
 
 	if createEntities {
 		identity := &Identity{
-			BaseExtEntity: boltz.BaseExtEntity{
+			BaseExtEntity: storage.BaseExtEntity{
 				Id: string(ctx.RowId),
 			},
 			Name:           name,
@@ -306,7 +305,7 @@ func (self *routerIdentityConstraint) ProcessAfterUpdate(ctx *boltz.IndexingCont
 		ctx.ErrHolder.SetError(self.stores.identity.Create(ctx.Ctx, identity))
 
 		edgeRouterPolicy := &EdgeRouterPolicy{
-			BaseExtEntity: boltz.BaseExtEntity{
+			BaseExtEntity: storage.BaseExtEntity{
 				Id:       routerId,
 				IsSystem: true,
 			},
@@ -324,7 +323,7 @@ func (self *routerIdentityConstraint) ProcessAfterUpdate(ctx *boltz.IndexingCont
 	if !createEntities && currentTunnelerEnabled && oldName != name {
 		identity, err := self.stores.identity.LoadById(ctx.Tx(), routerId)
 		if err != nil {
-			if boltz.IsErrNotFoundErr(err) {
+			if storage.IsErrNotFoundErr(err) {
 				logrus.Errorf("identity for router with id %v not found", routerId)
 			} else {
 				ctx.ErrHolder.SetError(err)
@@ -338,18 +337,18 @@ func (self *routerIdentityConstraint) ProcessAfterUpdate(ctx *boltz.IndexingCont
 		}
 
 		identity.Name = name
-		err = self.stores.identity.Update(ctx.Ctx, identity, boltz.MapFieldChecker{
+		err = self.stores.identity.Update(ctx.Ctx, identity, storage.MapFieldChecker{
 			FieldName: struct{}{},
 		})
 		ctx.ErrHolder.SetError(err)
 	}
 }
 
-func (self *routerIdentityConstraint) ProcessBeforeDelete(ctx *boltz.IndexingContext) {
+func (self *routerIdentityConstraint) ProcessBeforeDelete(ctx *storage.IndexingContext) {
 	self.deleteAssociatedEntities(ctx)
 }
 
-func (self *routerIdentityConstraint) deleteAssociatedEntities(ctx *boltz.IndexingContext) {
+func (self *routerIdentityConstraint) deleteAssociatedEntities(ctx *storage.IndexingContext) {
 	routerId := string(ctx.RowId)
 
 	// cleanup associated auto-generated edge router policy
@@ -368,9 +367,9 @@ func (self *routerIdentityConstraint) deleteAssociatedEntities(ctx *boltz.Indexi
 	}
 }
 
-func (self *routerIdentityConstraint) Initialize(_ *bbolt.Tx, _ errorz.ErrorHolder) {}
+func (self *routerIdentityConstraint) Initialize(_ storage.Tx, _ errorz.ErrorHolder) {}
 
-func (self *routerIdentityConstraint) CheckIntegrity(_ boltz.MutateContext, _ bool, _ func(err error, fixed bool)) error {
+func (self *routerIdentityConstraint) CheckIntegrity(_ storage.MutateContext, _ bool, _ func(err error, fixed bool)) error {
 	return nil
 }
 

@@ -18,10 +18,9 @@ package model
 
 import (
 	"github.com/hanzozt/foundation/v2/errorz"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/controller/db"
 	"github.com/hanzozt/zt/v2/controller/models"
-	"go.etcd.io/bbolt"
 )
 
 type Session struct {
@@ -34,7 +33,7 @@ type Session struct {
 	ServicePolicies []string
 }
 
-func (entity *Session) toBoltEntityForCreate(tx *bbolt.Tx, env Env) (*db.Session, error) {
+func (entity *Session) toBoltEntityForCreate(tx storage.Tx, env Env) (*db.Session, error) {
 	apiSession, err := env.GetStores().ApiSession.LoadById(tx, entity.ApiSessionId)
 	if err != nil {
 		return nil, err
@@ -44,7 +43,7 @@ func (entity *Session) toBoltEntityForCreate(tx *bbolt.Tx, env Env) (*db.Session
 	}
 
 	boltEntity := &db.Session{
-		BaseExtEntity:   *boltz.NewExtEntity(entity.Id, entity.Tags),
+		BaseExtEntity:   *storage.NewExtEntity(entity.Id, entity.Tags),
 		Token:           entity.Token,
 		ApiSessionId:    entity.ApiSessionId,
 		IdentityId:      entity.IdentityId,
@@ -57,9 +56,9 @@ func (entity *Session) toBoltEntityForCreate(tx *bbolt.Tx, env Env) (*db.Session
 	return boltEntity, nil
 }
 
-func (entity *Session) toBoltEntityForUpdate(*bbolt.Tx, Env, boltz.FieldChecker) (*db.Session, error) {
+func (entity *Session) toBoltEntityForUpdate(storage.Tx, Env, storage.FieldChecker) (*db.Session, error) {
 	return &db.Session{
-		BaseExtEntity:   *boltz.NewExtEntity(entity.Id, entity.Tags),
+		BaseExtEntity:   *storage.NewExtEntity(entity.Id, entity.Tags),
 		Token:           entity.Token,
 		ApiSessionId:    entity.ApiSessionId,
 		IdentityId:      entity.IdentityId,
@@ -69,7 +68,7 @@ func (entity *Session) toBoltEntityForUpdate(*bbolt.Tx, Env, boltz.FieldChecker)
 	}, nil
 }
 
-func (entity *Session) fillFrom(_ Env, _ *bbolt.Tx, boltSession *db.Session) error {
+func (entity *Session) fillFrom(_ Env, _ storage.Tx, boltSession *db.Session) error {
 	entity.FillCommon(boltSession)
 	entity.Token = boltSession.Token
 	entity.ApiSessionId = boltSession.ApiSessionId

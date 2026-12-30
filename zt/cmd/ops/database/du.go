@@ -19,10 +19,10 @@ package database
 import (
 	"fmt"
 
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/common/outputz"
 	"github.com/spf13/cobra"
-	"go.etcd.io/bbolt"
+	"lux.network/zapdb/bucket"
 )
 
 type DiskUsageAction struct {
@@ -34,8 +34,8 @@ func NewDiskUsageAction() *cobra.Command {
 	action := &DiskUsageAction{}
 
 	cmd := &cobra.Command{
-		Use:   "du <db-file>",
-		Short: "Analyzes a bbolt database storage usage",
+		Use:   "du <db-path>",
+		Short: "Analyzes a ZapDB database storage usage",
 		Args:  cobra.ExactArgs(1),
 		RunE:  action.Run,
 	}
@@ -48,13 +48,11 @@ func NewDiskUsageAction() *cobra.Command {
 
 // Run implements this command
 func (self *DiskUsageAction) Run(cmd *cobra.Command, args []string) error {
-	srcOptions := *bbolt.DefaultOptions
-	srcOptions.ReadOnly = true
-
-	srcDb, err := bbolt.Open(args[0], 0400, &srcOptions)
+	srcDb, err := bucket.Open(args[0], &bucket.Options{ReadOnly: true})
 	if err != nil {
 		return err
 	}
+	defer func() { _ = srcDb.Close() }()
 
 	root := &sizeNode{
 		path: "/",
@@ -66,8 +64,8 @@ func (self *DiskUsageAction) Run(cmd *cobra.Command, args []string) error {
 		},
 	}
 
-	err = srcDb.View(func(tx *bbolt.Tx) error {
-		boltz.Traverse(tx, "", v)
+	err = srcDb.View(func(tx storage.Tx) error {
+		storage.Traverse(tx, "", v)
 		return nil
 	})
 
@@ -112,7 +110,7 @@ type sizeVisitor struct {
 	m map[string]*sizeNode
 }
 
-func (self *sizeVisitor) VisitBucket(path string, key []byte, _ *bbolt.Bucket) bool {
+func (self *sizeVisitor) VisitBucket(path string, key []byte, _ storage.Bucket) bool {
 	parent := self.getNode(path)
 	selfNode := self.getNode(path + "/" + string(key))
 	parent.children = append(parent.children, selfNode)

@@ -19,7 +19,7 @@ package model
 import (
 	"time"
 
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/common/pb/cmd_pb"
 	"github.com/hanzozt/zt/v2/controller/change"
 	"github.com/hanzozt/zt/v2/controller/command"
@@ -28,7 +28,6 @@ import (
 	"github.com/hanzozt/zt/v2/controller/models"
 	"github.com/michaelquigley/pfxlog"
 	"github.com/orcaman/concurrent-map/v2"
-	"go.etcd.io/bbolt"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -39,10 +38,10 @@ func newServiceManager(env Env) *ServiceManager {
 	}
 	result.impl = result
 
-	env.GetStores().Service.AddEntityIdListener(result.RemoveFromCache, boltz.EntityUpdated, boltz.EntityDeleted)
+	env.GetStores().Service.AddEntityIdListener(result.RemoveFromCache, storage.EntityUpdated, storage.EntityDeleted)
 	env.GetStores().Terminator.AddEntityEventListenerF(func(terminator *db.Terminator) {
 		result.NotifyTerminatorChanged(terminator, true)
-	}, boltz.EntityCreated, boltz.EntityUpdated, boltz.EntityDeleted)
+	}, storage.EntityCreated, storage.EntityUpdated, storage.EntityDeleted)
 
 	RegisterManagerDecoder[*Service](env, result)
 
@@ -62,7 +61,7 @@ func (self *ServiceManager) NotifyTerminatorChanged(terminator *db.Terminator, c
 	// patched entities may not have all fields, if service is blank, load terminator
 	serviceId := terminator.Service
 	if serviceId == "" {
-		err := self.GetDb().View(func(tx *bbolt.Tx) error {
+		err := self.GetDb().View(func(tx storage.Tx) error {
 			t, _, err := self.env.GetStores().Terminator.FindById(tx, terminator.Id)
 			if t != nil {
 				terminator = t
@@ -87,7 +86,7 @@ func (self *ServiceManager) Create(entity *Service, ctx *change.Context) error {
 	return DispatchCreate[*Service](self, entity, ctx)
 }
 
-func (self *ServiceManager) ApplyCreate(cmd *command.CreateEntityCommand[*Service], ctx boltz.MutateContext) error {
+func (self *ServiceManager) ApplyCreate(cmd *command.CreateEntityCommand[*Service], ctx storage.MutateContext) error {
 	_, err := self.createEntity(cmd.Entity, ctx)
 	return err
 }
@@ -96,7 +95,7 @@ func (self *ServiceManager) Update(entity *Service, updatedFields fields.Updated
 	return DispatchUpdate[*Service](self, entity, updatedFields, ctx)
 }
 
-func (self *ServiceManager) ApplyUpdate(cmd *command.UpdateEntityCommand[*Service], ctx boltz.MutateContext) error {
+func (self *ServiceManager) ApplyUpdate(cmd *command.UpdateEntityCommand[*Service], ctx storage.MutateContext) error {
 	if err := self.updateEntity(cmd.Entity, cmd.UpdatedFields, ctx); err != nil {
 		return err
 	}
@@ -105,7 +104,7 @@ func (self *ServiceManager) ApplyUpdate(cmd *command.UpdateEntityCommand[*Servic
 }
 
 func (self *ServiceManager) Read(id string) (entity *Service, err error) {
-	err = self.GetDb().View(func(tx *bbolt.Tx) error {
+	err = self.GetDb().View(func(tx storage.Tx) error {
 		entity, err = self.readInTx(tx, id)
 		return err
 	})
@@ -117,14 +116,14 @@ func (self *ServiceManager) Read(id string) (entity *Service, err error) {
 
 func (self *ServiceManager) GetIdForName(id string) (string, error) {
 	var result []byte
-	err := self.GetDb().View(func(tx *bbolt.Tx) error {
+	err := self.GetDb().View(func(tx storage.Tx) error {
 		result = self.env.GetStores().Service.GetNameIndex().Read(tx, []byte(id))
 		return nil
 	})
 	return string(result), err
 }
 
-func (self *ServiceManager) readInTx(tx *bbolt.Tx, id string) (*Service, error) {
+func (self *ServiceManager) readInTx(tx storage.Tx, id string) (*Service, error) {
 	if service, _ := self.cache.Get(id); service != nil {
 		return service, nil
 	}

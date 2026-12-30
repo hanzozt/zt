@@ -22,7 +22,7 @@ import (
 	"strings"
 
 	"github.com/fatih/color"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/zt/cmd/api"
 	"github.com/hanzozt/zt/v2/zt/cmd/common"
 	"github.com/hanzozt/zt/v2/zt/util"
@@ -138,13 +138,13 @@ func deleteEntitiesOfType(o *deleteOptions, entityType string, ids []string) err
 		statusCode, err := util.ControllerDelete("edge", entityType, id, "", o.Out, o.OutputJSONRequest, o.OutputJSONResponse, o.Timeout, o.Verbose)
 		if err != nil {
 			if statusCode != nil && o.ignoreMissing {
-				o.Printf("delete of %v with id %v: %v\n", boltz.GetSingularEntityType(entityType), id, color.New(color.FgYellow, color.Bold).Sprint("NOT FOUND"))
+				o.Printf("delete of %v with id %v: %v\n", storage.GetSingularEntityType(entityType), id, color.New(color.FgYellow, color.Bold).Sprint("NOT FOUND"))
 				return nil
 			}
-			o.Printf("delete of %v with id %v: %v\n", boltz.GetSingularEntityType(entityType), id, color.New(color.FgRed, color.Bold).Sprint("FAIL"))
+			o.Printf("delete of %v with id %v: %v\n", storage.GetSingularEntityType(entityType), id, color.New(color.FgRed, color.Bold).Sprint("FAIL"))
 			return err
 		}
-		o.Printf("delete of %v with id %v: %v\n", boltz.GetSingularEntityType(entityType), id, color.New(color.FgGreen, color.Bold).Sprint("OK"))
+		o.Printf("delete of %v with id %v: %v\n", storage.GetSingularEntityType(entityType), id, color.New(color.FgGreen, color.Bold).Sprint("OK"))
 	}
 	return nil
 }

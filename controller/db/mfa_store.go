@@ -18,7 +18,7 @@ package db
 
 import (
 	"github.com/google/uuid"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/common/eid"
 )
 
@@ -31,7 +31,7 @@ const (
 )
 
 type Mfa struct {
-	boltz.BaseExtEntity
+	storage.BaseExtEntity
 	IdentityId    string   `json:"identityId"`
 	IsVerified    bool     `json:"isVerified"`
 	Secret        string   `json:"secret"`
@@ -41,7 +41,7 @@ type Mfa struct {
 
 func NewMfa(identityId string) *Mfa {
 	return &Mfa{
-		BaseExtEntity: boltz.BaseExtEntity{Id: eid.New()},
+		BaseExtEntity: storage.BaseExtEntity{Id: eid.New()},
 		IdentityId:    identityId,
 		Salt:          uuid.New().String(),
 		IsVerified:    false,
@@ -71,14 +71,14 @@ type SecretStore interface {
 
 type MfaStoreImpl struct {
 	*baseStore[*Mfa]
-	symbolIdentity boltz.EntitySymbol
+	symbolIdentity storage.EntitySymbol
 }
 
 func (store *MfaStoreImpl) initializeLocal() {
 	store.AddExtEntitySymbols()
 	store.symbolIdentity = store.AddFkSymbol(FieldMfaIdentity, store.stores.identity)
 
-	store.AddFkConstraint(store.symbolIdentity, false, boltz.CascadeDelete)
+	store.AddFkConstraint(store.symbolIdentity, false, storage.CascadeDelete)
 }
 
 func (store *MfaStoreImpl) initializeLinked() {}
@@ -87,7 +87,7 @@ func (store *MfaStoreImpl) NewEntity() *Mfa {
 	return &Mfa{}
 }
 
-func (store *MfaStoreImpl) FillEntity(entity *Mfa, bucket *boltz.TypedBucket) {
+func (store *MfaStoreImpl) FillEntity(entity *Mfa, bucket *storage.TypedBucket) {
 	entity.LoadBaseValues(bucket)
 	entity.IdentityId = bucket.GetStringOrError(FieldMfaIdentity)
 	entity.IsVerified = bucket.GetBoolWithDefault(FieldMfaIsVerified, false)
@@ -96,7 +96,7 @@ func (store *MfaStoreImpl) FillEntity(entity *Mfa, bucket *boltz.TypedBucket) {
 	entity.Secret = bucket.GetStringWithDefault(FieldMfaSecret, "")
 }
 
-func (store *MfaStoreImpl) PersistEntity(entity *Mfa, ctx *boltz.PersistContext) {
+func (store *MfaStoreImpl) PersistEntity(entity *Mfa, ctx *storage.PersistContext) {
 	entity.SetBaseValues(ctx)
 	ctx.SetString(FieldMfaIdentity, entity.IdentityId)
 	ctx.SetBool(FieldMfaIsVerified, entity.IsVerified)

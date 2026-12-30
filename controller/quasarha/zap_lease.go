@@ -17,7 +17,7 @@ import (
 	"time"
 )
 
-// Native hanzod Pure-PQ binary ZAP lease opcodes (1-to-1 with daemon/src/ha/quasar_zap.rs).
+// Native hanzod Pure-PQ binary ZAP KV/lease opcodes (1-to-1 with daemon/src/ha/quasar_zap.rs).
 const (
 	zapOpLeaseGet        uint16 = 0x40
 	zapOpLeaseGetResp    uint16 = 0x41
@@ -82,9 +82,10 @@ func normalizeZAPLeaseEndpoint(raw string) string {
 	return net.JoinHostPort(host, port)
 }
 
-// QuasarZAPLeaseClient implements LeaseStore directly over hanzod Pure-PQ
-// mTLS 1.3 (ML-KEM-1024 + ML-DSA-65/87) binary ZAP port (:9182) with automatic
-// multi-endpoint failover across Quasar nodes (zero HTTP, zero JSON RPC framing).
+// QuasarZAPLeaseClient implements LeaseStore and raw binary SnapshotStore directly
+// over hanzod Pure-PQ mTLS 1.3 (ML-KEM-1024 + ML-DSA-65/87) binary ZAP port (:9182)
+// with automatic multi-endpoint failover across Quasar nodes (zero HTTP, zero JSON
+// Keeper framing, zero base64).
 type QuasarZAPLeaseClient struct {
 	endpoints []string
 	service   string
@@ -99,12 +100,16 @@ type QuasarZAPLeaseClient struct {
 	connMu   sync.Mutex
 	conn     net.Conn
 	connAddr string
+
+	revMu   sync.Mutex
+	modRevs map[string]int64
 }
 
-// NewQuasarZAPLeaseClient creates a native binary Pure-PQ ZAP LeaseStore.
+// NewQuasarZAPLeaseClient creates a native binary Pure-PQ ZAP client for leases
+// and pure-binary snapshot storage.
 func NewQuasarZAPLeaseClient(cfg Config, tlsCfg *tls.Config) (*QuasarZAPLeaseClient, error) {
 	if tlsCfg == nil {
-		return nil, fmt.Errorf("%w: nil TLS config for ZAP lease client", ErrPurePQRequired)
+		return nil, fmt.Errorf("%w: nil TLS config for ZAP client", ErrPurePQRequired)
 	}
 	var eps []string
 	for _, raw := range cfg.Endpoints {
@@ -116,7 +121,7 @@ func NewQuasarZAPLeaseClient(cfg Config, tlsCfg *tls.Config) (*QuasarZAPLeaseCli
 		eps = []string{normalizeZAPLeaseEndpoint(cfg.QuasarZAPAddr)}
 	}
 	if len(eps) == 0 {
-		return nil, fmt.Errorf("quasarha: at least one ZAP lease endpoint is required")
+		return nil, fmt.Errorf("quasarha: at least one ZAP endpoint is required")
 	}
 	svc := strings.TrimSpace(cfg.Service)
 	if svc == "" {
@@ -126,7 +131,7 @@ func NewQuasarZAPLeaseClient(cfg Config, tlsCfg *tls.Config) (*QuasarZAPLeaseCli
 	if nodeID == "" {
 		nodeID = "zt-controller"
 	} else {
-		nodeID = "zt-lease-" + nodeID
+		nodeID = "zt-zap-" + nodeID
 	}
 	timeout := cfg.RPCTimeout
 	if timeout <= 0 {
@@ -138,7 +143,40 @@ func NewQuasarZAPLeaseClient(cfg Config, tlsCfg *tls.Config) (*QuasarZAPLeaseCli
 		nodeID:    nodeID,
 		tlsConfig: tlsCfg,
 		timeout:   timeout,
+		modRevs:   make(map[string]int64),
 	}, nil
+}
+
+// NewQuasarBinarySnapshotStore builds a pure-binary ZAP SnapshotStore targeting addrs.
+func NewQuasarBinarySnapshotStore(addrs []string, service, nodeID string, tlsCfg *tls.Config, timeout time.Duration) (SnapshotStore, error) {
+	cli, err := NewQuasarZAPLeaseClient(Config{
+		Endpoints:  addrs,
+		Service:    service,
+		NodeID:     nodeID,
+		RPCTimeout: timeout,
+	}, tlsCfg)
+	if err != nil {
+		return nil, err
+	}
+	return cli.AsSnapshotStore(), nil
+}
+
+// AsSnapshotStore returns a SnapshotStore backed by this client's pooled
+// Pure-PQ binary ZAP (0x40..0x45) transport.
+func (c *QuasarZAPLeaseClient) AsSnapshotStore() SnapshotStore {
+	return zapBinarySnapshotStore{c: c}
+}
+
+type zapBinarySnapshotStore struct {
+	c *QuasarZAPLeaseClient
+}
+
+func (s zapBinarySnapshotStore) Get(ctx context.Context, path string) ([]byte, error) {
+	return s.c.GetRaw(ctx, path)
+}
+
+func (s zapBinarySnapshotStore) Put(ctx context.Context, path string, data []byte) error {
+	return s.c.PutRaw(ctx, path, data)
 }
 
 func (c *QuasarZAPLeaseClient) orderedEndpoints() []string {
@@ -250,12 +288,12 @@ func (c *QuasarZAPLeaseClient) exchangeLocked(ctx context.Context, conn net.Conn
 	corrID := c.corrID.Add(1)
 	frame := wrapZAPCorrelated(corrID, zapReqFlagReq, encodeZAPRaw(reqOp, payload))
 	if err := writeLEFrame(conn, frame); err != nil {
-		return zapLeaseWireResp{}, fmt.Errorf("write ZAP lease req 0x%x: %w", reqOp, err)
+		return zapLeaseWireResp{}, fmt.Errorf("write ZAP req 0x%x: %w", reqOp, err)
 	}
 	for {
 		raw, err := readLEFrame(conn)
 		if err != nil {
-			return zapLeaseWireResp{}, fmt.Errorf("read ZAP lease resp: %w", err)
+			return zapLeaseWireResp{}, fmt.Errorf("read ZAP resp: %w", err)
 		}
 		gotCorr, flag, inner, ok := unwrapZAPCorrelated(raw)
 		if !ok || flag != zapReqFlagResp || gotCorr != corrID {
@@ -263,14 +301,14 @@ func (c *QuasarZAPLeaseClient) exchangeLocked(ctx context.Context, conn net.Conn
 		}
 		op, rpay, ok := decodeZAPRaw(inner)
 		if !ok {
-			return zapLeaseWireResp{}, errors.New("malformed ZAP lease frame")
+			return zapLeaseWireResp{}, errors.New("malformed ZAP frame")
 		}
 		if op != expectedRespOp {
-			return zapLeaseWireResp{}, fmt.Errorf("unexpected ZAP lease resp op 0x%x (want 0x%x)", op, expectedRespOp)
+			return zapLeaseWireResp{}, fmt.Errorf("unexpected ZAP resp op 0x%x (want 0x%x)", op, expectedRespOp)
 		}
 		parsed, ok := decodeZAPLeaseResp(rpay)
 		if !ok {
-			return zapLeaseWireResp{}, errors.New("malformed binary ZAP lease response")
+			return zapLeaseWireResp{}, errors.New("malformed binary ZAP response")
 		}
 		return parsed, nil
 	}
@@ -302,7 +340,79 @@ func (c *QuasarZAPLeaseClient) doSingle(ctx context.Context, addr string, reqOp,
 			return zapLeaseWireResp{}, err
 		}
 	}
-	return zapLeaseWireResp{}, errors.New("zap lease rpc failed after reconnect")
+	return zapLeaseWireResp{}, errors.New("zap rpc failed after reconnect")
+}
+
+// GetRaw reads raw binary bytes at key via pure binary ZAP 0x40 (zero JSON/base64).
+func (c *QuasarZAPLeaseClient) GetRaw(ctx context.Context, key string) ([]byte, error) {
+	resp, err := c.doRPC(ctx, zapOpLeaseGet, zapOpLeaseGetResp, encodeZAPLeaseGetReq(key))
+	if err != nil {
+		return nil, err
+	}
+	if !resp.OK {
+		return nil, fmt.Errorf("quasarha: zap get %s failed (code=%d): %s", key, resp.ErrCode, resp.Err)
+	}
+	if !resp.Exists || len(resp.Value) == 0 {
+		return nil, ErrSnapshotNotFound
+	}
+	c.setCachedModRev(key, resp.ModRev)
+	return resp.Value, nil
+}
+
+// PutRaw writes raw binary bytes at key via pure binary ZAP 0x42/0x44 (zero JSON/base64).
+// Uses cached mod_rev for 1-RPC steady-state overwrites and reconciles automatically on conflict.
+func (c *QuasarZAPLeaseClient) PutRaw(ctx context.Context, key string, data []byte) error {
+	expectedRev := c.getCachedModRev(key)
+	for attempt := 0; attempt < 4; attempt++ {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		var (
+			resp zapLeaseWireResp
+			err  error
+		)
+		if expectedRev > 0 {
+			resp, err = c.doRPC(ctx, zapOpLeaseCAS, zapOpLeaseCASResp, encodeZAPLeaseCASReq(key, expectedRev, c.service, data))
+		} else {
+			resp, err = c.doRPC(ctx, zapOpLeaseCreate, zapOpLeaseCreateResp, encodeZAPLeaseCreateReq(key, c.service, data))
+		}
+		if err != nil {
+			return err
+		}
+		if resp.OK {
+			c.setCachedModRev(key, resp.ModRev)
+			return nil
+		}
+		if resp.ErrCode == zapLeaseErrConflict {
+			if resp.Exists {
+				expectedRev = resp.ModRev
+				c.setCachedModRev(key, resp.ModRev)
+			} else {
+				expectedRev = 0
+				c.setCachedModRev(key, 0)
+			}
+			continue
+		}
+		return fmt.Errorf("quasarha: zap put %s failed (code=%d): %s", key, resp.ErrCode, resp.Err)
+	}
+	return fmt.Errorf("quasarha: zap put %s conflict retries exhausted", key)
+}
+
+func (c *QuasarZAPLeaseClient) getCachedModRev(key string) int64 {
+	c.revMu.Lock()
+	rev := c.modRevs[key]
+	c.revMu.Unlock()
+	return rev
+}
+
+func (c *QuasarZAPLeaseClient) setCachedModRev(key string, rev int64) {
+	c.revMu.Lock()
+	if rev <= 0 {
+		delete(c.modRevs, key)
+	} else {
+		c.modRevs[key] = rev
+	}
+	c.revMu.Unlock()
 }
 
 func decodeZAPLeaseRecord(resp zapLeaseWireResp) (LeaseRecord, error) {

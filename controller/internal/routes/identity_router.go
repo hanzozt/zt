@@ -30,7 +30,7 @@ import (
 	"github.com/hanzozt/foundation/v2/errorz"
 	"github.com/hanzozt/foundation/v2/stringz"
 	"github.com/hanzozt/storage/ast"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/common/logcontext"
 	"github.com/hanzozt/zt/v2/controller/db"
 	"github.com/hanzozt/zt/v2/controller/env"
@@ -289,7 +289,7 @@ func (r *IdentityRouter) Update(ae *env.AppEnv, rc *response.RequestContext, par
 
 func (r *IdentityRouter) Patch(ae *env.AppEnv, rc *response.RequestContext, params identity.PatchIdentityParams) {
 	Patch(rc, func(id string, fields fields.UpdatedFields) error {
-		fields = fields.FilterMaps(boltz.FieldTags, db.FieldIdentityAppData, db.FieldIdentityServiceHostingCosts, db.FieldIdentityServiceHostingPrecedences)
+		fields = fields.FilterMaps(storage.FieldTags, db.FieldIdentityAppData, db.FieldIdentityServiceHostingCosts, db.FieldIdentityServiceHostingPrecedences)
 		if !rc.HasPermission(permissions.AdminPermission) {
 			if entity, _ := ae.Managers.Identity.Read(id); entity != nil {
 				if entity.IsAdmin {
@@ -431,7 +431,7 @@ func (r *IdentityRouter) getPolicyAdvice(ae *env.AppEnv, rc *response.RequestCon
 	result, err := ae.Managers.PolicyAdvisor.AnalyzeServiceReachability(id, serviceId)
 
 	if err != nil {
-		if boltz.IsErrNotFoundErr(err) {
+		if storage.IsErrNotFoundErr(err) {
 			rc.RespondWithNotFoundWithCause(err)
 			return
 		}

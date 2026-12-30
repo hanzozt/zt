@@ -20,7 +20,7 @@ import (
 	"time"
 
 	"github.com/hanzozt/storage/ast"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 )
 
 const (
@@ -33,7 +33,7 @@ const (
 )
 
 type ApiSessionCertificate struct {
-	boltz.BaseExtEntity
+	storage.BaseExtEntity
 	ApiSessionId string     `json:"apiSessionId"`
 	Subject      string     `json:"subject"`
 	Fingerprint  string     `json:"fingerprint"`
@@ -61,7 +61,7 @@ func newApiSessionCertificateStore(stores *stores) *ApiSessionCertificateStoreIm
 
 type ApiSessionCertificateStoreImpl struct {
 	*baseStore[*ApiSessionCertificate]
-	symbolApiSession boltz.EntitySymbol
+	symbolApiSession storage.EntitySymbol
 }
 
 func (store *ApiSessionCertificateStoreImpl) initializeLocal() {
@@ -80,7 +80,7 @@ func (store *ApiSessionCertificateStoreImpl) NewEntity() *ApiSessionCertificate 
 	return &ApiSessionCertificate{}
 }
 
-func (store *ApiSessionCertificateStoreImpl) FillEntity(entity *ApiSessionCertificate, bucket *boltz.TypedBucket) {
+func (store *ApiSessionCertificateStoreImpl) FillEntity(entity *ApiSessionCertificate, bucket *storage.TypedBucket) {
 	entity.LoadBaseValues(bucket)
 	entity.ApiSessionId = bucket.GetStringOrError(FieldApiSessionCertificateApiSession)
 	entity.Subject = bucket.GetStringOrError(FieldApiSessionCertificateSubject)
@@ -90,7 +90,7 @@ func (store *ApiSessionCertificateStoreImpl) FillEntity(entity *ApiSessionCertif
 	entity.PEM = bucket.GetStringOrError(FieldApiSessionCertificatePem)
 }
 
-func (store *ApiSessionCertificateStoreImpl) PersistEntity(entity *ApiSessionCertificate, ctx *boltz.PersistContext) {
+func (store *ApiSessionCertificateStoreImpl) PersistEntity(entity *ApiSessionCertificate, ctx *storage.PersistContext) {
 	entity.SetBaseValues(ctx)
 	ctx.SetString(FieldApiSessionCertificateApiSession, entity.ApiSessionId)
 	ctx.SetString(FieldApiSessionCertificateSubject, entity.Subject)

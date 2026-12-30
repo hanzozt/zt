@@ -23,11 +23,10 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/hanzozt/foundation/v2/stringz"
-	"github.com/hanzozt/storage/boltz"
-	"github.com/hanzozt/storage/boltztest"
+	"github.com/hanzozt/storage"
+	"github.com/hanzozt/storage/storagetest"
 	"github.com/hanzozt/zt/v2/common/eid"
 	"github.com/hanzozt/zt/v2/controller/change"
-	"go.etcd.io/bbolt"
 )
 
 func Test_ApiSessionStore(t *testing.T) {
@@ -47,24 +46,24 @@ func (ctx *TestContext) testCreateInvalidApiSessions(t *testing.T) {
 	defer ctx.CleanupAll()
 
 	apiSession := NewApiSession(eid.New())
-	err := boltztest.Create(ctx, apiSession)
+	err := storagetest.Create(ctx, apiSession)
 	ctx.EqualError(err, fmt.Sprintf("identity with id %v not found", apiSession.IdentityId))
 
 	apiSession.IdentityId = ""
-	err = boltztest.Create(ctx, apiSession)
+	err = storagetest.Create(ctx, apiSession)
 	ctx.EqualError(err, "fk constraint on apiSessions.identity does not allow null or empty values")
 
 	identity := ctx.RequireNewIdentity("user1", false)
 	apiSession.Token = ""
 	apiSession.IdentityId = identity.Id
 
-	err = boltztest.Create(ctx, apiSession)
+	err = storagetest.Create(ctx, apiSession)
 	ctx.EqualError(err, "index on apiSessions.token does not allow null or empty values")
 
 	apiSession.Token = eid.New()
-	err = boltztest.Create(ctx, apiSession)
+	err = storagetest.Create(ctx, apiSession)
 	ctx.NoError(err)
-	err = boltztest.Create(ctx, apiSession)
+	err = storagetest.Create(ctx, apiSession)
 	ctx.EqualError(err, fmt.Sprintf("an entity of type apiSession already exists with id %v", apiSession.GetId()))
 }
 
@@ -75,19 +74,19 @@ func (ctx *TestContext) testCreateApiSessions(t *testing.T) {
 	identity := ctx.RequireNewIdentity("Jojo", false)
 
 	apiSession := NewApiSession(identity.Id)
-	boltztest.RequireCreate(ctx, apiSession)
+	storagetest.RequireCreate(ctx, apiSession)
 
-	boltztest.ValidateBaseline(ctx, apiSession)
+	storagetest.ValidateBaseline(ctx, apiSession)
 
 	apiSession2 := NewApiSession(identity.Id)
 	apiSession2.Tags = ctx.CreateTags()
-	boltztest.RequireCreate(ctx, apiSession2)
+	storagetest.RequireCreate(ctx, apiSession2)
 
-	boltztest.ValidateBaseline(ctx, apiSession2)
+	storagetest.ValidateBaseline(ctx, apiSession2)
 
-	err := boltztest.Delete(ctx, apiSession)
+	err := storagetest.Delete(ctx, apiSession)
 	ctx.NoError(err)
-	boltztest.RequireDelete(ctx, identity)
+	storagetest.RequireDelete(ctx, identity)
 
 	done, err := ctx.GetStores().EventualEventer.Trigger()
 	ctx.NoError(err)
@@ -99,8 +98,8 @@ func (ctx *TestContext) testCreateApiSessions(t *testing.T) {
 
 	}
 
-	boltztest.ValidateDeleted(ctx, apiSession.Id)
-	boltztest.ValidateDeleted(ctx, apiSession2.Id)
+	storagetest.ValidateDeleted(ctx, apiSession.Id)
+	storagetest.ValidateDeleted(ctx, apiSession2.Id)
 }
 
 type apiSessionTestEntities struct {
@@ -118,22 +117,22 @@ func (ctx *TestContext) createApiSessionTestEntities() *apiSessionTestEntities {
 	identity2 := ctx.RequireNewIdentity("user1", false)
 
 	apiSession1 := NewApiSession(identity1.Id)
-	boltztest.RequireCreate(ctx, apiSession1)
+	storagetest.RequireCreate(ctx, apiSession1)
 
 	apiSession2 := NewApiSession(identity2.Id)
-	boltztest.RequireCreate(ctx, apiSession2)
+	storagetest.RequireCreate(ctx, apiSession2)
 
 	apiSession3 := NewApiSession(identity2.Id)
-	boltztest.RequireCreate(ctx, apiSession3)
+	storagetest.RequireCreate(ctx, apiSession3)
 
 	service := ctx.RequireNewService("test-service")
 	session := &Session{
-		BaseExtEntity: boltz.BaseExtEntity{Id: eid.New()},
+		BaseExtEntity: storage.BaseExtEntity{Id: eid.New()},
 		Token:         eid.New(),
 		ApiSessionId:  apiSession2.Id,
 		ServiceId:     service.Id,
 	}
-	boltztest.RequireCreate(ctx, session)
+	storagetest.RequireCreate(ctx, session)
 
 	return &apiSessionTestEntities{
 		identity1:   identity1,
@@ -152,7 +151,7 @@ func (ctx *TestContext) testLoadQueryApiSessions(t *testing.T) {
 
 	entities := ctx.createApiSessionTestEntities()
 
-	err := ctx.GetDb().View(func(tx *bbolt.Tx) error {
+	err := ctx.GetDb().View(func(tx storage.Tx) error {
 		apiSession, err := ctx.stores.ApiSession.LoadOneByToken(tx, entities.apiSession1.Token)
 		ctx.NoError(err)
 		ctx.NotNil(apiSession)
@@ -177,7 +176,7 @@ func (ctx *TestContext) testUpdateApiSessions(t *testing.T) {
 	earlier := time.Now()
 
 	mutateCtx := change.New().NewMutateContext()
-	err := ctx.GetDb().Update(mutateCtx, func(mutateCtx boltz.MutateContext) error {
+	err := ctx.GetDb().Update(mutateCtx, func(mutateCtx storage.MutateContext) error {
 		tx := mutateCtx.Tx()
 		original, err := ctx.stores.ApiSession.LoadById(tx, entities.apiSession1.Id)
 		ctx.NoError(err)
@@ -215,13 +214,13 @@ func (ctx *TestContext) testDeleteApiSessions(t *testing.T) {
 	ctx.CleanupAll()
 	entities := ctx.createApiSessionTestEntities()
 
-	err := boltztest.Delete(ctx, entities.apiSession1)
+	err := storagetest.Delete(ctx, entities.apiSession1)
 	ctx.NoError(err)
 
-	err = boltztest.Delete(ctx, entities.apiSession2)
+	err = storagetest.Delete(ctx, entities.apiSession2)
 	ctx.NoError(err)
 
-	err = boltztest.Delete(ctx, entities.apiSession3)
+	err = storagetest.Delete(ctx, entities.apiSession3)
 	ctx.NoError(err)
 
 	done, err := ctx.GetStores().EventualEventer.Trigger()
@@ -234,7 +233,7 @@ func (ctx *TestContext) testDeleteApiSessions(t *testing.T) {
 
 	}
 
-	boltztest.ValidateDeleted(ctx, entities.apiSession1.GetId())
-	boltztest.ValidateDeleted(ctx, entities.apiSession2.GetId())
-	boltztest.ValidateDeleted(ctx, entities.apiSession3.GetId())
+	storagetest.ValidateDeleted(ctx, entities.apiSession1.GetId())
+	storagetest.ValidateDeleted(ctx, entities.apiSession2.GetId())
+	storagetest.ValidateDeleted(ctx, entities.apiSession3.GetId())
 }

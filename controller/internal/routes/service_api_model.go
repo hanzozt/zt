@@ -17,6 +17,7 @@
 package routes
 
 import (
+	"github.com/hanzozt/storage"
 	"fmt"
 	"strings"
 	"time"
@@ -31,7 +32,6 @@ import (
 	"github.com/hanzozt/zt/v2/controller/models"
 	"github.com/hanzozt/zt/v2/controller/response"
 	"github.com/michaelquigley/pfxlog"
-	"go.etcd.io/bbolt"
 )
 
 const EntityNameService = "services"
@@ -125,7 +125,7 @@ func FillServicePostureCheckData(ae *env.AppEnv) bool {
 	}
 
 	arePostureChecksDefined := false
-	_ = ae.GetDb().View(func(tx *bbolt.Tx) error {
+	_ = ae.GetDb().View(func(tx storage.Tx) error {
 		arePostureChecksDefined = !ae.GetStores().PostureCheck.IterateIds(tx, ast.BoolNodeTrue).IsValid()
 		return nil
 	})

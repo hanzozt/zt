@@ -1,7 +1,7 @@
 package command
 
 import (
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/common/pb/cmd_pb"
 	"github.com/hanzozt/zt/v2/controller/change"
 	"github.com/hanzozt/zt/v2/controller/fields"
@@ -29,7 +29,7 @@ type EntityCreator[T models.Entity] interface {
 	EntityMarshaller[T]
 
 	// ApplyCreate creates the entity described by the given command
-	ApplyCreate(cmd *CreateEntityCommand[T], ctx boltz.MutateContext) error
+	ApplyCreate(cmd *CreateEntityCommand[T], ctx storage.MutateContext) error
 }
 
 // EntityUpdater instances can apply an update entity command to update entities of a given type
@@ -37,7 +37,7 @@ type EntityUpdater[T models.Entity] interface {
 	EntityMarshaller[T]
 
 	// ApplyUpdate updates the entity described by the given command
-	ApplyUpdate(cmd *UpdateEntityCommand[T], ctx boltz.MutateContext) error
+	ApplyUpdate(cmd *UpdateEntityCommand[T], ctx storage.MutateContext) error
 }
 
 // EntityDeleter instances can apply a delete entity command to delete entities of a given type
@@ -45,7 +45,7 @@ type EntityDeleter interface {
 	GetEntityTypeId() string
 
 	// ApplyDelete deletes the entity described by the given command
-	ApplyDelete(cmd *DeleteEntityCommand, ctx boltz.MutateContext) error
+	ApplyDelete(cmd *DeleteEntityCommand, ctx storage.MutateContext) error
 }
 
 // EntityManager instances can handle create, update and delete entities of a specific type
@@ -59,11 +59,11 @@ type CreateEntityCommand[T models.Entity] struct {
 	Context        *change.Context
 	Creator        EntityCreator[T]
 	Entity         T
-	PostCreateHook func(ctx boltz.MutateContext, entity T) error
+	PostCreateHook func(ctx storage.MutateContext, entity T) error
 	Flags          uint32
 }
 
-func (self *CreateEntityCommand[T]) Apply(ctx boltz.MutateContext) error {
+func (self *CreateEntityCommand[T]) Apply(ctx storage.MutateContext) error {
 	return self.Creator.ApplyCreate(self, ctx)
 }
 
@@ -93,7 +93,7 @@ type UpdateEntityCommand[T models.Entity] struct {
 	Flags         uint32
 }
 
-func (self *UpdateEntityCommand[T]) Apply(ctx boltz.MutateContext) error {
+func (self *UpdateEntityCommand[T]) Apply(ctx storage.MutateContext) error {
 	return self.Updater.ApplyUpdate(self, ctx)
 }
 
@@ -128,7 +128,7 @@ func (self *UpdateEntityCommand[T]) GetChangeContext() *change.Context {
 	return self.Context
 }
 
-func (self *DeleteEntityCommand) Apply(ctx boltz.MutateContext) error {
+func (self *DeleteEntityCommand) Apply(ctx storage.MutateContext) error {
 	return self.Deleter.ApplyDelete(self, ctx)
 }
 
@@ -150,7 +150,7 @@ type SyncSnapshotCommand struct {
 	SnapshotSink func(cmd *SyncSnapshotCommand, index uint64) error
 }
 
-func (self *SyncSnapshotCommand) Apply(ctx boltz.MutateContext) error {
+func (self *SyncSnapshotCommand) Apply(ctx storage.MutateContext) error {
 	changeCtx := change.FromContext(ctx.Context())
 	return self.SnapshotSink(self, changeCtx.RaftIndex)
 }

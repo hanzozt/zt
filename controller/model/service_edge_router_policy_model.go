@@ -17,10 +17,9 @@
 package model
 
 import (
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/controller/db"
 	"github.com/hanzozt/zt/v2/controller/models"
-	"go.etcd.io/bbolt"
 )
 
 type ServiceEdgeRouterPolicy struct {
@@ -33,7 +32,7 @@ type ServiceEdgeRouterPolicy struct {
 
 func (entity *ServiceEdgeRouterPolicy) toBoltEntity() (*db.ServiceEdgeRouterPolicy, error) {
 	return &db.ServiceEdgeRouterPolicy{
-		BaseExtEntity:   *boltz.NewExtEntity(entity.Id, entity.Tags),
+		BaseExtEntity:   *storage.NewExtEntity(entity.Id, entity.Tags),
 		Name:            entity.Name,
 		Semantic:        entity.Semantic,
 		ServiceRoles:    entity.ServiceRoles,
@@ -41,15 +40,15 @@ func (entity *ServiceEdgeRouterPolicy) toBoltEntity() (*db.ServiceEdgeRouterPoli
 	}, nil
 }
 
-func (entity *ServiceEdgeRouterPolicy) toBoltEntityForCreate(*bbolt.Tx, Env) (*db.ServiceEdgeRouterPolicy, error) {
+func (entity *ServiceEdgeRouterPolicy) toBoltEntityForCreate(storage.Tx, Env) (*db.ServiceEdgeRouterPolicy, error) {
 	return entity.toBoltEntity()
 }
 
-func (entity *ServiceEdgeRouterPolicy) toBoltEntityForUpdate(*bbolt.Tx, Env, boltz.FieldChecker) (*db.ServiceEdgeRouterPolicy, error) {
+func (entity *ServiceEdgeRouterPolicy) toBoltEntityForUpdate(storage.Tx, Env, storage.FieldChecker) (*db.ServiceEdgeRouterPolicy, error) {
 	return entity.toBoltEntity()
 }
 
-func (entity *ServiceEdgeRouterPolicy) fillFrom(_ Env, _ *bbolt.Tx, boltServiceEdgeRouterPolicy *db.ServiceEdgeRouterPolicy) error {
+func (entity *ServiceEdgeRouterPolicy) fillFrom(_ Env, _ storage.Tx, boltServiceEdgeRouterPolicy *db.ServiceEdgeRouterPolicy) error {
 	entity.FillCommon(boltServiceEdgeRouterPolicy)
 	entity.Name = boltServiceEdgeRouterPolicy.Name
 	entity.Semantic = boltServiceEdgeRouterPolicy.Semantic

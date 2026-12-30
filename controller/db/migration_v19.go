@@ -4,7 +4,7 @@ import (
 	"time"
 
 	"github.com/hanzozt/storage/ast"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/pkg/errors"
 	"github.com/sirupsen/logrus"
 )
@@ -16,13 +16,13 @@ var identityTypesMap = map[string]string{
 }
 
 // Update identity types
-func (m *Migrations) updateIdentityTypes(step *boltz.MigrationStep) {
+func (m *Migrations) updateIdentityTypes(step *storage.MigrationStep) {
 	for id := range identityTypesMap {
 		m.migrateIdentityType(step, id)
 	}
 
 	newType := &IdentityType{
-		BaseExtEntity: boltz.BaseExtEntity{
+		BaseExtEntity: storage.BaseExtEntity{
 			Id: RouterIdentityType,
 		},
 		Name: RouterIdentityType,
@@ -49,7 +49,7 @@ func (m *Migrations) updateIdentityTypes(step *boltz.MigrationStep) {
 		logrus.Debugf("updating identity %v type id from %v -> %v", identity.Id, identity.IdentityTypeId, updatedIdentityTypeId)
 
 		identity.IdentityTypeId = updatedIdentityTypeId
-		err = identityStore.Update(step.Ctx, identity, boltz.MapFieldChecker{
+		err = identityStore.Update(step.Ctx, identity, storage.MapFieldChecker{
 			"identityTypeId": struct{}{},
 		})
 		if step.SetError(err) {
@@ -64,7 +64,7 @@ func (m *Migrations) updateIdentityTypes(step *boltz.MigrationStep) {
 	}
 }
 
-func (m *Migrations) migrateIdentityType(step *boltz.MigrationStep, id string) {
+func (m *Migrations) migrateIdentityType(step *storage.MigrationStep, id string) {
 	idType, err := m.stores.IdentityType.LoadById(step.Ctx.Tx(), id)
 	if step.SetError(err) {
 		return
@@ -80,7 +80,7 @@ func (m *Migrations) migrateIdentityType(step *boltz.MigrationStep, id string) {
 	now := time.Now()
 
 	newType := &IdentityType{
-		BaseExtEntity: boltz.BaseExtEntity{
+		BaseExtEntity: storage.BaseExtEntity{
 			Id:        name,
 			CreatedAt: idType.CreatedAt,
 			UpdatedAt: now,

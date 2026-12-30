@@ -4,8 +4,8 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
-	"github.com/hanzozt/storage/boltz"
-	"github.com/hanzozt/storage/boltztest"
+	"github.com/hanzozt/storage"
+	"github.com/hanzozt/storage/storagetest"
 	"github.com/hanzozt/zt/v2/common/eid"
 	"github.com/hanzozt/zt/v2/controller/change"
 	"github.com/hanzozt/zt/v2/controller/command"
@@ -13,7 +13,6 @@ import (
 	"github.com/hanzozt/zt/v2/controller/xt_smartrouting"
 	"github.com/michaelquigley/pfxlog"
 	"github.com/pkg/errors"
-	"go.etcd.io/bbolt"
 )
 
 func NewTestContext(t testing.TB) *TestContext {
@@ -22,19 +21,19 @@ func NewTestContext(t testing.TB) *TestContext {
 	context := &TestContext{
 		closeNotify: make(chan struct{}, 1),
 	}
-	context.BaseTestContext = boltztest.NewTestContext(t, context.GetStoreForEntity)
+	context.BaseTestContext = storagetest.NewTestContext(t, context.GetStoreForEntity)
 	context.Init()
 	return context
 }
 
 type TestContext struct {
-	*boltztest.BaseTestContext
+	*storagetest.BaseTestContext
 	stores *Stores
 	// n           *network.Network
 	closeNotify chan struct{}
 }
 
-func (ctx *TestContext) GetStoreForEntity(entity boltz.Entity) boltz.Store {
+func (ctx *TestContext) GetStoreForEntity(entity storage.Entity) storage.Store {
 	return ctx.stores.GetStoreForEntity(entity)
 }
 
@@ -71,24 +70,24 @@ func (ctx *TestContext) Init() {
 
 func (ctx *TestContext) requireNewService() *Service {
 	entity := &Service{
-		BaseExtEntity: boltz.BaseExtEntity{Id: uuid.New().String()},
+		BaseExtEntity: storage.BaseExtEntity{Id: uuid.New().String()},
 		Name:          uuid.New().String(),
 	}
-	boltztest.RequireCreate(ctx, entity)
+	storagetest.RequireCreate(ctx, entity)
 	return entity
 }
 
 func (ctx *TestContext) requireNewRouter() *Router {
 	entity := &Router{
-		BaseExtEntity: boltz.BaseExtEntity{Id: uuid.New().String()},
+		BaseExtEntity: storage.BaseExtEntity{Id: uuid.New().String()},
 		Name:          uuid.New().String(),
 	}
-	boltztest.RequireCreate(ctx, entity)
+	storagetest.RequireCreate(ctx, entity)
 	return entity
 }
 
 func (ctx *TestContext) cleanupAll() {
-	_ = ctx.GetDb().Update(nil, func(changeCtx boltz.MutateContext) error {
+	_ = ctx.GetDb().Update(nil, func(changeCtx storage.MutateContext) error {
 		for _, store := range ctx.stores.storeMap {
 			if err := store.DeleteWhere(changeCtx, `true limit none`); err != nil {
 				pfxlog.Logger().WithError(err).Errorf("failure while cleaning up %v", store.GetEntityType())
@@ -99,8 +98,8 @@ func (ctx *TestContext) cleanupAll() {
 	})
 }
 
-func (ctx *TestContext) newViewTestCtx(tx *bbolt.Tx) boltz.MutateContext {
-	return boltz.NewTxMutateContext(change.New().SetChangeAuthorType("test").GetContext(), tx)
+func (ctx *TestContext) newViewTestCtx(tx storage.Tx) storage.MutateContext {
+	return storage.NewTxMutateContext(change.New().SetChangeAuthorType("test").GetContext(), tx)
 }
 
 //func (ctx *TestContext) GetNetwork() *network.Network {
@@ -116,7 +115,7 @@ func (ctx *TestContext) GetStores() *Stores {
 	return ctx.stores
 }
 
-func (ctx *TestContext) GetDb() boltz.Db {
+func (ctx *TestContext) GetDb() storage.Db {
 	return ctx.BaseTestContext.GetDb()
 }
 
@@ -126,41 +125,41 @@ func (ctx *TestContext) GetDb() boltz.Db {
 
 func (ctx *TestContext) requireNewServicePolicy(policyType PolicyType, identityRoles []string, serviceRoles []string) *ServicePolicy {
 	entity := &ServicePolicy{
-		BaseExtEntity: boltz.BaseExtEntity{Id: eid.New()},
+		BaseExtEntity: storage.BaseExtEntity{Id: eid.New()},
 		Name:          eid.New(),
 		PolicyType:    policyType,
 		Semantic:      SemanticAnyOf,
 		IdentityRoles: identityRoles,
 		ServiceRoles:  serviceRoles,
 	}
-	boltztest.RequireCreate(ctx, entity)
+	storagetest.RequireCreate(ctx, entity)
 	return entity
 }
 
 func (ctx *TestContext) RequireNewIdentity(name string, isAdmin bool) *Identity {
 	identityEntity := &Identity{
-		BaseExtEntity: *boltz.NewExtEntity(eid.New(), nil),
+		BaseExtEntity: *storage.NewExtEntity(eid.New(), nil),
 		Name:          name,
 		IsAdmin:       isAdmin,
 	}
-	boltztest.RequireCreate(ctx, identityEntity)
+	storagetest.RequireCreate(ctx, identityEntity)
 	return identityEntity
 }
 
 func (ctx *TestContext) RequireNewService(name string) *EdgeService {
 	edgeService := &EdgeService{
 		Service: Service{
-			BaseExtEntity: boltz.BaseExtEntity{Id: eid.New()},
+			BaseExtEntity: storage.BaseExtEntity{Id: eid.New()},
 			Name:          name,
 		},
 	}
-	boltztest.RequireCreate(ctx, edgeService)
+	storagetest.RequireCreate(ctx, edgeService)
 	return edgeService
 }
 
-func (ctx *TestContext) getRelatedIds(entity boltz.Entity, field string) []string {
+func (ctx *TestContext) getRelatedIds(entity storage.Entity, field string) []string {
 	var result []string
-	err := ctx.GetDb().View(func(tx *bbolt.Tx) error {
+	err := ctx.GetDb().View(func(tx storage.Tx) error {
 		store := ctx.stores.GetStoreForEntity(entity)
 		if store == nil {
 			return errors.Errorf("no store for entity of type '%v'", entity.GetEntityType())
@@ -173,7 +172,7 @@ func (ctx *TestContext) getRelatedIds(entity boltz.Entity, field string) []strin
 }
 
 func (ctx *TestContext) CleanupAll() {
-	stores := []boltz.Store{
+	stores := []storage.Store{
 		ctx.stores.Session,
 		ctx.stores.ApiSession,
 		ctx.stores.Service,
@@ -187,7 +186,7 @@ func (ctx *TestContext) CleanupAll() {
 		ctx.stores.ServiceEdgeRouterPolicy,
 	}
 
-	_ = ctx.GetDb().Update(change.New().NewMutateContext(), func(mutateCtx boltz.MutateContext) error {
+	_ = ctx.GetDb().Update(change.New().NewMutateContext(), func(mutateCtx storage.MutateContext) error {
 		for _, store := range stores {
 			if err := store.DeleteWhere(mutateCtx, `true limit none`); err != nil {
 				pfxlog.Logger().WithError(err).Errorf("failure while cleaning up %v", store.GetEntityType())
@@ -200,7 +199,7 @@ func (ctx *TestContext) CleanupAll() {
 
 func (ctx *TestContext) getIdentityTypeId() string {
 	var result string
-	err := ctx.GetDb().View(func(tx *bbolt.Tx) error {
+	err := ctx.GetDb().View(func(tx storage.Tx) error {
 		ids, _, err := ctx.stores.IdentityType.QueryIds(tx, "true")
 		if err != nil {
 			return err

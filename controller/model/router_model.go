@@ -22,12 +22,11 @@ import (
 
 	"github.com/hanzozt/foundation/v2/genext"
 	"github.com/hanzozt/foundation/v2/versions"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/common/ctrlchan"
 	"github.com/hanzozt/zt/v2/common/pb/ctrl_pb"
 	"github.com/hanzozt/zt/v2/controller/db"
 	"github.com/hanzozt/zt/v2/controller/models"
-	"go.etcd.io/bbolt"
 )
 
 type Listener interface {
@@ -57,13 +56,13 @@ func (entity *Router) GetLinks() []*Link {
 	return entity.routerLinks.GetLinks()
 }
 
-func (entity *Router) toBoltEntityForUpdate(tx *bbolt.Tx, env Env, _ boltz.FieldChecker) (*db.Router, error) {
+func (entity *Router) toBoltEntityForUpdate(tx storage.Tx, env Env, _ storage.FieldChecker) (*db.Router, error) {
 	return entity.toBoltEntityForCreate(tx, env)
 }
 
-func (entity *Router) toBoltEntityForCreate(*bbolt.Tx, Env) (*db.Router, error) {
+func (entity *Router) toBoltEntityForCreate(storage.Tx, Env) (*db.Router, error) {
 	return &db.Router{
-		BaseExtEntity: *boltz.NewExtEntity(entity.Id, entity.Tags),
+		BaseExtEntity: *storage.NewExtEntity(entity.Id, entity.Tags),
 		Name:          entity.Name,
 		Fingerprint:   entity.Fingerprint,
 		Cost:          entity.Cost,
@@ -73,7 +72,7 @@ func (entity *Router) toBoltEntityForCreate(*bbolt.Tx, Env) (*db.Router, error) 
 	}, nil
 }
 
-func (entity *Router) fillFrom(_ Env, _ *bbolt.Tx, boltRouter *db.Router) error {
+func (entity *Router) fillFrom(_ Env, _ storage.Tx, boltRouter *db.Router) error {
 	entity.Name = boltRouter.Name
 	entity.Fingerprint = boltRouter.Fingerprint
 	entity.Cost = boltRouter.Cost

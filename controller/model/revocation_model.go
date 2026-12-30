@@ -19,10 +19,9 @@ package model
 import (
 	"time"
 
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/controller/db"
 	"github.com/hanzozt/zt/v2/controller/models"
-	"go.etcd.io/bbolt"
 )
 
 type Revocation struct {
@@ -30,20 +29,20 @@ type Revocation struct {
 	ExpiresAt time.Time
 }
 
-func (entity *Revocation) toBoltEntityForUpdate(tx *bbolt.Tx, env Env, _ boltz.FieldChecker) (*db.Revocation, error) {
+func (entity *Revocation) toBoltEntityForUpdate(tx storage.Tx, env Env, _ storage.FieldChecker) (*db.Revocation, error) {
 	return entity.toBoltEntityForCreate(tx, env)
 }
 
-func (entity *Revocation) fillFrom(_ Env, _ *bbolt.Tx, boltRevocation *db.Revocation) error {
+func (entity *Revocation) fillFrom(_ Env, _ storage.Tx, boltRevocation *db.Revocation) error {
 	entity.FillCommon(boltRevocation)
 	entity.ExpiresAt = boltRevocation.ExpiresAt
 
 	return nil
 }
 
-func (entity *Revocation) toBoltEntityForCreate(*bbolt.Tx, Env) (*db.Revocation, error) {
+func (entity *Revocation) toBoltEntityForCreate(storage.Tx, Env) (*db.Revocation, error) {
 	boltEntity := &db.Revocation{
-		BaseExtEntity: *boltz.NewExtEntity(entity.Id, entity.Tags),
+		BaseExtEntity: *storage.NewExtEntity(entity.Id, entity.Tags),
 		ExpiresAt:     entity.ExpiresAt,
 	}
 

@@ -4,11 +4,10 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
-	"github.com/hanzozt/storage/boltz"
-	"github.com/hanzozt/storage/boltztest"
+	"github.com/hanzozt/storage"
+	"github.com/hanzozt/storage/storagetest"
 	"github.com/hanzozt/zt/v2/common/eid"
 	"github.com/hanzozt/zt/v2/controller/change"
-	"go.etcd.io/bbolt"
 )
 
 func Test_IdentityStore(t *testing.T) {
@@ -23,18 +22,18 @@ func (ctx *TestContext) testIdentityServiceConfigs(_ *testing.T) {
 	service1 := ctx.RequireNewService(eid.New())
 	service2 := ctx.RequireNewService(eid.New())
 	identity := ctx.RequireNewIdentity(eid.New(), false)
-	boltztest.RequireReload(ctx, identity)
-	boltztest.ValidateBaseline(ctx, identity)
+	storagetest.RequireReload(ctx, identity)
+	storagetest.ValidateBaseline(ctx, identity)
 
 	clientConfigTypeId := ""
-	err := ctx.GetDb().View(func(tx *bbolt.Tx) error {
+	err := ctx.GetDb().View(func(tx storage.Tx) error {
 		clientConfigTypeId = string(ctx.stores.ConfigType.GetNameIndex().Read(tx, []byte("intercept.v1")))
 		return nil
 	})
 	ctx.NoError(err)
 
 	serverConfigTypeId := ""
-	err = ctx.GetDb().View(func(tx *bbolt.Tx) error {
+	err = ctx.GetDb().View(func(tx storage.Tx) error {
 		serverConfigTypeId = string(ctx.stores.ConfigType.GetNameIndex().Read(tx, []byte("host.v1")))
 		return nil
 	})
@@ -44,29 +43,29 @@ func (ctx *TestContext) testIdentityServiceConfigs(_ *testing.T) {
 		"hostname": "foo.yourcompany.com",
 		"port":     int64(22),
 	})
-	boltztest.RequireCreate(ctx, config)
+	storagetest.RequireCreate(ctx, config)
 
 	config2 := newConfig(eid.New(), clientConfigTypeId, map[string]interface{}{
 		"hostname": "bar.yourcompany.com",
 		"port":     int64(23),
 	})
-	boltztest.RequireCreate(ctx, config2)
+	storagetest.RequireCreate(ctx, config2)
 
 	config3 := newConfig(eid.New(), serverConfigTypeId, map[string]interface{}{
 		"hostname": "baz.yourcompany.com",
 		"port":     int64(24),
 	})
-	boltztest.RequireCreate(ctx, config3)
+	storagetest.RequireCreate(ctx, config3)
 
 	mutateCtx := change.New().NewMutateContext()
-	err = ctx.GetDb().Update(mutateCtx, func(mutateCtx boltz.MutateContext) error {
+	err = ctx.GetDb().Update(mutateCtx, func(mutateCtx storage.MutateContext) error {
 		identity.ServiceConfigs = map[string]map[string]string{
 			service1.Id: {
 				config.TypeId:  config.Id,
 				config3.TypeId: config3.Id,
 			},
 		}
-		return ctx.stores.Identity.Update(mutateCtx, identity, boltz.MapFieldChecker{
+		return ctx.stores.Identity.Update(mutateCtx, identity, storage.MapFieldChecker{
 			FieldIdentityServiceConfigs: struct{}{},
 		})
 	})
@@ -74,7 +73,7 @@ func (ctx *TestContext) testIdentityServiceConfigs(_ *testing.T) {
 	ctx.validateServiceConfigs(identity)
 
 	mutateCtx = change.New().NewMutateContext()
-	err = ctx.GetDb().View(func(tx *bbolt.Tx) error {
+	err = ctx.GetDb().View(func(tx storage.Tx) error {
 		serviceConfigs := ctx.getServiceConfigs(tx, identity.Id, "all")
 		ctx.Equal(1, len(serviceConfigs))
 		serviceMap, ok := serviceConfigs[service1.Id]
@@ -92,7 +91,7 @@ func (ctx *TestContext) testIdentityServiceConfigs(_ *testing.T) {
 	})
 	ctx.NoError(err)
 
-	err = ctx.GetDb().Update(mutateCtx, func(mutateCtx boltz.MutateContext) error {
+	err = ctx.GetDb().Update(mutateCtx, func(mutateCtx storage.MutateContext) error {
 		identity.ServiceConfigs = map[string]map[string]string{
 			service2.Id: {
 				config.TypeId:  config.Id,
@@ -100,7 +99,7 @@ func (ctx *TestContext) testIdentityServiceConfigs(_ *testing.T) {
 			},
 		}
 
-		return ctx.stores.Identity.Update(mutateCtx, identity, boltz.MapFieldChecker{
+		return ctx.stores.Identity.Update(mutateCtx, identity, storage.MapFieldChecker{
 			FieldIdentityServiceConfigs: struct{}{},
 		})
 	})
@@ -109,7 +108,7 @@ func (ctx *TestContext) testIdentityServiceConfigs(_ *testing.T) {
 	ctx.validateServiceConfigs(identity)
 
 	mutateCtx = change.New().NewMutateContext()
-	err = ctx.GetDb().View(func(tx *bbolt.Tx) error {
+	err = ctx.GetDb().View(func(tx storage.Tx) error {
 		serviceConfigs := ctx.getServiceConfigs(tx, identity.Id, "all")
 		ctx.Equal(1, len(serviceConfigs))
 		serviceMap, ok := serviceConfigs[service2.Id]
@@ -128,14 +127,14 @@ func (ctx *TestContext) testIdentityServiceConfigs(_ *testing.T) {
 
 	ctx.NoError(err)
 
-	err = ctx.GetDb().Update(mutateCtx, func(mutateCtx boltz.MutateContext) error {
+	err = ctx.GetDb().Update(mutateCtx, func(mutateCtx storage.MutateContext) error {
 		identity.ServiceConfigs = map[string]map[string]string{
 			service2.Id: {
 				config.TypeId: config2.Id,
 			},
 		}
 
-		return ctx.stores.Identity.Update(mutateCtx, identity, boltz.MapFieldChecker{
+		return ctx.stores.Identity.Update(mutateCtx, identity, storage.MapFieldChecker{
 			FieldIdentityServiceConfigs: struct{}{},
 		})
 	})
@@ -143,7 +142,7 @@ func (ctx *TestContext) testIdentityServiceConfigs(_ *testing.T) {
 	ctx.NoError(err)
 	ctx.validateServiceConfigs(identity)
 
-	err = ctx.GetDb().View(func(tx *bbolt.Tx) error {
+	err = ctx.GetDb().View(func(tx storage.Tx) error {
 		serviceConfigs := ctx.getServiceConfigs(tx, identity.Id, "all")
 		ctx.Equal(1, len(serviceConfigs))
 		serviceMap, ok := serviceConfigs[service2.Id]
@@ -162,17 +161,17 @@ func (ctx *TestContext) testIdentityServiceConfigs(_ *testing.T) {
 
 func (ctx *TestContext) validateServiceConfigs(identity *Identity) {
 	compareIdentity := &Identity{
-		BaseExtEntity: boltz.BaseExtEntity{
+		BaseExtEntity: storage.BaseExtEntity{
 			Id: identity.Id,
 		},
 	}
-	boltztest.RequireReload(ctx, compareIdentity)
+	storagetest.RequireReload(ctx, compareIdentity)
 	ctx.Require().True(cmp.Equal(identity.ServiceConfigs, compareIdentity.ServiceConfigs),
 		cmp.Diff(identity.ServiceConfigs, compareIdentity.ServiceConfigs))
 
 }
 
-func (ctx *TestContext) getServiceConfigs(tx *bbolt.Tx, identityId string, configTypes ...string) map[string]map[string]map[string]interface{} {
+func (ctx *TestContext) getServiceConfigs(tx storage.Tx, identityId string, configTypes ...string) map[string]map[string]map[string]interface{} {
 	configTypeMap := map[string]struct{}{}
 	for _, configType := range configTypes {
 		configTypeMap[configType] = struct{}{}

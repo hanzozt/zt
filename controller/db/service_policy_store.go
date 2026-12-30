@@ -7,7 +7,7 @@ import (
 	"github.com/hanzozt/foundation/v2/errorz"
 	"github.com/hanzozt/foundation/v2/stringz"
 	"github.com/hanzozt/storage/ast"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/common/pb/edge_ctrl_pb"
 )
 
@@ -58,7 +58,7 @@ const (
 )
 
 type ServicePolicy struct {
-	boltz.BaseExtEntity
+	storage.BaseExtEntity
 	PolicyType        PolicyType `json:"policyType"`
 	Name              string     `json:"name"`
 	Semantic          string     `json:"semantic"`
@@ -98,24 +98,24 @@ func newServicePolicyStore(stores *stores) *servicePolicyStoreImpl {
 type servicePolicyStoreImpl struct {
 	*baseStore[*ServicePolicy]
 
-	indexName        boltz.ReadIndex
-	symbolPolicyType boltz.EntitySymbol
-	symbolSemantic   boltz.EntitySymbol
+	indexName        storage.ReadIndex
+	symbolPolicyType storage.EntitySymbol
+	symbolSemantic   storage.EntitySymbol
 
-	symbolIdentityRoles     boltz.EntitySetSymbol
-	symbolServiceRoles      boltz.EntitySetSymbol
-	symbolPostureCheckRoles boltz.EntitySetSymbol
+	symbolIdentityRoles     storage.EntitySetSymbol
+	symbolServiceRoles      storage.EntitySetSymbol
+	symbolPostureCheckRoles storage.EntitySetSymbol
 
-	symbolIdentities    boltz.EntitySetSymbol
-	symbolServices      boltz.EntitySetSymbol
-	symbolPostureChecks boltz.EntitySetSymbol
+	symbolIdentities    storage.EntitySetSymbol
+	symbolServices      storage.EntitySetSymbol
+	symbolPostureChecks storage.EntitySetSymbol
 
-	identityCollection     boltz.LinkCollection
-	serviceCollection      boltz.LinkCollection
-	postureCheckCollection boltz.LinkCollection
+	identityCollection     storage.LinkCollection
+	serviceCollection      storage.LinkCollection
+	postureCheckCollection storage.LinkCollection
 }
 
-func (store *servicePolicyStoreImpl) GetNameIndex() boltz.ReadIndex {
+func (store *servicePolicyStoreImpl) GetNameIndex() storage.ReadIndex {
 	return store.indexName
 }
 
@@ -148,7 +148,7 @@ func (store *servicePolicyStoreImpl) initializeLinked() {
 	store.postureCheckCollection = store.AddLinkCollection(store.symbolPostureChecks, store.stores.postureCheck.symbolServicePolicies)
 }
 
-func (store *servicePolicyStoreImpl) FillEntity(entity *ServicePolicy, bucket *boltz.TypedBucket) {
+func (store *servicePolicyStoreImpl) FillEntity(entity *ServicePolicy, bucket *storage.TypedBucket) {
 	entity.LoadBaseValues(bucket)
 	entity.Name = bucket.GetStringOrError(FieldName)
 	entity.PolicyType = GetPolicyTypeForId(bucket.GetInt32WithDefault(FieldServicePolicyType, PolicyTypeDial.Id()))
@@ -158,7 +158,7 @@ func (store *servicePolicyStoreImpl) FillEntity(entity *ServicePolicy, bucket *b
 	entity.PostureCheckRoles = bucket.GetStringList(FieldPostureCheckRoles)
 }
 
-func (store *servicePolicyStoreImpl) PersistEntity(entity *ServicePolicy, ctx *boltz.PersistContext) {
+func (store *servicePolicyStoreImpl) PersistEntity(entity *ServicePolicy, ctx *storage.PersistContext) {
 	policyTypeChanged := false
 
 	currentPolicyType := GetPolicyTypeForId(ctx.Bucket.GetInt32WithDefault(FieldServicePolicyType, PolicyTypeDial.Id()))
@@ -283,7 +283,7 @@ Optimizations
     and just add/remove/ignore
  3. Related entity deletes should be handled automatically by FK Indexes on those entities (need to verify the reverse as well/deleting policy)
 */
-func (store *servicePolicyStoreImpl) serviceRolesUpdated(persistCtx *boltz.PersistContext, policy *ServicePolicy) {
+func (store *servicePolicyStoreImpl) serviceRolesUpdated(persistCtx *storage.PersistContext, policy *ServicePolicy) {
 	ctx := &roleAttributeChangeContext{
 		mutateCtx:             persistCtx.MutateContext,
 		rolesSymbol:           store.symbolServiceRoles,
@@ -310,7 +310,7 @@ func (store *servicePolicyStoreImpl) serviceRolesUpdated(persistCtx *boltz.Persi
 	EvaluatePolicy(ctx, policy, store.stores.edgeService.symbolRoleAttributes)
 }
 
-func (store *servicePolicyStoreImpl) identityRolesUpdated(persistCtx *boltz.PersistContext, policy *ServicePolicy) {
+func (store *servicePolicyStoreImpl) identityRolesUpdated(persistCtx *storage.PersistContext, policy *ServicePolicy) {
 	ctx := &roleAttributeChangeContext{
 		mutateCtx:             persistCtx.MutateContext,
 		rolesSymbol:           store.symbolIdentityRoles,
@@ -338,7 +338,7 @@ func (store *servicePolicyStoreImpl) identityRolesUpdated(persistCtx *boltz.Pers
 	EvaluatePolicy(ctx, policy, store.stores.identity.symbolRoleAttributes)
 }
 
-func (store *servicePolicyStoreImpl) postureCheckRolesUpdated(persistCtx *boltz.PersistContext, policy *ServicePolicy) {
+func (store *servicePolicyStoreImpl) postureCheckRolesUpdated(persistCtx *storage.PersistContext, policy *ServicePolicy) {
 	ctx := &roleAttributeChangeContext{
 		mutateCtx:             persistCtx.MutateContext,
 		rolesSymbol:           store.symbolPostureCheckRoles,
@@ -364,7 +364,7 @@ func (store *servicePolicyStoreImpl) postureCheckRolesUpdated(persistCtx *boltz.
 	EvaluatePolicy(ctx, policy, store.stores.postureCheck.symbolRoleAttributes)
 }
 
-func (store *servicePolicyStoreImpl) DeleteById(ctx boltz.MutateContext, id string) error {
+func (store *servicePolicyStoreImpl) DeleteById(ctx storage.MutateContext, id string) error {
 	policy, err := store.LoadById(ctx.Tx(), id)
 	if err != nil {
 		return err
@@ -384,7 +384,7 @@ func (store *servicePolicyStoreImpl) DeleteById(ctx boltz.MutateContext, id stri
 	return store.BaseStore.DeleteById(ctx, id)
 }
 
-func (store *servicePolicyStoreImpl) CheckIntegrity(mutateCtx boltz.MutateContext, fix bool, errorSink func(err error, fixed bool)) error {
+func (store *servicePolicyStoreImpl) CheckIntegrity(mutateCtx storage.MutateContext, fix bool, errorSink func(err error, fixed bool)) error {
 	ctx := &denormCheckCtx{
 		name:                   "service-policies/bind",
 		mutateCtx:              mutateCtx,
@@ -398,7 +398,7 @@ func (store *servicePolicyStoreImpl) CheckIntegrity(mutateCtx boltz.MutateContex
 		repair:                 fix,
 		policyFilter: func(policyId []byte) bool {
 			policyType := PolicyTypeInvalid
-			if result := boltz.FieldToInt32(store.symbolPolicyType.Eval(mutateCtx.Tx(), policyId)); result != nil {
+			if result := storage.FieldToInt32(store.symbolPolicyType.Eval(mutateCtx.Tx(), policyId)); result != nil {
 				policyType = GetPolicyTypeForId(*result)
 			}
 			return policyType == PolicyTypeBind
@@ -421,7 +421,7 @@ func (store *servicePolicyStoreImpl) CheckIntegrity(mutateCtx boltz.MutateContex
 		repair:                 fix,
 		policyFilter: func(policyId []byte) bool {
 			policyType := PolicyTypeInvalid
-			if result := boltz.FieldToInt32(store.symbolPolicyType.Eval(mutateCtx.Tx(), policyId)); result != nil {
+			if result := storage.FieldToInt32(store.symbolPolicyType.Eval(mutateCtx.Tx(), policyId)); result != nil {
 				policyType = GetPolicyTypeForId(*result)
 			}
 			return policyType == PolicyTypeDial

@@ -36,13 +36,12 @@ import (
 	"github.com/hanzozt/zt/v2/controller/xt"
 	"google.golang.org/protobuf/proto"
 
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/controller/db"
 	"github.com/hanzozt/zt/v2/controller/models"
 	"github.com/michaelquigley/pfxlog"
 	cmap "github.com/orcaman/concurrent-map/v2"
 	"github.com/pkg/errors"
-	"go.etcd.io/bbolt"
 )
 
 const (
@@ -91,20 +90,20 @@ func newRouterManager(env Env) *RouterManager {
 	}
 	result.impl = result
 
-	routerStore.AddEntityIdListener(result.UpdateCachedRouter, boltz.EntityUpdated)
-	routerStore.AddEntityIdListener(result.HandleRouterDelete, boltz.EntityDeleted)
+	routerStore.AddEntityIdListener(result.UpdateCachedRouter, storage.EntityUpdated)
+	routerStore.AddEntityIdListener(result.HandleRouterDelete, storage.EntityDeleted)
 
 	RegisterManagerDecoder[*Router](env, result)
 
-	isConnectedSymbol := boltz.NewBoolFuncSymbol(routerStore, "connected", func(id string) bool {
+	isConnectedSymbol := storage.NewBoolFuncSymbol(routerStore, "connected", func(id string) bool {
 		return result.connected.Has(id)
 	})
 
-	if store, ok := routerStore.(boltz.ConfigurableStore); ok {
+	if store, ok := routerStore.(storage.ConfigurableStore); ok {
 		store.AddEntitySymbol(isConnectedSymbol)
 		store.MakeSymbolPublic(isConnectedSymbol.GetName())
 	} else {
-		panic("router store is not boltz.ConfigurableStore")
+		panic("router store is not storage.ConfigurableStore")
 	}
 
 	return result
@@ -166,7 +165,7 @@ func (self *RouterManager) Create(entity *Router, ctx *change.Context) error {
 	return DispatchCreate[*Router](self, entity, ctx)
 }
 
-func (self *RouterManager) ApplyCreate(cmd *command.CreateEntityCommand[*Router], ctx boltz.MutateContext) error {
+func (self *RouterManager) ApplyCreate(cmd *command.CreateEntityCommand[*Router], ctx storage.MutateContext) error {
 	router := cmd.Entity
 	routerId, err := self.createEntity(router, ctx)
 	if err == nil {
@@ -176,7 +175,7 @@ func (self *RouterManager) ApplyCreate(cmd *command.CreateEntityCommand[*Router]
 }
 
 func (self *RouterManager) Read(id string) (entity *Router, err error) {
-	err = self.GetDb().View(func(tx *bbolt.Tx) error {
+	err = self.GetDb().View(func(tx storage.Tx) error {
 		entity, err = self.readInTx(tx, id)
 		return err
 	})
@@ -188,7 +187,7 @@ func (self *RouterManager) Read(id string) (entity *Router, err error) {
 
 func (self *RouterManager) Exists(id string) (bool, error) {
 	exists := false
-	err := self.GetDb().View(func(tx *bbolt.Tx) error {
+	err := self.GetDb().View(func(tx storage.Tx) error {
 		exists = self.Store.IsEntityPresent(tx, id)
 		return nil
 	})
@@ -197,7 +196,7 @@ func (self *RouterManager) Exists(id string) (bool, error) {
 
 func (self *RouterManager) readUncached(id string) (*Router, error) {
 	entity := &Router{}
-	err := self.GetDb().View(func(tx *bbolt.Tx) error {
+	err := self.GetDb().View(func(tx storage.Tx) error {
 		return self.readEntityInTx(tx, id, entity)
 	})
 	if err != nil {
@@ -206,7 +205,7 @@ func (self *RouterManager) readUncached(id string) (*Router, error) {
 	return entity, nil
 }
 
-func (self *RouterManager) readInTx(tx *bbolt.Tx, id string) (*Router, error) {
+func (self *RouterManager) readInTx(tx storage.Tx, id string) (*Router, error) {
 	if router, _ := self.cache.Get(id); router != nil {
 		return router, nil
 	}
@@ -224,7 +223,7 @@ func (self *RouterManager) Update(entity *Router, updatedFields fields.UpdatedFi
 	return DispatchUpdate[*Router](self, entity, updatedFields, ctx)
 }
 
-func (self *RouterManager) ApplyUpdate(cmd *command.UpdateEntityCommand[*Router], ctx boltz.MutateContext) error {
+func (self *RouterManager) ApplyUpdate(cmd *command.UpdateEntityCommand[*Router], ctx storage.MutateContext) error {
 	if cmd.Flags == RouterQuiesceFlag {
 		return self.ApplyQuiesce(cmd, ctx)
 	} else if cmd.Flags == RouterDequiesceFlag {
@@ -232,7 +231,7 @@ func (self *RouterManager) ApplyUpdate(cmd *command.UpdateEntityCommand[*Router]
 	}
 
 	if cmd.UpdatedFields.IsUpdated(db.FieldInterfaces) {
-		ctx.AddPreCommitAction(func(ctx boltz.MutateContext) error {
+		ctx.AddPreCommitAction(func(ctx storage.MutateContext) error {
 			er, _, err := self.env.GetStores().EdgeRouter.FindById(ctx.Tx(), cmd.Entity.Id)
 			if err != nil {
 				return err
@@ -282,7 +281,7 @@ func (self *RouterManager) DequiesceRouter(entity *Router, ctx *change.Context) 
 	return self.Dispatch(cmd)
 }
 
-func (self *RouterManager) ApplyQuiesce(cmd *command.UpdateEntityCommand[*Router], ctx boltz.MutateContext) error {
+func (self *RouterManager) ApplyQuiesce(cmd *command.UpdateEntityCommand[*Router], ctx storage.MutateContext) error {
 	return self.UpdateTerminators(cmd.Entity, ctx, func(terminator *db.Terminator) error {
 		if terminator.Precedence == xt.Precedences.Failed.String() {
 			return nil
@@ -292,14 +291,14 @@ func (self *RouterManager) ApplyQuiesce(cmd *command.UpdateEntityCommand[*Router
 		terminator.SavedPrecedence = &currentPrecedence
 		terminator.Precedence = xt.Precedences.Failed.String()
 
-		return self.env.GetStores().Terminator.Update(ctx.GetSystemContext(), terminator, boltz.MapFieldChecker{
+		return self.env.GetStores().Terminator.Update(ctx.GetSystemContext(), terminator, storage.MapFieldChecker{
 			db.FieldTerminatorPrecedence:      struct{}{},
 			db.FieldTerminatorSavedPrecedence: struct{}{},
 		})
 	})
 }
 
-func (self *RouterManager) ApplyDequiesce(cmd *command.UpdateEntityCommand[*Router], ctx boltz.MutateContext) error {
+func (self *RouterManager) ApplyDequiesce(cmd *command.UpdateEntityCommand[*Router], ctx storage.MutateContext) error {
 	return self.UpdateTerminators(cmd.Entity, ctx, func(terminator *db.Terminator) error {
 		if terminator.SavedPrecedence == nil || terminator.Precedence != xt.Precedences.Failed.String() {
 			return nil
@@ -308,7 +307,7 @@ func (self *RouterManager) ApplyDequiesce(cmd *command.UpdateEntityCommand[*Rout
 		terminator.Precedence = *terminator.SavedPrecedence
 		terminator.SavedPrecedence = nil
 
-		return self.env.GetStores().Terminator.Update(ctx.GetSystemContext(), terminator, boltz.MapFieldChecker{
+		return self.env.GetStores().Terminator.Update(ctx.GetSystemContext(), terminator, storage.MapFieldChecker{
 			db.FieldTerminatorPrecedence:      struct{}{},
 			db.FieldTerminatorSavedPrecedence: struct{}{},
 		})
@@ -333,8 +332,8 @@ func (self *RouterManager) UpdateRouterInterfaces(routerId string, interfaces []
 	return self.Update(r, updatedFields, ctx)
 }
 
-func (self *RouterManager) UpdateTerminators(router *Router, ctx boltz.MutateContext, f func(terminator *db.Terminator) error) error {
-	return self.GetDb().Update(ctx, func(ctx boltz.MutateContext) error {
+func (self *RouterManager) UpdateTerminators(router *Router, ctx storage.MutateContext, f func(terminator *db.Terminator) error) error {
+	return self.GetDb().Update(ctx, func(ctx storage.MutateContext) error {
 		terminatorIds := self.Store.GetRelatedEntitiesIdList(ctx.Tx(), router.Id, db.EntityTypeTerminators)
 		for _, terminatorId := range terminatorIds {
 			terminator, _, err := self.env.GetStores().Terminator.FindById(ctx.Tx(), terminatorId)

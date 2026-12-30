@@ -23,7 +23,7 @@ import (
 	"time"
 
 	"github.com/hanzozt/channel/v4"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/controller/xctrl"
 	"github.com/michaelquigley/pfxlog"
 	"github.com/sirupsen/logrus"
@@ -64,7 +64,7 @@ func (example *example) BindChannel(binding channel.Binding) error {
 	return nil
 }
 
-func (example *example) Run(ctrl channel.Channel, _ boltz.Db, done chan struct{}) error {
+func (example *example) Run(ctrl channel.Channel, _ storage.Db, done chan struct{}) error {
 	go func() {
 		for {
 			select {

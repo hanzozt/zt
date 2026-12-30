@@ -17,6 +17,7 @@
 package model
 
 import (
+	"github.com/hanzozt/storage"
 	"fmt"
 	"strings"
 	"time"
@@ -24,7 +25,6 @@ import (
 	"github.com/hanzozt/zt/v2/common/pb/edge_cmd_pb"
 	"github.com/hanzozt/zt/v2/controller/db"
 	"github.com/pkg/errors"
-	"go.etcd.io/bbolt"
 )
 
 var _ PostureCheckSubType = &PostureCheckProcess{}
@@ -149,7 +149,7 @@ func newPostureCheckProcess() PostureCheckSubType {
 	return &PostureCheckProcess{}
 }
 
-func (p *PostureCheckProcess) fillFrom(_ Env, tx *bbolt.Tx, check *db.PostureCheck, subType db.PostureCheckSubType) error {
+func (p *PostureCheckProcess) fillFrom(_ Env, tx storage.Tx, check *db.PostureCheck, subType db.PostureCheckSubType) error {
 	subCheck := subType.(*db.PostureCheckProcess)
 
 	if subCheck == nil {
@@ -164,7 +164,7 @@ func (p *PostureCheckProcess) fillFrom(_ Env, tx *bbolt.Tx, check *db.PostureChe
 	return nil
 }
 
-func (p *PostureCheckProcess) toBoltEntityForCreate(*bbolt.Tx, Env) (db.PostureCheckSubType, error) {
+func (p *PostureCheckProcess) toBoltEntityForCreate(storage.Tx, Env) (db.PostureCheckSubType, error) {
 	return &db.PostureCheckProcess{
 		OperatingSystem: p.OsType,
 		Path:            p.Path,

@@ -17,14 +17,13 @@
 package model
 
 import (
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/controller/models"
-	"go.etcd.io/bbolt"
 )
 
-type edgeEntity[PE boltz.ExtEntity] interface {
+type edgeEntity[PE storage.ExtEntity] interface {
 	models.Entity
-	fillFrom(env Env, tx *bbolt.Tx, boltEntity PE) error
-	toBoltEntityForCreate(tx *bbolt.Tx, env Env) (PE, error)
-	toBoltEntityForUpdate(tx *bbolt.Tx, env Env, checker boltz.FieldChecker) (PE, error)
+	fillFrom(env Env, tx storage.Tx, boltEntity PE) error
+	toBoltEntityForCreate(tx storage.Tx, env Env) (PE, error)
+	toBoltEntityForUpdate(tx storage.Tx, env Env, checker storage.FieldChecker) (PE, error)
 }

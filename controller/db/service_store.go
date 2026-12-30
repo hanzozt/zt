@@ -20,10 +20,9 @@ import (
 	"time"
 
 	"github.com/hanzozt/storage/ast"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/controller/xt"
 	"github.com/hanzozt/zt/v2/controller/xt_smartrouting"
-	"go.etcd.io/bbolt"
 )
 
 const (
@@ -33,7 +32,7 @@ const (
 )
 
 type Service struct {
-	boltz.BaseExtEntity
+	storage.BaseExtEntity
 	Name               string        `json:"name"`
 	MaxIdleTime        time.Duration `json:"maxIdleTime"`
 	TerminatorStrategy string        `json:"terminatorStrategy"`
@@ -48,17 +47,17 @@ func (entity *Service) GetName() string {
 }
 
 type ServiceStore interface {
-	boltz.EntityStore[*Service]
-	boltz.EntityStrategy[*Service]
-	GetNameIndex() boltz.ReadIndex
-	FindByName(tx *bbolt.Tx, name string) (*Service, error)
+	storage.EntityStore[*Service]
+	storage.EntityStrategy[*Service]
+	GetNameIndex() storage.ReadIndex
+	FindByName(tx storage.Tx, name string) (*Service, error)
 }
 
 func newServiceStore(stores *stores) *serviceStoreImpl {
 	store := &serviceStoreImpl{}
 	store.baseStore = baseStore[*Service]{
 		stores:    stores,
-		BaseStore: boltz.NewBaseStore(NewStoreDefinition[*Service](store)),
+		BaseStore: storage.NewBaseStore(NewStoreDefinition[*Service](store)),
 	}
 	store.InitImpl(store)
 	return store
@@ -66,8 +65,8 @@ func newServiceStore(stores *stores) *serviceStoreImpl {
 
 type serviceStoreImpl struct {
 	baseStore[*Service]
-	indexName         boltz.ReadIndex
-	terminatorsSymbol boltz.EntitySetSymbol
+	indexName         storage.ReadIndex
+	terminatorsSymbol storage.EntitySetSymbol
 }
 
 func (store *serviceStoreImpl) initializeLocal() {
@@ -83,7 +82,7 @@ func (store *serviceStoreImpl) initializeLocal() {
 func (store *serviceStoreImpl) initializeLinked() {
 }
 
-func (store *serviceStoreImpl) GetNameIndex() boltz.ReadIndex {
+func (store *serviceStoreImpl) GetNameIndex() storage.ReadIndex {
 	return store.indexName
 }
 
@@ -91,14 +90,14 @@ func (store *serviceStoreImpl) NewEntity() *Service {
 	return &Service{}
 }
 
-func (store *serviceStoreImpl) FillEntity(entity *Service, bucket *boltz.TypedBucket) {
+func (store *serviceStoreImpl) FillEntity(entity *Service, bucket *storage.TypedBucket) {
 	entity.LoadBaseValues(bucket)
 	entity.Name = bucket.GetStringOrError(FieldName)
 	entity.TerminatorStrategy = bucket.GetStringWithDefault(FieldServiceTerminatorStrategy, "")
 	entity.MaxIdleTime = time.Duration(bucket.GetInt64WithDefault(FieldServiceMaxIdleTime, 0))
 }
 
-func (store *serviceStoreImpl) PersistEntity(entity *Service, ctx *boltz.PersistContext) {
+func (store *serviceStoreImpl) PersistEntity(entity *Service, ctx *storage.PersistContext) {
 	entity.SetBaseValues(ctx)
 	ctx.SetString(FieldName, entity.Name)
 	ctx.SetInt64(FieldServiceMaxIdleTime, int64(entity.MaxIdleTime))
@@ -125,7 +124,7 @@ func (store *serviceStoreImpl) PersistEntity(entity *Service, ctx *boltz.Persist
 	}
 }
 
-func (store *serviceStoreImpl) FindByName(tx *bbolt.Tx, name string) (*Service, error) {
+func (store *serviceStoreImpl) FindByName(tx storage.Tx, name string) (*Service, error) {
 	id := store.indexName.Read(tx, []byte(name))
 	if id != nil {
 		entity, _, err := store.FindById(tx, string(id))
@@ -134,7 +133,7 @@ func (store *serviceStoreImpl) FindByName(tx *bbolt.Tx, name string) (*Service, 
 	return nil, nil
 }
 
-func (store *serviceStoreImpl) DeleteById(ctx boltz.MutateContext, id string) error {
+func (store *serviceStoreImpl) DeleteById(ctx storage.MutateContext, id string) error {
 	terminatorIds := store.GetRelatedEntitiesIdList(ctx.Tx(), id, EntityTypeTerminators)
 	for _, terminatorId := range terminatorIds {
 		if err := store.stores.terminator.DeleteById(ctx, terminatorId); err != nil {
@@ -144,7 +143,7 @@ func (store *serviceStoreImpl) DeleteById(ctx boltz.MutateContext, id string) er
 	return store.BaseStore.DeleteById(ctx, id)
 }
 
-func (store *serviceStoreImpl) getTerminators(tx *bbolt.Tx, serviceId string) ([]xt.Terminator, error) {
+func (store *serviceStoreImpl) getTerminators(tx storage.Tx, serviceId string) ([]xt.Terminator, error) {
 	var terminators []xt.Terminator
 	for _, tId := range store.GetRelatedEntitiesIdList(tx, serviceId, EntityTypeTerminators) {
 		terminator, _, err := store.stores.terminator.FindById(tx, tId)

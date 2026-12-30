@@ -35,7 +35,7 @@ import (
 	"github.com/hanzozt/foundation/v2/versions"
 	"github.com/hanzozt/identity"
 	"github.com/hanzozt/metrics"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/transport/v2"
 	"github.com/hanzozt/transport/v2/tls"
 	"github.com/hanzozt/xweb/v3"
@@ -195,7 +195,7 @@ func (c *Controller) GetRaftInfo() (string, string, string) {
 	return addr, id, version
 }
 
-func (c *Controller) GetDb() boltz.Db {
+func (c *Controller) GetDb() storage.Db {
 	return c.config.Db
 }
 
@@ -711,7 +711,7 @@ func (c *Controller) InitializeRaftFromBoltDb(sourceDbPath string) error {
 		}
 	}()
 
-	timelineId, err := sourceDb.GetTimelineId(boltz.TimelineModeForceReset, shortid.Generate)
+	timelineId, err := sourceDb.GetTimelineId(storage.TimelineModeForceReset, shortid.Generate)
 	if err != nil {
 		return err
 	}
@@ -767,7 +767,7 @@ func (c *Controller) RaftRestoreFromBoltDb(sourceDbPath string) error {
 		}
 	}()
 
-	timelineId, err := sourceDb.GetTimelineId(boltz.TimelineModeForceReset, shortid.Generate)
+	timelineId, err := sourceDb.GetTimelineId(storage.TimelineModeForceReset, shortid.Generate)
 	if err != nil {
 		return err
 	}

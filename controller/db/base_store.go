@@ -21,41 +21,40 @@ import (
 
 	"github.com/hanzozt/foundation/v2/errorz"
 	"github.com/hanzozt/storage/ast"
-	"github.com/hanzozt/storage/boltz"
-	"go.etcd.io/bbolt"
+	"github.com/hanzozt/storage"
 )
 
 type initializableStore interface {
-	boltz.Store
+	storage.Store
 	initializeLocal()
 	initializeLinked()
-	initializeIndexes(tx *bbolt.Tx, errorHolder errorz.ErrorHolder)
+	initializeIndexes(tx storage.Tx, errorHolder errorz.ErrorHolder)
 }
 
-type Store[E boltz.ExtEntity] interface {
-	boltz.EntityStore[E]
+type Store[E storage.ExtEntity] interface {
+	storage.EntityStore[E]
 	initializableStore
 }
 
-type baseStore[E boltz.ExtEntity] struct {
+type baseStore[E storage.ExtEntity] struct {
 	stores *stores
-	*boltz.BaseStore[E]
+	*storage.BaseStore[E]
 }
 
-func (store *baseStore[E]) addUniqueNameField() boltz.ReadIndex {
+func (store *baseStore[E]) addUniqueNameField() storage.ReadIndex {
 	symbolName := store.AddSymbol(FieldName, ast.NodeTypeString)
 	return store.AddUniqueIndex(symbolName)
 }
 
-func (store *baseStore[E]) initializeIndexes(tx *bbolt.Tx, errorHolder errorz.ErrorHolder) {
+func (store *baseStore[E]) initializeIndexes(tx storage.Tx, errorHolder errorz.ErrorHolder) {
 	store.InitializeIndexes(tx, errorHolder)
 }
 
-func (store *baseStore[E]) deleteEntityReferences(tx *bbolt.Tx, entity boltz.NamedExtEntity, rolesSymbol boltz.EntitySetSymbol) error {
+func (store *baseStore[E]) deleteEntityReferences(tx storage.Tx, entity storage.NamedExtEntity, rolesSymbol storage.EntitySetSymbol) error {
 	idRef := entityRef(entity.GetId())
 
 	for _, policyHolderId := range store.GetRelatedEntitiesIdList(tx, entity.GetId(), rolesSymbol.GetStore().GetEntityType()) {
-		err := rolesSymbol.Map(tx, []byte(policyHolderId), func(ctx *boltz.MapContext) {
+		err := rolesSymbol.Map(tx, []byte(policyHolderId), func(ctx *storage.MapContext) {
 			if ctx.ValueS() == idRef {
 				ctx.Delete()
 			}
@@ -67,17 +66,17 @@ func (store *baseStore[E]) deleteEntityReferences(tx *bbolt.Tx, entity boltz.Nam
 	return nil
 }
 
-func (store *baseStore[E]) getParentBucket(entity boltz.Entity, childBucket *boltz.TypedBucket) *boltz.TypedBucket {
+func (store *baseStore[E]) getParentBucket(entity storage.Entity, childBucket *storage.TypedBucket) *storage.TypedBucket {
 	parentBucket := store.GetParentStore().GetEntityBucket(childBucket.Tx(), []byte(entity.GetId()))
 	parentBucket.ErrorHolderImpl = childBucket.ErrorHolderImpl
 	return parentBucket
 }
 
 type NameIndexed interface {
-	GetNameIndex() boltz.ReadIndex
+	GetNameIndex() storage.ReadIndex
 }
 
-func (store *baseStore[E]) GetName(tx *bbolt.Tx, id string) *string {
+func (store *baseStore[E]) GetName(tx storage.Tx, id string) *string {
 	symbol := store.GetSymbol(FieldName)
 	if symbol == nil {
 		return nil
@@ -90,7 +89,7 @@ func (store *baseStore[E]) GetName(tx *bbolt.Tx, id string) *string {
 	return nil
 }
 
-func (store *baseStore[E]) getRoleAttributesCursorProvider(index boltz.SetReadIndex, values []string, semantic string) (ast.SetCursorProvider, error) {
+func (store *baseStore[E]) getRoleAttributesCursorProvider(index storage.SetReadIndex, values []string, semantic string) (ast.SetCursorProvider, error) {
 	if semantic == "" {
 		semantic = SemanticAllOf
 	}
@@ -104,7 +103,7 @@ func (store *baseStore[E]) getRoleAttributesCursorProvider(index boltz.SetReadIn
 		return nil, err
 	}
 
-	return func(tx *bbolt.Tx, forward bool) ast.SetCursor {
+	return func(tx storage.Tx, forward bool) ast.SetCursor {
 		validIds := ast.NewTreeSet(forward)
 		for _, id := range ids {
 			if store.IsEntityPresent(tx, id) {

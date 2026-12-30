@@ -20,12 +20,11 @@ import (
 	"fmt"
 
 	"github.com/hanzozt/foundation/v2/errorz"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/controller/db"
 	"github.com/hanzozt/zt/v2/controller/models"
 	"github.com/pkg/errors"
 	"github.com/xeipuuv/gojsonschema"
-	"go.etcd.io/bbolt"
 )
 
 type ConfigType struct {
@@ -57,21 +56,21 @@ func (entity *ConfigType) toBoltEntity() (*db.ConfigType, error) {
 		}
 	}
 	return &db.ConfigType{
-		BaseExtEntity: *boltz.NewExtEntity(entity.Id, entity.Tags),
+		BaseExtEntity: *storage.NewExtEntity(entity.Id, entity.Tags),
 		Name:          entity.Name,
 		Schema:        entity.Schema,
 	}, nil
 }
 
-func (entity *ConfigType) toBoltEntityForCreate(*bbolt.Tx, Env) (*db.ConfigType, error) {
+func (entity *ConfigType) toBoltEntityForCreate(storage.Tx, Env) (*db.ConfigType, error) {
 	return entity.toBoltEntity()
 }
 
-func (entity *ConfigType) toBoltEntityForUpdate(*bbolt.Tx, Env, boltz.FieldChecker) (*db.ConfigType, error) {
+func (entity *ConfigType) toBoltEntityForUpdate(storage.Tx, Env, storage.FieldChecker) (*db.ConfigType, error) {
 	return entity.toBoltEntity()
 }
 
-func (entity *ConfigType) fillFrom(_ Env, _ *bbolt.Tx, boltConfigType *db.ConfigType) error {
+func (entity *ConfigType) fillFrom(_ Env, _ storage.Tx, boltConfigType *db.ConfigType) error {
 	entity.FillCommon(boltConfigType)
 	entity.Name = boltConfigType.Name
 	entity.Schema = boltConfigType.Schema

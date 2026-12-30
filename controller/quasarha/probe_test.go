@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/common/pqtls"
 	"github.com/stretchr/testify/require"
 )
@@ -44,7 +44,7 @@ func holder(t *testing.T, leases LeaseStore) string {
 }
 
 // serve runs until told to stop, as a controller does.
-func serve(ctx context.Context, _ func(boltz.Db)) error {
+func serve(ctx context.Context, _ func(storage.Db)) error {
 	<-ctx.Done()
 	return nil
 }

@@ -22,7 +22,7 @@ import (
 	"net/url"
 
 	"github.com/hanzozt/foundation/v2/errorz"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/x509-claims/x509claims"
 	"github.com/hanzozt/zt/v2/common/cert"
 	"github.com/hanzozt/zt/v2/common/eid"
@@ -30,7 +30,6 @@ import (
 	"github.com/hanzozt/zt/v2/controller/db"
 	"github.com/hanzozt/zt/v2/controller/models"
 	"github.com/pkg/errors"
-	"go.etcd.io/bbolt"
 )
 
 type Ca struct {
@@ -59,7 +58,7 @@ type ExternalIdClaim struct {
 
 type ExternalIdFieldType string
 
-func (entity *Ca) fillFrom(_ Env, _ *bbolt.Tx, boltCa *db.Ca) error {
+func (entity *Ca) fillFrom(_ Env, _ storage.Tx, boltCa *db.Ca) error {
 	entity.FillCommon(boltCa)
 	entity.Name = boltCa.Name
 	entity.Fingerprint = boltCa.Fingerprint
@@ -85,7 +84,7 @@ func (entity *Ca) fillFrom(_ Env, _ *bbolt.Tx, boltCa *db.Ca) error {
 	return nil
 }
 
-func (entity *Ca) toBoltEntityForCreate(tx *bbolt.Tx, env Env) (*db.Ca, error) {
+func (entity *Ca) toBoltEntityForCreate(tx storage.Tx, env Env) (*db.Ca, error) {
 	if entity.IdentityNameFormat == "" {
 		entity.IdentityNameFormat = DefaultCaIdentityNameFormat
 	}
@@ -143,7 +142,7 @@ func (entity *Ca) toBoltEntityForCreate(tx *bbolt.Tx, env Env) (*db.Ca, error) {
 	}
 
 	boltEntity := &db.Ca{
-		BaseExtEntity:             *boltz.NewExtEntity(entity.Id, entity.Tags),
+		BaseExtEntity:             *storage.NewExtEntity(entity.Id, entity.Tags),
 		Name:                      entity.Name,
 		CertPem:                   entity.CertPem,
 		Fingerprint:               fp,
@@ -170,13 +169,13 @@ func (entity *Ca) toBoltEntityForCreate(tx *bbolt.Tx, env Env) (*db.Ca, error) {
 	return boltEntity, nil
 }
 
-func (entity *Ca) toBoltEntityForUpdate(*bbolt.Tx, Env, boltz.FieldChecker) (*db.Ca, error) {
+func (entity *Ca) toBoltEntityForUpdate(storage.Tx, Env, storage.FieldChecker) (*db.Ca, error) {
 	if entity.IdentityNameFormat == "" {
 		entity.IdentityNameFormat = DefaultCaIdentityNameFormat
 	}
 
 	boltEntity := &db.Ca{
-		BaseExtEntity:             *boltz.NewExtEntity(entity.Id, entity.Tags),
+		BaseExtEntity:             *storage.NewExtEntity(entity.Id, entity.Tags),
 		Name:                      entity.Name,
 		IsAuthEnabled:             entity.IsAuthEnabled,
 		IsAutoCaEnrollmentEnabled: entity.IsAutoCaEnrollmentEnabled,

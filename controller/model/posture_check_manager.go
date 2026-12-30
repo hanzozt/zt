@@ -21,7 +21,7 @@ import (
 	"strings"
 
 	"github.com/hanzozt/storage/ast"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/common/pb/edge_cmd_pb"
 	"github.com/hanzozt/zt/v2/controller/change"
 	"github.com/hanzozt/zt/v2/controller/command"
@@ -29,7 +29,6 @@ import (
 	"github.com/hanzozt/zt/v2/controller/fields"
 	"github.com/hanzozt/zt/v2/controller/models"
 	lru "github.com/hashicorp/golang-lru/v2"
-	"go.etcd.io/bbolt"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -53,7 +52,7 @@ func NewPostureCheckManager(env Env) *PostureCheckManager {
 		manager.cache.Remove(postureCheckId)
 	}
 
-	manager.Store.AddEntityIdListener(evictF, boltz.EntityUpdated, boltz.EntityDeleted)
+	manager.Store.AddEntityIdListener(evictF, storage.EntityUpdated, storage.EntityDeleted)
 
 	return manager
 }
@@ -71,7 +70,7 @@ func (self *PostureCheckManager) Create(entity *PostureCheck, ctx *change.Contex
 	return DispatchCreate[*PostureCheck](self, entity, ctx)
 }
 
-func (self *PostureCheckManager) ApplyCreate(cmd *command.CreateEntityCommand[*PostureCheck], ctx boltz.MutateContext) error {
+func (self *PostureCheckManager) ApplyCreate(cmd *command.CreateEntityCommand[*PostureCheck], ctx storage.MutateContext) error {
 	_, err := self.createEntity(cmd.Entity, ctx)
 	return err
 }
@@ -84,8 +83,8 @@ func (self *PostureCheckManager) Update(entity *PostureCheck, checker fields.Upd
 	return DispatchUpdate[*PostureCheck](self, entity, checker, ctx)
 }
 
-func (self *PostureCheckManager) ApplyUpdate(cmd *command.UpdateEntityCommand[*PostureCheck], ctx boltz.MutateContext) error {
-	var checker boltz.FieldChecker = self
+func (self *PostureCheckManager) ApplyUpdate(cmd *command.UpdateEntityCommand[*PostureCheck], ctx storage.MutateContext) error {
+	var checker storage.FieldChecker = self
 	if cmd.UpdatedFields != nil {
 		checker = &AndFieldChecker{first: self, second: cmd.UpdatedFields}
 	}
@@ -103,7 +102,7 @@ func (self *PostureCheckManager) Read(id string) (*PostureCheck, error) {
 	return modelEntity, nil
 }
 
-func (self *PostureCheckManager) readInTx(tx *bbolt.Tx, id string) (*PostureCheck, error) {
+func (self *PostureCheckManager) readInTx(tx storage.Tx, id string) (*PostureCheck, error) {
 	if postureCheck, ok := self.cache.Get(id); ok {
 		return postureCheck, nil
 	}
@@ -119,7 +118,7 @@ func (self *PostureCheckManager) readInTx(tx *bbolt.Tx, id string) (*PostureChec
 
 func (self *PostureCheckManager) IsUpdated(field string) bool {
 	return strings.EqualFold(field, db.FieldName) ||
-		strings.EqualFold(field, boltz.FieldTags) ||
+		strings.EqualFold(field, storage.FieldTags) ||
 		strings.EqualFold(field, db.FieldRoleAttributes) ||
 		strings.EqualFold(field, db.FieldPostureCheckOsType) ||
 		strings.EqualFold(field, db.FieldPostureCheckOsVersions) ||
@@ -223,7 +222,7 @@ type PostureCheckListResult struct {
 	models.QueryMetaData
 }
 
-func (result *PostureCheckListResult) collect(tx *bbolt.Tx, ids []string, queryMetaData *models.QueryMetaData) error {
+func (result *PostureCheckListResult) collect(tx storage.Tx, ids []string, queryMetaData *models.QueryMetaData) error {
 	result.QueryMetaData = *queryMetaData
 	for _, key := range ids {
 		entity, err := result.manager.readInTx(tx, key)

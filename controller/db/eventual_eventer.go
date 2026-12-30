@@ -22,14 +22,13 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/controller/change"
 	"github.com/kataras/go-events"
 	"github.com/lucsky/cuid"
 	"github.com/michaelquigley/pfxlog"
 	cmap "github.com/orcaman/concurrent-map/v2"
 	"github.com/pkg/errors"
-	"go.etcd.io/bbolt"
 )
 
 // An EventualEventer provides a method for storing events in a persistent manner
@@ -75,7 +74,7 @@ type EventualEventer interface {
 }
 
 // EventListenerFunc is a function handler that will be triggered asynchronously some point in the future
-type EventListenerFunc func(db boltz.Db, name string, data []byte)
+type EventListenerFunc func(db storage.Db, name string, data []byte)
 
 type EventualEventAdded struct {
 	// Id is a unique id for the event created
@@ -316,7 +315,7 @@ func NewEventualEventerBbolt(dbProvider DbProvider, store EventualEventStore, in
 }
 
 func (a *EventualEventerBbolt) initOutstandingEventCount() {
-	err := a.db.GetDb().View(func(tx *bbolt.Tx) error {
+	err := a.db.GetDb().View(func(tx storage.Tx) error {
 		_, count, err := a.store.QueryIds(tx, "true limit 1")
 		if err != nil {
 			return err
@@ -329,11 +328,11 @@ func (a *EventualEventerBbolt) initOutstandingEventCount() {
 	}
 }
 
-func (a *EventualEventerBbolt) AddEventualEventWithCtx(ctx boltz.MutateContext, eventType string, data []byte) error {
+func (a *EventualEventerBbolt) AddEventualEventWithCtx(ctx storage.MutateContext, eventType string, data []byte) error {
 	newId := cuid.New()
 
 	event := &EventualEvent{
-		BaseExtEntity: boltz.BaseExtEntity{
+		BaseExtEntity: storage.BaseExtEntity{
 			Id:        newId,
 			CreatedAt: time.Now(),
 			UpdatedAt: time.Now(),
@@ -345,7 +344,7 @@ func (a *EventualEventerBbolt) AddEventualEventWithCtx(ctx boltz.MutateContext, 
 	var err error
 	if ctx == nil {
 		ctx = change.New().SetSourceType("eventual.eventer").SetChangeAuthorType(change.AuthorTypeController).NewMutateContext()
-		err = a.db.GetDb().Update(ctx, func(ctx boltz.MutateContext) error {
+		err = a.db.GetDb().Update(ctx, func(ctx storage.MutateContext) error {
 			return a.store.Create(ctx, event)
 		})
 	} else {
@@ -438,7 +437,7 @@ func (a *EventualEventerBbolt) Trigger() (<-chan struct{}, error) {
 // deleteEventualEvent removes an eventual event by id from the bbolt backend store.
 func (a *EventualEventerBbolt) deleteEventualEvent(id string) error {
 	ctx := change.New().SetSourceType("eventual.eventer").SetChangeAuthorType(change.AuthorTypeController).NewMutateContext()
-	err := a.db.GetDb().Update(ctx, func(ctx boltz.MutateContext) error {
+	err := a.db.GetDb().Update(ctx, func(ctx storage.MutateContext) error {
 		return a.store.DeleteById(ctx, id)
 	})
 
@@ -479,7 +478,7 @@ func (a *EventualEventerBbolt) notifyWaiters() {
 func (a *EventualEventerBbolt) getEventualEvents() ([]string, []*EventualEvent, error) {
 	var ids []string
 	var eventualEvents []*EventualEvent
-	err := a.db.GetDb().View(func(tx *bbolt.Tx) error {
+	err := a.db.GetDb().View(func(tx storage.Tx) error {
 		var err error
 		ids, _, err = a.store.QueryIds(tx, fmt.Sprintf("limit %d", a.batchSize))
 

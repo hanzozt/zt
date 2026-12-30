@@ -1,11 +1,11 @@
 package model
 
 import (
+	"github.com/hanzozt/storage"
 	"testing"
 
 	"github.com/hanzozt/zt/v2/common/eid"
 	"github.com/hanzozt/zt/v2/controller/change"
-	"go.etcd.io/bbolt"
 )
 
 func TestEdgeRouterManager(t *testing.T) {
@@ -50,7 +50,7 @@ func (ctx *TestContext) testGetEdgeRoutersForServiceAndIdentity(*testing.T) {
 
 func (ctx *TestContext) isEdgeRouterAccessible(edgeRouterId, identityId, serviceId string) bool {
 	found := false
-	err := ctx.GetDb().View(func(tx *bbolt.Tx) error {
+	err := ctx.GetDb().View(func(tx storage.Tx) error {
 		result, err := ctx.managers.EdgeRouter.ListForIdentityAndServiceWithTx(tx, identityId, serviceId)
 		if err != nil {
 			return err

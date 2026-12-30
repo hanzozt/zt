@@ -21,7 +21,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/storage/objectz"
 	"github.com/hanzozt/zt/v2/common/datastructures"
 	"github.com/hanzozt/zt/v2/common/pb/ctrl_pb"
@@ -99,7 +99,7 @@ func NewLinkManager(env Env) *LinkManager {
 func (self *LinkManager) BaseLoad(id string) (*Link, error) {
 	entity, found := self.Get(id)
 	if !found {
-		return nil, boltz.NewNotFoundError("link", "id", id)
+		return nil, storage.NewNotFoundError("link", "id", id)
 	}
 	return entity, nil
 }

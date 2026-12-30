@@ -11,12 +11,8 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
-	"encoding/base64"
-	"encoding/binary"
 	"encoding/json"
-	"io"
 	"math/big"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -26,9 +22,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/stretchr/testify/require"
-	"go.etcd.io/bbolt"
+	"lux.network/zapdb/bucket"
 )
 
 // --- In-memory test doubles ---
@@ -95,8 +91,10 @@ func (m *memLeaseStore) CompareAndSwap(_ context.Context, key string, expectedMo
 }
 
 type memSnapshotStore struct {
-	mu   sync.Mutex
-	data map[string][]byte
+	mu      sync.Mutex
+	data    map[string][]byte
+	maxPut  int
+	putKeys []string
 }
 
 func newMemSnapshotStore() *memSnapshotStore {
@@ -118,39 +116,14 @@ func (m *memSnapshotStore) Get(_ context.Context, path string) ([]byte, error) {
 func (m *memSnapshotStore) Put(_ context.Context, path string, data []byte) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if len(data) > m.maxPut {
+		m.maxPut = len(data)
+	}
+	m.putKeys = append(m.putKeys, path)
 	cp := make([]byte, len(data))
 	copy(cp, data)
 	m.data[path] = cp
 	return nil
-}
-
-type fakeBoltzDB struct {
-	boltz.Db
-	bdb       *bbolt.DB
-	mu        sync.Mutex
-	listeners []func(boltz.MutateContext)
-}
-
-func (f *fakeBoltzDB) StreamToWriter(w io.Writer) error {
-	return f.bdb.View(func(tx *bbolt.Tx) error {
-		_, err := tx.WriteTo(w)
-		return err
-	})
-}
-
-func (f *fakeBoltzDB) AddTxCompleteListener(listener func(boltz.MutateContext)) {
-	f.mu.Lock()
-	f.listeners = append(f.listeners, listener)
-	f.mu.Unlock()
-}
-
-func (f *fakeBoltzDB) notifyTx() {
-	f.mu.Lock()
-	ls := append([]func(boltz.MutateContext){}, f.listeners...)
-	f.mu.Unlock()
-	for _, fn := range ls {
-		fn(nil)
-	}
 }
 
 // --- 1. Hanzod HTTP Lease Client Tests ---
@@ -263,7 +236,7 @@ func TestHanzodLeaseClient_LifecycleAndFencing(t *testing.T) {
 	require.Greater(t, recRecovered.ModRev, recCommitted.ModRev)
 }
 
-// --- 2. Native Pure-PQ mTLS 1.3 ZAP Client Wire Round-Trip Test ---
+// --- 2. Pure Binary ZAP (0x40..0x45) Over Pure-PQ mTLS 1.3 Round-Trip Test ---
 
 func generateTestPurePQPKI(t *testing.T) (serverTLS, clientTLS *tls.Config) {
 	t.Helper()
@@ -321,224 +294,132 @@ func generateTestPurePQPKI(t *testing.T) (serverTLS, clientTLS *tls.Config) {
 	return serverTLS, clientTLS
 }
 
-func TestQuasarZAPClient_PurePQRoundTrip(t *testing.T) {
+func TestQuasarBinaryZAP_PurePQRoundTripAndFailover(t *testing.T) {
 	srvTLS, cliTLS := generateTestPurePQPKI(t)
+	addr, stop := startTestPurePQZAPLeaseServer(t, srvTLS)
+	defer stop()
 
-	// In-process mock hanzod:9182 Pure-PQ ZAP server speaking exact 0x39/0x3A/0x3D wire format.
-	var mu sync.Mutex
-	znodes := map[string][]byte{}
-
-	ln, err := tls.Listen("tcp", "127.0.0.1:0", srvTLS)
+	cli, err := NewQuasarZAPLeaseClient(Config{
+		Endpoints:  []string{"zap+pq://127.0.0.1:1", "zap+pq://" + addr},
+		Service:    "zt",
+		NodeID:     "zt-node-a",
+		RPCTimeout: 5 * time.Second,
+	}, cliTLS)
 	require.NoError(t, err)
-	defer ln.Close()
+	defer cli.Close()
 
-	go func() {
-		for {
-			conn, err := ln.Accept()
-			if err != nil {
-				return
-			}
-			go func(c net.Conn) {
-				defer c.Close()
-				// Handshake.
-				hs, err := readLEFrame(c)
-				if err != nil {
-					return
-				}
-				if _, ok := decodeZAPNodeIDHandshake(hs); !ok {
-					return
-				}
-				_ = writeLEFrame(c, encodeZAPNodeIDHandshake("hanzod-mock"))
-
-				for {
-					frame, err := readLEFrame(c)
-					if err != nil {
-						return
-					}
-					corrID, flag, inner, ok := unwrapZAPCorrelated(frame)
-					if !ok || flag != zapReqFlagReq {
-						continue
-					}
-					op, payload, ok := decodeZAPRaw(inner)
-					if !ok {
-						continue
-					}
-					switch op {
-					case zapOpClientReadLinearizable:
-						var req wireKeeperReq
-						_ = json.Unmarshal(payload, &req)
-						mu.Lock()
-						v, exists := znodes[req.Path]
-						mu.Unlock()
-						var kresp wireKeeperResp
-						kresp.XID = req.XID
-						kresp.Op = req.Op
-						if !exists {
-							kresp.Err = zkNoNode
-						} else {
-							b64 := base64.StdEncoding.EncodeToString(v)
-							kresp.Err = zkOK
-							kresp.Data = &b64
-						}
-						kraw, _ := json.Marshal(&kresp)
-						var respBuf bytes.Buffer
-						respBuf.WriteByte(1) // ok
-						_ = binary.Write(&respBuf, binary.BigEndian, uint32(0))
-						_ = binary.Write(&respBuf, binary.BigEndian, uint64(1)) // epoch
-						_ = binary.Write(&respBuf, binary.BigEndian, uint64(1)) // height
-						respBuf.Write(make([]byte, 32))                         // state_hash
-						_ = binary.Write(&respBuf, binary.BigEndian, uint32(len(kraw)))
-						respBuf.Write(kraw)
-						out := wrapZAPCorrelated(corrID, zapReqFlagResp, encodeZAPRaw(zapOpClientReadLinearizable, respBuf.Bytes()))
-						_ = writeLEFrame(c, out)
-
-					case zapOpClientApplyBatch:
-						r := binReaderBE{b: payload}
-						reqID, _ := r.u64()
-						_, _ = r.boolVal()
-						n, _ := r.u32()
-						var items [][]byte
-						for i := uint32(0); i < n; i++ {
-							it, _ := r.bytesCopy()
-							items = append(items, it)
-						}
-						// Immediate correlated ACK.
-						var ackBuf bytes.Buffer
-						ackBuf.WriteByte(1)
-						_ = binary.Write(&ackBuf, binary.BigEndian, uint64(1))
-						_ = binary.Write(&ackBuf, binary.BigEndian, uint32(0))
-						_ = writeLEFrame(c, wrapZAPCorrelated(corrID, zapReqFlagResp, encodeZAPRaw(zapOpClientApplyBatch, ackBuf.Bytes())))
-
-						// Execute OP_MULTI.
-						var mut wireMutation
-						_ = json.Unmarshal(items[0], &mut)
-						mu.Lock()
-						for _, sub := range mut.Request.SubRequests {
-							switch sub.Op {
-							case opCreateIfNotExists:
-								if _, exists := znodes[sub.Path]; !exists {
-									znodes[sub.Path] = nil
-								}
-							case opSet:
-								raw, _ := base64.StdEncoding.DecodeString(*sub.Data)
-								znodes[sub.Path] = raw
-							}
-						}
-						mu.Unlock()
-
-						kraw, _ := json.Marshal(&wireKeeperResp{XID: 1, Err: zkOK, Op: opMulti})
-						var repBuf bytes.Buffer
-						_ = binary.Write(&repBuf, binary.BigEndian, reqID)
-						repBuf.WriteByte(1) // ok
-						_ = binary.Write(&repBuf, binary.BigEndian, uint32(0))
-						_ = binary.Write(&repBuf, binary.BigEndian, uint64(1)) // epoch
-						_ = binary.Write(&repBuf, binary.BigEndian, uint64(2)) // height
-						repBuf.Write(make([]byte, 32))                         // state_hash
-						_ = binary.Write(&repBuf, binary.BigEndian, uint32(1)) // 1 result
-						_ = binary.Write(&repBuf, binary.BigEndian, uint32(len(kraw)))
-						repBuf.Write(kraw)
-						_ = binary.Write(&repBuf, binary.BigEndian, uint32(0)) // item err
-						repBuf.WriteByte(0)                                    // no cert
-						_ = writeLEFrame(c, encodeZAPRaw(zapOpClientApplyReply, repBuf.Bytes()))
-					}
-				}
-			}(conn)
-		}
-	}()
-
-	// This node's own address refuses, the next accepts and says nothing.
-	gone, err := net.Listen("tcp", "127.0.0.1:0")
-	require.NoError(t, err)
-	refused := gone.Addr().String()
-	require.NoError(t, gone.Close())
-	silent, err := net.Listen("tcp", "127.0.0.1:0")
-	require.NoError(t, err)
-	defer silent.Close()
-
-	cli, err := NewQuasarZAPClient([]string{refused, silent.Addr().String(), ln.Addr().String()}, "zt-node-a", cliTLS, 2*time.Second)
-	require.NoError(t, err)
-
+	store := cli.AsSnapshotStore()
 	ctx := context.Background()
-	// Initially missing -> ErrSnapshotNotFound.
-	_, err = cli.Get(ctx, DefaultSnapshotPath)
+
+	// Missing key returns ErrSnapshotNotFound.
+	_, err = store.Get(ctx, DefaultSnapshotPath)
 	require.ErrorIs(t, err, ErrSnapshotNotFound)
 
-	// Put 512 KiB payload (larger than real 429 KB ctrl.db.gz) and read back linearly.
-	payload := bytes.Repeat([]byte("HANZO-QUASAR-ZT-SNAPSHOT-"), 20480)
-	require.NoError(t, cli.Put(ctx, DefaultSnapshotPath, payload))
-
-	got, err := cli.Get(ctx, DefaultSnapshotPath)
+	// Write raw binary payload (non-UTF8, zero JSON/base64) and overwrite via cached mod_rev.
+	raw1 := bytes.Repeat([]byte{0x00, 0xFF, 0x7F, 0x48, 0x5A, 0x51, 0x32, 0x01}, 16*1024)
+	require.NoError(t, store.Put(ctx, DefaultSnapshotPath+"/chunks/0/0", raw1))
+	got1, err := store.Get(ctx, DefaultSnapshotPath+"/chunks/0/0")
 	require.NoError(t, err)
-	require.Equal(t, payload, got)
+	require.Equal(t, raw1, got1)
+
+	raw2 := bytes.Repeat([]byte{0xDE, 0xAD, 0xBE, 0xEF}, 8*1024)
+	require.NoError(t, store.Put(ctx, DefaultSnapshotPath+"/chunks/0/0", raw2))
+	got2, err := store.Get(ctx, DefaultSnapshotPath+"/chunks/0/0")
+	require.NoError(t, err)
+	require.Equal(t, raw2, got2)
+
+	// Verify second independent client overwrites the same key cleanly via conflict reconciliation.
+	cli2, err := NewQuasarZAPLeaseClient(Config{
+		Endpoints:  []string{"zap+pq://" + addr},
+		Service:    "zt",
+		NodeID:     "zt-node-b",
+		RPCTimeout: 5 * time.Second,
+	}, cliTLS)
+	require.NoError(t, err)
+	defer cli2.Close()
+
+	raw3 := []byte{0x48, 0x5A, 0x51, 0x32, 0x02, 0x00, 0x01, 0x00}
+	require.NoError(t, cli2.AsSnapshotStore().Put(ctx, DefaultSnapshotPath+"/chunks/0/0", raw3))
+	got3, err := store.Get(ctx, DefaultSnapshotPath+"/chunks/0/0")
+	require.NoError(t, err)
+	require.Equal(t, raw3, got3)
 }
 
-func TestStoreAddrs(t *testing.T) {
-	cfg := Config{
-		QuasarZAPAddr: "10.44.2.2:9182",
-		Endpoints:     []string{"zap+pq://10.0.0.19:9182", "zap+pq://10.44.2.2:9182", "zap+pq://10.0.0.57:9182"},
-	}
-	require.Equal(t, []string{"10.44.2.2:9182", "10.0.0.19:9182", "10.0.0.57:9182"}, cfg.storeAddrs())
+// --- 3. Pure-Binary HZQ2 Chunked ZapDB Snapshot Capture, Verification, and Atomic Restore ---
 
-	// Endpoints that speak HTTP serve leases only.
-	cfg.Endpoints = []string{"https://10.0.0.19:3690"}
-	require.Equal(t, []string{"10.44.2.2:9182"}, cfg.storeAddrs())
-}
-
-// --- 3. BoltDB Snapshot Capture, Verification, and Atomic Restore ---
-
-func TestSnapshotCaptureAndRestore_IntegrityChecks(t *testing.T) {
+func TestSnapshotCaptureAndRestore_ChunkedBinaryZapDB(t *testing.T) {
 	dir := t.TempDir()
 	srcPath := filepath.Join(dir, "src.db")
 	dstPath := filepath.Join(dir, "dst.db")
 
-	bdb, err := bbolt.Open(srcPath, 0o600, nil)
+	srcDB, err := storage.Open(srcPath, "zt")
 	require.NoError(t, err)
-	require.NoError(t, bdb.Update(func(tx *bbolt.Tx) error {
-		b, err := tx.CreateBucketIfNotExists([]byte("services"))
+	require.NoError(t, srcDB.Update(nil, func(ctx storage.MutateContext) error {
+		b, err := ctx.Tx().CreateBucketIfNotExists([]byte("services"))
 		if err != nil {
 			return err
 		}
-		return b.Put([]byte("cloud"), []byte("cloud.zt:9653"))
+		if err := b.Put([]byte("cloud"), []byte("cloud.zt:9653")); err != nil {
+			return err
+		}
+		// Write enough incompressible-ish data to guarantee multiple binary chunks at 16 KiB.
+		blob := make([]byte, 48*1024)
+		_, _ = rand.Read(blob)
+		return b.Put([]byte("random-blob"), blob)
 	}))
-	defer bdb.Close()
+	defer srcDB.Close()
 
-	raw, sumHex, rawBytes, err := CaptureSnapshot(&fakeBoltzDB{bdb: bdb}, 7, "node-a", time.Now())
+	payload, sum, rawBytes, err := CaptureSnapshot(srcDB)
 	require.NoError(t, err)
-	require.NotEmpty(t, sumHex)
-	require.Greater(t, rawBytes, int64(0))
+	require.Greater(t, rawBytes, int64(48*1024))
+	require.Greater(t, len(payload), minSnapshotChunkBytes)
 
-	// Valid restore installs verified BoltDB.
-	env, restored, err := RestoreSnapshot(raw, dstPath)
+	snaps := newMemSnapshotStore()
+	ctx := context.Background()
+	manifest, err := PublishSnapshot(ctx, snaps, DefaultSnapshotPath, payload, sum, rawBytes, 7, "node-a", 0, minSnapshotChunkBytes, 0, time.Now())
+	require.NoError(t, err)
+	require.Greater(t, int(manifest.ChunkCount), 1, "expected multi-chunk binary snapshot")
+	require.LessOrEqual(t, snaps.maxPut, minSnapshotChunkBytes, "every ZAP frame must stay bounded")
+	require.Equal(t, DefaultSnapshotPath, snaps.putKeys[len(snaps.putKeys)-1], "manifest must commit atomically LAST")
+
+	// Valid restore installs verified ZapDB.
+	gotManifest, restored, err := RestoreSnapshot(ctx, snaps, DefaultSnapshotPath, dstPath)
 	require.NoError(t, err)
 	require.True(t, restored)
-	require.Equal(t, uint64(7), env.Epoch)
+	require.Equal(t, uint64(7), gotManifest.Epoch)
+	require.Equal(t, sum, gotManifest.SHA256)
 
-	// Re-applying identical snapshot is a clean no-op.
-	_, restoredAgain, err := RestoreSnapshot(raw, dstPath)
+	// Re-applying identical snapshot is a clean no-op (zero rewrite).
+	_, restoredAgain, err := RestoreSnapshot(ctx, snaps, DefaultSnapshotPath, dstPath)
 	require.NoError(t, err)
 	require.False(t, restoredAgain)
 
-	// Verify restored BoltDB actually contains the exact key.
-	rb, err := bbolt.Open(dstPath, 0o600, &bbolt.Options{ReadOnly: true})
+	// Verify restored ZapDB actually contains the exact key.
+	rb, err := bucket.Open(dstPath, &bucket.Options{ReadOnly: true})
 	require.NoError(t, err)
-	require.NoError(t, rb.View(func(tx *bbolt.Tx) error {
+	require.NoError(t, rb.View(func(tx storage.Tx) error {
 		val := tx.Bucket([]byte("services")).Get([]byte("cloud"))
 		require.Equal(t, "cloud.zt:9653", string(val))
 		return nil
 	}))
 	require.NoError(t, rb.Close())
 
-	// Tampered SHA-256 must be rejected without touching dstPath.
-	var tampered SnapshotEnvelope
-	require.NoError(t, json.Unmarshal(raw, &tampered))
-	tampered.SHA256 = "0000000000000000000000000000000000000000000000000000000000000000"
-	tamperedRaw, _ := json.Marshal(&tampered)
-	_, _, err = RestoreSnapshot(tamperedRaw, filepath.Join(dir, "bad.db"))
+	// Tampered SHA-256 in binary manifest must be rejected without touching target path.
+	tampered := manifest
+	tampered.SHA256[0] ^= 0xFF
+	tamperedRaw, err := EncodeManifest(tampered)
+	require.NoError(t, err)
+	require.NoError(t, snaps.Put(ctx, DefaultSnapshotPath, tamperedRaw))
+
+	badPath := filepath.Join(dir, "bad.db")
+	_, _, err = RestoreSnapshot(ctx, snaps, DefaultSnapshotPath, badPath)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "sha256 mismatch")
+	_, statErr := os.Stat(badPath)
+	require.True(t, os.IsNotExist(statErr))
 }
 
-// --- 4. Two-Node Supervisor Promotion, Snapshot Handoff, and Fail-Closed Demotion ---
+// --- 4. Two-Node Supervisor Promotion, Pure-Binary ZapDB Handoff, and Fail-Closed Demotion ---
 
 func TestSupervisor_GracefulHandoffAndFailClosedDemotion(t *testing.T) {
 	leases := newMemLeaseStore()
@@ -549,15 +430,16 @@ func TestSupervisor_GracefulHandoffAndFailClosedDemotion(t *testing.T) {
 	dbPathB := filepath.Join(dirB, "ctrl.db")
 
 	cfgA := Config{
-		NodeID:           "node-a",
-		NodeAddr:         "zt-api.hanzo.ai",
-		LeaseKey:         DefaultLeaseKey,
-		SnapshotPath:     DefaultSnapshotPath,
-		LeaseTTL:         2 * time.Second,
-		RenewInterval:    150 * time.Millisecond,
-		AcquireInterval:  50 * time.Millisecond,
-		SnapshotInterval: 100 * time.Millisecond,
-		RPCTimeout:       time.Second,
+		NodeID:                "node-a",
+		NodeAddr:              "zt-api.hanzo.ai",
+		LeaseKey:              DefaultLeaseKey,
+		SnapshotPath:          DefaultSnapshotPath,
+		LeaseTTL:              2 * time.Second,
+		RenewInterval:         150 * time.Millisecond,
+		AcquireInterval:       50 * time.Millisecond,
+		SnapshotInterval:      100 * time.Millisecond,
+		SnapshotMaxChunkBytes: minSnapshotChunkBytes,
+		RPCTimeout:            time.Second,
 	}
 	cfgB := cfgA
 	cfgB.NodeID = "node-b"
@@ -573,17 +455,18 @@ func TestSupervisor_GracefulHandoffAndFailClosedDemotion(t *testing.T) {
 	bPromoted := make(chan string, 1)
 	var bDemoted atomic.Bool
 
-	// Run Node A: writes BoltDB state, notifies tx listener, then waits for cancelA.
+	// Run Node A: writes ZapDB state via storage.Open, then waits for cancelA.
 	doneA := make(chan error, 1)
 	go func() {
-		doneA <- supA.Run(ctxA, func(leaderCtx context.Context, onDBReady func(db boltz.Db)) error {
-			bdb, err := bbolt.Open(dbPathA, 0o600, nil)
+		doneA <- supA.Run(ctxA, func(leaderCtx context.Context, onDBReady func(db storage.Db)) error {
+			zdb, err := storage.Open(dbPathA, "zt")
 			if err != nil {
 				return err
 			}
-			defer bdb.Close()
-			if err := bdb.Update(func(tx *bbolt.Tx) error {
-				b, err := tx.CreateBucketIfNotExists([]byte("zt"))
+			defer zdb.Close()
+			onDBReady(zdb)
+			if err := zdb.Update(nil, func(ctx storage.MutateContext) error {
+				b, err := ctx.Tx().CreateBucketIfNotExists([]byte("zt"))
 				if err != nil {
 					return err
 				}
@@ -591,9 +474,6 @@ func TestSupervisor_GracefulHandoffAndFailClosedDemotion(t *testing.T) {
 			}); err != nil {
 				return err
 			}
-			fdb := &fakeBoltzDB{bdb: bdb}
-			onDBReady(fdb)
-			fdb.notifyTx()
 			close(aStarted)
 			<-leaderCtx.Done()
 			return nil
@@ -605,14 +485,14 @@ func TestSupervisor_GracefulHandoffAndFailClosedDemotion(t *testing.T) {
 	// Start Node B as standby while Node A holds the lease.
 	doneB := make(chan error, 1)
 	go func() {
-		doneB <- supB.Run(ctxB, func(leaderCtx context.Context, onDBReady func(db boltz.Db)) error {
-			bdb, err := bbolt.Open(dbPathB, 0o600, nil)
+		doneB <- supB.Run(ctxB, func(leaderCtx context.Context, onDBReady func(db storage.Db)) error {
+			zdb, err := storage.Open(dbPathB, "zt")
 			if err != nil {
 				return err
 			}
-			defer bdb.Close()
+			defer zdb.Close()
 			var got string
-			_ = bdb.View(func(tx *bbolt.Tx) error {
+			_ = zdb.View(func(tx storage.Tx) error {
 				if b := tx.Bucket([]byte("zt")); b != nil {
 					got = string(b.Get([]byte("terminator")))
 				}
@@ -622,14 +502,14 @@ func TestSupervisor_GracefulHandoffAndFailClosedDemotion(t *testing.T) {
 			case bPromoted <- got:
 			default:
 			}
-			onDBReady(&fakeBoltzDB{bdb: bdb})
+			onDBReady(zdb)
 			<-leaderCtx.Done()
 			bDemoted.Store(true)
 			return nil
 		})
 	}()
 
-	// Gracefully stop Node A -> flushes snapshot & releases lease -> Node B promotes with restored DB!
+	// Gracefully stop Node A -> flushes pure-binary ZapDB snapshot & releases lease -> Node B promotes with restored DB!
 	cancelA()
 	require.NoError(t, <-doneA)
 

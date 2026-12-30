@@ -17,7 +17,7 @@
 package model
 
 import (
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/controller/db"
 )
 
@@ -46,7 +46,7 @@ func (self *IdentityTypeManager) ReadByIdOrName(idOrName string) (*IdentityType,
 		return modelEntity, nil
 	}
 
-	if !boltz.IsErrNotFoundErr(err) {
+	if !storage.IsErrNotFoundErr(err) {
 		return nil, err
 	}
 

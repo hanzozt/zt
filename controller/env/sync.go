@@ -22,7 +22,7 @@ import (
 
 	"github.com/hanzozt/channel/v4"
 	"github.com/hanzozt/foundation/v2/versions"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/common"
 	"github.com/hanzozt/zt/v2/common/pb/edge_ctrl_pb"
 	"github.com/hanzozt/zt/v2/controller/db"
@@ -67,8 +67,8 @@ type RouterSyncStrategy interface {
 	RouterSynchronizerEventHandler
 	Validate() []error
 	GetRouterDataModel() *common.RouterDataModelSender
-	ContextIndex(ctx boltz.MutateContext) *uint64
-	NextIndex(ctx boltz.MutateContext) (uint64, error)
+	ContextIndex(ctx storage.MutateContext) *uint64
+	NextIndex(ctx storage.MutateContext) (uint64, error)
 }
 
 // RouterConnectionHandler is responsible for handling router connect/disconnect for synchronizing state.
@@ -86,7 +86,7 @@ type RouterSynchronizerEventHandler interface {
 	ApiSessionUpdated(apiSession *db.ApiSession, apiSessionCert *db.ApiSessionCertificate)
 	ApiSessionDeleted(apiSession *db.ApiSession)
 	SessionDeleted(session *db.Session)
-	HandleServicePolicyChange(ctx boltz.MutateContext, policyChange *edge_ctrl_pb.DataState_ServicePolicyChange)
+	HandleServicePolicyChange(ctx storage.MutateContext, policyChange *edge_ctrl_pb.DataState_ServicePolicyChange)
 }
 
 // RouterState provides a thread save mechanism to access and set router status information that may be influx

@@ -18,8 +18,7 @@ require (
 	github.com/go-openapi/runtime v0.29.2
 	github.com/google/go-cmp v0.7.0
 	github.com/google/uuid v1.6.0
-	github.com/michaelquigley/pfxlog v1.0.0
-github.com/hanzozt/agent v1.0.33
+	github.com/hanzozt/agent v1.0.33
 	github.com/hanzozt/channel/v4 v4.3.5
 	github.com/hanzozt/edge-api v0.26.52
 	github.com/hanzozt/fablab v0.6.1
@@ -27,16 +26,16 @@ github.com/hanzozt/agent v1.0.33
 	github.com/hanzozt/identity v1.0.125
 	github.com/hanzozt/metrics v1.4.3
 	github.com/hanzozt/sdk-golang v1.4.1
-	github.com/hanzozt/storage v0.4.37
+	github.com/hanzozt/storage v0.5.2
 	github.com/hanzozt/transport/v2 v2.0.209
 	github.com/hanzozt/zt/v2 v2.0.0
+	github.com/michaelquigley/pfxlog v1.0.0
 	github.com/orcaman/concurrent-map/v2 v2.0.1
 	github.com/pkg/errors v0.9.1
 	github.com/rcrowley/go-metrics v0.0.0-20250401214520-65e299d6c5c9
 	github.com/sirupsen/logrus v1.9.4
 	github.com/spf13/cobra v1.10.2
 	github.com/stretchr/testify v1.11.1
-	go.etcd.io/bbolt v1.4.3
 	golang.org/x/net v0.50.0
 	google.golang.org/protobuf v1.36.11
 	gopkg.in/yaml.v2 v2.4.0
@@ -60,7 +59,6 @@ require (
 	github.com/biogo/store v0.0.0-20200525035639-8c94ae1e7c9c // indirect
 	github.com/blang/semver v3.5.1+incompatible // indirect
 	github.com/bmatcuk/doublestar/v4 v4.10.0 // indirect
-	github.com/boltdb/bolt v1.3.1 // indirect
 	github.com/c-bata/go-prompt v0.2.6 // indirect
 	github.com/cenkalti/backoff/v4 v4.3.0 // indirect
 	github.com/cenkalti/backoff/v5 v5.0.3 // indirect
@@ -115,6 +113,15 @@ require (
 	github.com/gorilla/mux v1.8.1 // indirect
 	github.com/gorilla/securecookie v1.1.2 // indirect
 	github.com/gorilla/websocket v1.5.3 // indirect
+	github.com/hanzozt-incubator/cf v0.0.3 // indirect
+	github.com/hanzozt/cobra-to-md v1.0.1 // indirect
+	github.com/hanzozt/dilithium v0.3.5 // indirect
+	github.com/hanzozt/go-term-markdown v1.0.1 // indirect
+	github.com/hanzozt/jwks v1.0.6 // indirect
+	github.com/hanzozt/runzmd v1.0.88 // indirect
+	github.com/hanzozt/secretstream v0.1.47 // indirect
+	github.com/hanzozt/x509-claims v1.0.3 // indirect
+	github.com/hanzozt/xweb/v3 v3.0.3 // indirect
 	github.com/hashicorp/go-hclog v1.6.3 // indirect
 	github.com/hashicorp/go-immutable-radix v1.3.1 // indirect
 	github.com/hashicorp/go-metrics v0.5.4 // indirect
@@ -122,7 +129,6 @@ require (
 	github.com/hashicorp/golang-lru v1.0.2 // indirect
 	github.com/hashicorp/golang-lru/v2 v2.0.7 // indirect
 	github.com/hashicorp/raft v1.7.3 // indirect
-	github.com/hashicorp/raft-boltdb/v2 v2.3.1 // indirect
 	github.com/iancoleman/strcase v0.3.0 // indirect
 	github.com/inconshreveable/mousetrap v1.1.0 // indirect
 	github.com/influxdata/influxdb-client-go/v2 v2.14.0 // indirect
@@ -158,16 +164,6 @@ require (
 	github.com/oapi-codegen/runtime v1.0.0 // indirect
 	github.com/oklog/ulid v1.3.1 // indirect
 	github.com/oliveagle/jsonpath v0.0.0-20180606110733-2e52cf6e6852 // indirect
-	github.com/hanzozt-incubator/cf v0.0.3 // indirect
-	github.com/hanzozt/cobra-to-md v1.0.1 // indirect
-	github.com/hanzozt/dilithium v0.3.5 // indirect
-	github.com/hanzozt/go-term-markdown v1.0.1 // indirect
-	github.com/hanzozt/jwks v1.0.6 // indirect
-	github.com/hanzozt/runzmd v1.0.88 // indirect
-	github.com/hanzozt/secretstream v0.1.47 // indirect
-	github.com/hanzozt/x509-claims v1.0.3 // indirect
-	github.com/hanzozt/xweb/v3 v3.0.3 // indirect
-	github.com/hanzozt/zt-db-explorer v1.1.3 // indirect
 	github.com/parallaxsecond/parsec-client-go v0.0.0-20221025095442-f0a77d263cf9 // indirect
 	github.com/pelletier/go-toml/v2 v2.2.4 // indirect
 	github.com/pkg/sftp v1.13.9 // indirect
@@ -221,6 +217,7 @@ require (
 	golang.org/x/tools v0.41.0 // indirect
 	gopkg.in/AlecAivazis/survey.v1 v1.8.8 // indirect
 	gopkg.in/resty.v1 v1.12.0 // indirect
+	lux.network/zapdb v1.10.10
 	nhooyr.io/websocket v1.8.17 // indirect
 	rsc.io/goversion v1.2.0 // indirect
 )

@@ -18,14 +18,13 @@ package model
 
 import (
 	"github.com/hanzozt/storage/ast"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/common/eid"
 	"github.com/hanzozt/zt/v2/controller/change"
 	"github.com/hanzozt/zt/v2/controller/command"
 	"github.com/hanzozt/zt/v2/controller/models"
 	"github.com/michaelquigley/pfxlog"
 	"github.com/pkg/errors"
-	"go.etcd.io/bbolt"
 )
 
 const annotationsBucketName = "annotations"
@@ -36,10 +35,10 @@ type EntityManager[E models.Entity] interface {
 	GetEnv() Env
 
 	NewModelEntity() E
-	readEntityInTx(tx *bbolt.Tx, id string, modelEntity E) error
+	readEntityInTx(tx storage.Tx, id string, modelEntity E) error
 }
 
-func newBaseEntityManager[ME edgeEntity[PE], PE boltz.ExtEntity](env Env, store boltz.EntityStore[PE]) baseEntityManager[ME, PE] {
+func newBaseEntityManager[ME edgeEntity[PE], PE storage.ExtEntity](env Env, store storage.EntityStore[PE]) baseEntityManager[ME, PE] {
 	return baseEntityManager[ME, PE]{
 		BaseEntityManager: models.BaseEntityManager[PE]{
 			Store: store,
@@ -48,7 +47,7 @@ func newBaseEntityManager[ME edgeEntity[PE], PE boltz.ExtEntity](env Env, store 
 	}
 }
 
-type baseEntityManager[ME edgeEntity[PE], PE boltz.ExtEntity] struct {
+type baseEntityManager[ME edgeEntity[PE], PE storage.ExtEntity] struct {
 	models.BaseEntityManager[PE]
 	env  Env
 	impl EntityManager[ME]
@@ -64,11 +63,11 @@ func (self *baseEntityManager[ME, PE]) GetEntityTypeId() string {
 	return self.GetStore().GetEntityType()
 }
 
-func (self *baseEntityManager[ME, PE]) GetStore() boltz.EntityStore[PE] {
+func (self *baseEntityManager[ME, PE]) GetStore() storage.EntityStore[PE] {
 	return self.Store
 }
 
-func (self *baseEntityManager[ME, PE]) GetDb() boltz.Db {
+func (self *baseEntityManager[ME, PE]) GetDb() storage.Db {
 	return self.env.GetDb()
 }
 
@@ -84,7 +83,7 @@ func (self *baseEntityManager[ME, PE]) BaseLoad(id string) (ME, error) {
 	return entity, nil
 }
 
-func (self *baseEntityManager[ME, PE]) BaseLoadInTx(tx *bbolt.Tx, id string) (ME, error) {
+func (self *baseEntityManager[ME, PE]) BaseLoadInTx(tx storage.Tx, id string) (ME, error) {
 	entity := self.impl.NewModelEntity()
 	if err := self.readEntityInTx(tx, id, entity); err != nil {
 		return *new(ME), err
@@ -117,26 +116,26 @@ func (self *baseEntityManager[ME, PE]) BasePreparedListIndexed(cursorProvider as
 }
 
 func (self *baseEntityManager[ME, PE]) PreparedListWithHandler(query ast.Query, resultHandler models.ListResultHandler) error {
-	return self.GetDb().View(func(tx *bbolt.Tx) error {
+	return self.GetDb().View(func(tx storage.Tx) error {
 		return self.PreparedListWithTx(tx, query, resultHandler)
 	})
 }
 
 func (self *baseEntityManager[ME, PE]) PreparedListIndexed(cursorProvider ast.SetCursorProvider, query ast.Query, resultHandler models.ListResultHandler) error {
-	return self.GetDb().View(func(tx *bbolt.Tx) error {
+	return self.GetDb().View(func(tx storage.Tx) error {
 		return self.PreparedListIndexedWithTx(tx, cursorProvider, query, resultHandler)
 	})
 }
 
 func (self *baseEntityManager[ME, PE]) PreparedListAssociatedWithHandler(id string, association string, query ast.Query, handler models.ListResultHandler) error {
-	return self.GetDb().View(func(tx *bbolt.Tx) error {
+	return self.GetDb().View(func(tx storage.Tx) error {
 		return self.PreparedListAssociatedWithTx(tx, id, association, query, handler)
 	})
 }
 
-func (self *baseEntityManager[ME, PE]) createEntity(modelEntity edgeEntity[PE], ctx boltz.MutateContext) (string, error) {
+func (self *baseEntityManager[ME, PE]) createEntity(modelEntity edgeEntity[PE], ctx storage.MutateContext) (string, error) {
 	var id string
-	err := self.GetDb().Update(ctx, func(ctx boltz.MutateContext) error {
+	err := self.GetDb().Update(ctx, func(ctx storage.MutateContext) error {
 		var err error
 		id, err = self.createEntityInTx(ctx, modelEntity)
 		return err
@@ -147,7 +146,7 @@ func (self *baseEntityManager[ME, PE]) createEntity(modelEntity edgeEntity[PE], 
 	return id, nil
 }
 
-func (self *baseEntityManager[ME, PE]) createEntityInTx(ctx boltz.MutateContext, modelEntity edgeEntity[PE]) (string, error) {
+func (self *baseEntityManager[ME, PE]) createEntityInTx(ctx storage.MutateContext, modelEntity edgeEntity[PE]) (string, error) {
 	if modelEntity == nil {
 		return "", errors.Errorf("can't create %v with nil value", self.Store.GetEntityType())
 	}
@@ -173,14 +172,14 @@ func (self *baseEntityManager[ME, PE]) createEntityInTx(ctx boltz.MutateContext,
 }
 
 //nolint:unused
-func (self *baseEntityManager[ME, PE]) updateEntityBatch(modelEntity edgeEntity[PE], checker boltz.FieldChecker, changeCtx *change.Context) error {
-	return self.GetDb().Batch(changeCtx.NewMutateContext(), func(ctx boltz.MutateContext) error {
+func (self *baseEntityManager[ME, PE]) updateEntityBatch(modelEntity edgeEntity[PE], checker storage.FieldChecker, changeCtx *change.Context) error {
+	return self.GetDb().Batch(changeCtx.NewMutateContext(), func(ctx storage.MutateContext) error {
 		existing, found, err := self.GetStore().FindById(ctx.Tx(), modelEntity.GetId())
 		if err != nil {
 			return err
 		}
 		if !found {
-			return boltz.NewNotFoundError(self.GetStore().GetSingularEntityType(), "id", modelEntity.GetId())
+			return storage.NewNotFoundError(self.GetStore().GetSingularEntityType(), "id", modelEntity.GetId())
 		}
 		boltEntity, err := modelEntity.toBoltEntityForUpdate(ctx.Tx(), self.env, checker)
 		if err != nil {
@@ -199,14 +198,14 @@ func (self *baseEntityManager[ME, PE]) updateEntityBatch(modelEntity edgeEntity[
 	})
 }
 
-func (self *baseEntityManager[ME, PE]) updateEntity(modelEntity ME, checker boltz.FieldChecker, ctx boltz.MutateContext) error {
-	return self.GetDb().Update(ctx, func(ctx boltz.MutateContext) error {
+func (self *baseEntityManager[ME, PE]) updateEntity(modelEntity ME, checker storage.FieldChecker, ctx storage.MutateContext) error {
+	return self.GetDb().Update(ctx, func(ctx storage.MutateContext) error {
 		existing, found, err := self.GetStore().FindById(ctx.Tx(), modelEntity.GetId())
 		if err != nil {
 			return err
 		}
 		if !found {
-			return boltz.NewNotFoundError(self.GetStore().GetSingularEntityType(), "id", modelEntity.GetId())
+			return storage.NewNotFoundError(self.GetStore().GetSingularEntityType(), "id", modelEntity.GetId())
 		}
 
 		boltEntity, err := modelEntity.toBoltEntityForUpdate(ctx.Tx(), self.env, checker)
@@ -228,7 +227,7 @@ func (self *baseEntityManager[ME, PE]) updateEntity(modelEntity ME, checker bolt
 
 func (self *baseEntityManager[ME, PE]) Read(id string) (ME, error) {
 	modelEntity := self.impl.NewModelEntity()
-	err := self.GetDb().View(func(tx *bbolt.Tx) error {
+	err := self.GetDb().View(func(tx storage.Tx) error {
 		return self.readEntityInTx(tx, id, modelEntity)
 	})
 	if err != nil {
@@ -237,7 +236,7 @@ func (self *baseEntityManager[ME, PE]) Read(id string) (ME, error) {
 	return modelEntity, nil
 }
 
-func (self *baseEntityManager[ME, PE]) readInTx(tx *bbolt.Tx, id string) (ME, error) {
+func (self *baseEntityManager[ME, PE]) readInTx(tx storage.Tx, id string) (ME, error) {
 	modelEntity := self.impl.NewModelEntity()
 	if err := self.readEntityInTx(tx, id, modelEntity); err != nil {
 		return *new(ME), err
@@ -247,7 +246,7 @@ func (self *baseEntityManager[ME, PE]) readInTx(tx *bbolt.Tx, id string) (ME, er
 
 func (self *baseEntityManager[ME, PE]) IsEntityPresent(id string) (bool, error) {
 	result := false
-	err := self.GetDb().View(func(tx *bbolt.Tx) error {
+	err := self.GetDb().View(func(tx storage.Tx) error {
 		result = self.Store.IsEntityPresent(tx, id)
 		return nil
 	})
@@ -255,34 +254,34 @@ func (self *baseEntityManager[ME, PE]) IsEntityPresent(id string) (bool, error) 
 }
 
 func (self *baseEntityManager[ME, PE]) readEntity(id string, modelEntity ME) error {
-	return self.GetDb().View(func(tx *bbolt.Tx) error {
+	return self.GetDb().View(func(tx storage.Tx) error {
 		return self.readEntityInTx(tx, id, modelEntity)
 	})
 }
 
-func (self *baseEntityManager[ME, PE]) readEntityInTx(tx *bbolt.Tx, id string, modelEntity ME) error {
+func (self *baseEntityManager[ME, PE]) readEntityInTx(tx storage.Tx, id string, modelEntity ME) error {
 	boltEntity := self.GetStore().GetEntityStrategy().NewEntity()
 	found, err := self.GetStore().LoadEntity(tx, id, boltEntity)
 	if err != nil {
 		return err
 	}
 	if !found {
-		return boltz.NewNotFoundError(self.GetStore().GetSingularEntityType(), "id", id)
+		return storage.NewNotFoundError(self.GetStore().GetSingularEntityType(), "id", id)
 	}
 
 	return modelEntity.fillFrom(self.env, tx, boltEntity)
 }
 
-func (self *baseEntityManager[ME, PE]) readEntityWithIndex(name string, key []byte, index boltz.ReadIndex, modelEntity ME) error {
-	return self.GetDb().View(func(tx *bbolt.Tx) error {
+func (self *baseEntityManager[ME, PE]) readEntityWithIndex(name string, key []byte, index storage.ReadIndex, modelEntity ME) error {
+	return self.GetDb().View(func(tx storage.Tx) error {
 		return self.readEntityInTxWithIndex(name, tx, key, index, modelEntity)
 	})
 }
 
-func (self *baseEntityManager[ME, PE]) readEntityInTxWithIndex(name string, tx *bbolt.Tx, key []byte, index boltz.ReadIndex, modelEntity ME) error {
+func (self *baseEntityManager[ME, PE]) readEntityInTxWithIndex(name string, tx storage.Tx, key []byte, index storage.ReadIndex, modelEntity ME) error {
 	id := index.Read(tx, key)
 	if id == nil {
-		return boltz.NewNotFoundError(self.GetStore().GetSingularEntityType(), name, string(key))
+		return storage.NewNotFoundError(self.GetStore().GetSingularEntityType(), name, string(key))
 	}
 	return self.readEntityInTx(tx, string(id), modelEntity)
 }
@@ -307,20 +306,20 @@ func (self *baseEntityManager[ME, PE]) Delete(id string, ctx *change.Context) er
 	return self.Dispatch(cmd)
 }
 
-func (self *baseEntityManager[ME, PE]) ApplyDelete(cmd *command.DeleteEntityCommand, ctx boltz.MutateContext) error {
-	return self.GetDb().Update(ctx, func(ctx boltz.MutateContext) error {
+func (self *baseEntityManager[ME, PE]) ApplyDelete(cmd *command.DeleteEntityCommand, ctx storage.MutateContext) error {
+	return self.GetDb().Update(ctx, func(ctx storage.MutateContext) error {
 		return self.Store.DeleteById(ctx, cmd.Id)
 	})
 }
 
 func (self *baseEntityManager[ME, PE]) deleteEntity(id string, changeCtx *change.Context) error {
-	return self.GetDb().Update(changeCtx.NewMutateContext(), func(ctx boltz.MutateContext) error {
+	return self.GetDb().Update(changeCtx.NewMutateContext(), func(ctx storage.MutateContext) error {
 		return self.GetStore().DeleteById(ctx, id)
 	})
 }
 
 func (self *baseEntityManager[ME, PE]) deleteEntityBatch(ids []string, changeCtx *change.Context) error {
-	return self.GetDb().Update(changeCtx.NewMutateContext(), func(ctx boltz.MutateContext) error {
+	return self.GetDb().Update(changeCtx.NewMutateContext(), func(ctx storage.MutateContext) error {
 		for _, id := range ids {
 			if err := self.GetStore().DeleteById(ctx, id); err != nil {
 				return err
@@ -331,12 +330,12 @@ func (self *baseEntityManager[ME, PE]) deleteEntityBatch(ids []string, changeCtx
 }
 
 func (self *baseEntityManager[ME, PE]) ListWithHandler(queryString string, resultHandler models.ListResultHandler) error {
-	return self.GetDb().View(func(tx *bbolt.Tx) error {
+	return self.GetDb().View(func(tx storage.Tx) error {
 		return self.ListWithTx(tx, queryString, resultHandler)
 	})
 }
 
-func (self *baseEntityManager[ME, PE]) queryRoleAttributes(index boltz.SetReadIndex, queryString string) ([]string, *models.QueryMetaData, error) {
+func (self *baseEntityManager[ME, PE]) queryRoleAttributes(index storage.SetReadIndex, queryString string) ([]string, *models.QueryMetaData, error) {
 	query, err := ast.Parse(self.env.GetStores().Index, queryString)
 	if err != nil {
 		return nil, nil, err
@@ -344,7 +343,7 @@ func (self *baseEntityManager[ME, PE]) queryRoleAttributes(index boltz.SetReadIn
 
 	var results []string
 	var count int64
-	err = self.GetDb().View(func(tx *bbolt.Tx) error {
+	err = self.GetDb().View(func(tx storage.Tx) error {
 		results, count, err = self.env.GetStores().Index.QueryWithCursorC(tx, index.OpenKeyCursor, query)
 		return err
 	})
@@ -363,13 +362,13 @@ func (self *baseEntityManager[ME, PE]) queryRoleAttributes(index boltz.SetReadIn
 	return results, qmd, nil
 }
 
-func (self *baseEntityManager[ME, PE]) iterateRelatedEntities(id, field string, f func(tx *bbolt.Tx, relatedId string) error) error {
-	return self.GetDb().View(func(tx *bbolt.Tx) error {
+func (self *baseEntityManager[ME, PE]) iterateRelatedEntities(id, field string, f func(tx storage.Tx, relatedId string) error) error {
+	return self.GetDb().View(func(tx storage.Tx) error {
 		return self.iterateRelatedEntitiesInTx(tx, id, field, f)
 	})
 }
 
-func (self *baseEntityManager[ME, PE]) iterateRelatedEntitiesInTx(tx *bbolt.Tx, id, field string, f func(tx *bbolt.Tx, relatedId string) error) error {
+func (self *baseEntityManager[ME, PE]) iterateRelatedEntitiesInTx(tx storage.Tx, id, field string, f func(tx storage.Tx, relatedId string) error) error {
 	cursor := self.Store.GetRelatedEntitiesCursor(tx, id, field, true)
 	for cursor.IsValid() {
 		key := cursor.Current()
@@ -381,10 +380,10 @@ func (self *baseEntityManager[ME, PE]) iterateRelatedEntitiesInTx(tx *bbolt.Tx, 
 	return nil
 }
 
-func (self *baseEntityManager[ME, PE]) Annotate(ctx boltz.MutateContext, entityId string, key, value string) error {
+func (self *baseEntityManager[ME, PE]) Annotate(ctx storage.MutateContext, entityId string, key, value string) error {
 	entityBucket := self.GetStore().GetEntityBucket(ctx.Tx(), []byte(entityId))
 	if entityBucket == nil {
-		return boltz.NewNotFoundError(self.GetStore().GetEntityType(), "id", entityId)
+		return storage.NewNotFoundError(self.GetStore().GetEntityType(), "id", entityId)
 	}
 	annotationsBucket := entityBucket.GetOrCreatePath(annotationsBucketName)
 	annotationsBucket.SetString(key, value, nil)
@@ -393,7 +392,7 @@ func (self *baseEntityManager[ME, PE]) Annotate(ctx boltz.MutateContext, entityI
 
 func (self *baseEntityManager[ME, PE]) GetAnnotation(entityId string, key string) (*string, error) {
 	var result *string
-	err := self.GetDb().View(func(tx *bbolt.Tx) error {
+	err := self.GetDb().View(func(tx storage.Tx) error {
 		entityBucket := self.GetStore().GetEntityBucket(tx, []byte(entityId))
 		if entityBucket == nil {
 			return nil
@@ -407,8 +406,8 @@ func (self *baseEntityManager[ME, PE]) GetAnnotation(entityId string, key string
 }
 
 type AndFieldChecker struct {
-	first  boltz.FieldChecker
-	second boltz.FieldChecker
+	first  storage.FieldChecker
+	second storage.FieldChecker
 }
 
 func (checker *AndFieldChecker) IsUpdated(field string) bool {
@@ -416,11 +415,11 @@ func (checker *AndFieldChecker) IsUpdated(field string) bool {
 }
 
 type OrFieldChecker struct {
-	first  boltz.FieldChecker
-	second boltz.FieldChecker
+	first  storage.FieldChecker
+	second storage.FieldChecker
 }
 
-func NewOrFieldChecker(checker boltz.FieldChecker, fields ...string) *OrFieldChecker {
+func NewOrFieldChecker(checker storage.FieldChecker, fields ...string) *OrFieldChecker {
 	return &OrFieldChecker{first: NewFieldChecker(fields...), second: checker}
 }
 
@@ -428,8 +427,8 @@ func (checker *OrFieldChecker) IsUpdated(field string) bool {
 	return checker.first.IsUpdated(field) || checker.second.IsUpdated(field)
 }
 
-func NewFieldChecker(fields ...string) boltz.FieldChecker {
-	result := boltz.MapFieldChecker{}
+func NewFieldChecker(fields ...string) storage.FieldChecker {
+	result := storage.MapFieldChecker{}
 	for _, field := range fields {
 		result[field] = struct{}{}
 	}

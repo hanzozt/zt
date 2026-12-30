@@ -5,6 +5,7 @@ package quasarha
 
 import (
 	"context"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -12,17 +13,23 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/sirupsen/logrus"
 )
 
-// ActiveRunner starts the ZT controller under leaderCtx and invokes onDBReady
-// as soon as boltz.Db is initialized. It must shut down cleanly and return when
-// leaderCtx is cancelled.
-type ActiveRunner func(leaderCtx context.Context, onDBReady func(db boltz.Db)) error
+const (
+	snapshotBackoffInitial = 30 * time.Second
+	snapshotBackoffMax     = 5 * time.Minute
+)
 
-// Supervisor runs a native hanzod Quasar HA election + snapshot replication
-// loop around the ZT controller (zero Raft, zero sidecars, fail-closed).
+// ActiveRunner starts the ZT controller under leaderCtx and invokes onDBReady
+// as soon as storage.Db is initialized. It must shut down cleanly and return
+// when leaderCtx is cancelled.
+type ActiveRunner func(leaderCtx context.Context, onDBReady func(db storage.Db)) error
+
+// Supervisor runs a native hanzod Quasar HA election + pure-binary ZAP ZapDB
+// snapshot replication loop around the ZT controller (zero BoltDB, zero Raft,
+// zero external sidecars, fail-closed).
 type Supervisor struct {
 	cfg       Config
 	leases    LeaseStore
@@ -36,27 +43,35 @@ type Supervisor struct {
 // ErrSilent ends the term of a leader whose controller stopped answering.
 var ErrSilent = errors.New("quasarha: controller does not answer")
 
-// NewSupervisor creates a Supervisor wired to hanzod's `/v1/ha/leases` HTTP API
-// and `:9182` Pure-PQ mTLS 1.3 Quasar ZAP coordination port.
+// NewSupervisor creates a Supervisor wired directly to hanzod's `:9182` Pure-PQ
+// mTLS 1.3 binary ZAP coordination port for both fenced leases and chunked
+// ZapDB snapshot replication.
 func NewSupervisor(cfg Config, dbPath string) (*Supervisor, error) {
 	tlsCfg, err := LoadPurePQTLSConfig(cfg.QuasarTLSDir, cfg.QuasarServerName)
 	if err != nil {
 		return nil, err
 	}
-	var leaseClient LeaseStore
 	if IsZAPLeaseEndpoints(cfg.Endpoints) {
-		leaseClient, err = NewQuasarZAPLeaseClient(cfg, tlsCfg)
-	} else {
-		leaseClient, err = NewHanzodLeaseClient(cfg)
+		zapCfg := cfg
+		if addrs := cfg.storeAddrs(); len(addrs) > 0 {
+			zapCfg.Endpoints = addrs
+		}
+		zapClient, err := NewQuasarZAPLeaseClient(zapCfg, tlsCfg)
+		if err != nil {
+			return nil, err
+		}
+		return NewSupervisorWithStores(cfg, dbPath, zapClient, zapClient.AsSnapshotStore()), nil
 	}
+
+	leaseClient, err := NewHanzodLeaseClient(cfg)
 	if err != nil {
 		return nil, err
 	}
-	zapClient, err := NewQuasarZAPClient(cfg.storeAddrs(), "zt-"+cfg.NodeID, tlsCfg, cfg.RPCTimeout)
+	snapStore, err := NewQuasarBinarySnapshotStore(cfg.storeAddrs(), cfg.Service, cfg.NodeID, tlsCfg, cfg.RPCTimeout)
 	if err != nil {
 		return nil, err
 	}
-	return NewSupervisorWithStores(cfg, dbPath, leaseClient, zapClient), nil
+	return NewSupervisorWithStores(cfg, dbPath, leaseClient, snapStore), nil
 }
 
 // NewSupervisorWithStores builds a Supervisor with injected LeaseStore and
@@ -80,6 +95,10 @@ func NewSupervisorWithStores(cfg Config, dbPath string, leases LeaseStore, snaps
 	if cfg.SnapshotInterval <= 0 {
 		cfg.SnapshotInterval = DefaultSnapshotInterval
 	}
+	cfg.SnapshotMaxChunkBytes = clampChunkBytes(cfg.SnapshotMaxChunkBytes)
+	if cfg.SnapshotChunkDelay < 0 {
+		cfg.SnapshotChunkDelay = 0
+	}
 	if cfg.RPCTimeout <= 0 {
 		cfg.RPCTimeout = DefaultRPCTimeout
 	}
@@ -102,16 +121,17 @@ func NewSupervisorWithStores(cfg Config, dbPath string, leases LeaseStore, snaps
 }
 
 // Run loops in standby until this node acquires the hanzod Quasar leader lease,
-// restores the latest verified BoltDB snapshot from hanzod:9182, runs the ZT
-// controller while renewing the lease and replicating committed BoltDB changes
-// to Quasar, and fails closed immediately if fenced or quorum is lost.
+// restores the latest verified ZapDB snapshot over pure binary ZAP, runs the ZT
+// controller while renewing the lease and replicating committed ZapDB changes
+// in bounded binary chunks, and fails closed immediately if fenced or quorum is lost.
 func (s *Supervisor) Run(ctx context.Context, runActive ActiveRunner) error {
 	s.log.WithFields(logrus.Fields{
 		"endpoints":     s.cfg.Endpoints,
 		"quasar_zap":    s.cfg.QuasarZAPAddr,
 		"snapshot_path": s.cfg.SnapshotPath,
+		"chunk_bytes":   s.cfg.SnapshotMaxChunkBytes,
 		"ttl":           s.cfg.LeaseTTL.String(),
-	}).Info("starting native hanzod Quasar HA supervisor (standby)")
+	}).Info("starting native hanzod Quasar HA supervisor (standby, pure binary ZAP + ZapDB)")
 
 	for {
 		if ctx.Err() != nil {
@@ -162,7 +182,7 @@ func (s *Supervisor) Run(ctx context.Context, runActive ActiveRunner) error {
 }
 
 func (s *Supervisor) runAsLeader(parentCtx context.Context, initial LeaseRecord, runActive ActiveRunner) error {
-	// 1. Before opening BoltDB, fetch the latest linearizable snapshot from hanzod:9182.
+	// 1. Before opening ZapDB, fetch the latest linearizable binary snapshot from hanzod:9182.
 	if err := s.restoreBeforeBoot(parentCtx); err != nil {
 		// Fail closed: release lease so a healthy peer can promote instead of booting stale.
 		relCtx, cancel := context.WithTimeout(context.Background(), s.cfg.RPCTimeout)
@@ -175,15 +195,19 @@ func (s *Supervisor) runAsLeader(parentCtx context.Context, initial LeaseRecord,
 	defer cancelLeader()
 
 	var (
-		heldMu      sync.Mutex
-		held        = initial
-		dbMu        sync.RWMutex
-		activeDB    boltz.Db
-		pubMu       sync.Mutex
-		dirty       atomic.Bool
-		lastSentSHA string
-		fenced      atomic.Bool
-		silent      atomic.Bool
+		heldMu        sync.Mutex
+		held          = initial
+		dbMu          sync.RWMutex
+		activeDB      storage.Db
+		pubMu         sync.Mutex
+		dirty         atomic.Bool
+		hasLastSent   bool
+		lastSentSHA   [32]byte
+		nextSlot      uint8
+		backoff       time.Duration
+		nextAllowedAt time.Time
+		fenced        atomic.Bool
+		silent        atomic.Bool
 	)
 	// Trigger an initial snapshot push once DB is ready so fresh clusters publish immediately.
 	dirty.Store(true)
@@ -197,6 +221,10 @@ func (s *Supervisor) runAsLeader(parentCtx context.Context, initial LeaseRecord,
 		if !force && !dirty.Load() {
 			return
 		}
+		now := s.now()
+		if !force && !nextAllowedAt.IsZero() && now.Before(nextAllowedAt) {
+			return
+		}
 		dbMu.RLock()
 		db := activeDB
 		dbMu.RUnlock()
@@ -208,30 +236,61 @@ func (s *Supervisor) runAsLeader(parentCtx context.Context, initial LeaseRecord,
 		epoch := held.Lease.Epoch
 		heldMu.Unlock()
 
-		raw, sumHex, rawBytes, err := CaptureSnapshot(db, epoch, s.cfg.NodeID, s.now())
+		payload, sum, rawBytes, err := CaptureSnapshot(db)
 		if err != nil {
-			s.log.WithError(err).Warn("failed to capture online BoltDB snapshot")
+			s.log.WithError(err).Warn("failed to capture online ZapDB snapshot")
 			return
 		}
-		if !force && sumHex == lastSentSHA {
+		if !force && hasLastSent && sum == lastSentSHA {
 			dirty.Store(false)
 			return
 		}
-		pctx, cancel := context.WithTimeout(pubCtx, s.cfg.RPCTimeout*3)
-		err = s.snapshots.Put(pctx, s.cfg.SnapshotPath, raw)
+
+		chunkDelay := s.cfg.SnapshotChunkDelay
+		if force {
+			chunkDelay = 0
+		}
+		pctx, cancel := context.WithTimeout(pubCtx, max(s.cfg.RPCTimeout*6, 30*time.Second))
+		manifest, err := PublishSnapshot(
+			pctx,
+			s.snapshots,
+			s.cfg.SnapshotPath,
+			payload,
+			sum,
+			rawBytes,
+			epoch,
+			s.cfg.NodeID,
+			nextSlot,
+			s.cfg.SnapshotMaxChunkBytes,
+			chunkDelay,
+			now,
+		)
 		cancel()
 		if err != nil {
-			s.log.WithError(err).Warn("failed to push BoltDB snapshot to hanzod Quasar")
+			if backoff == 0 {
+				backoff = snapshotBackoffInitial
+			} else {
+				backoff = min(backoff*2, snapshotBackoffMax)
+			}
+			nextAllowedAt = now.Add(backoff)
+			s.log.WithError(err).WithField("backoff", backoff.String()).Warn("failed to push binary ZapDB snapshot to hanzod Quasar")
 			return
 		}
-		lastSentSHA = sumHex
+		hasLastSent = true
+		lastSentSHA = sum
+		nextSlot ^= 1
+		backoff = 0
+		nextAllowedAt = time.Time{}
 		dirty.Store(false)
 		s.log.WithFields(logrus.Fields{
-			"epoch":     epoch,
-			"sha256":    sumHex[:12],
-			"raw_bytes": rawBytes,
-			"wire_len":  len(raw),
-		}).Info("published BoltDB snapshot to hanzod Quasar")
+			"epoch":         epoch,
+			"sha256":        hex.EncodeToString(sum[:6]),
+			"raw_bytes":     rawBytes,
+			"zstd_bytes":    len(payload),
+			"chunks":        manifest.ChunkCount,
+			"slot":          manifest.Slot,
+			"chunk_max_len": manifest.ChunkSize,
+		}).Info("published pure-binary ZapDB snapshot to hanzod Quasar")
 	}
 
 	safetyMargin := max(s.cfg.LeaseTTL/4, time.Second)
@@ -309,7 +368,7 @@ func (s *Supervisor) runAsLeader(parentCtx context.Context, initial LeaseRecord,
 		defer bgWG.Done()
 		select {
 		case <-parentCtx.Done():
-			s.log.Info("shutdown signal received; flushing final BoltDB snapshot to hanzod Quasar")
+			s.log.Info("shutdown signal received; flushing final pure-binary ZapDB snapshot to hanzod Quasar")
 			flushCtx, cancel := context.WithTimeout(context.Background(), s.cfg.RPCTimeout*3)
 			publishSnapshot(flushCtx, true)
 			cancel()
@@ -349,11 +408,11 @@ func (s *Supervisor) runAsLeader(parentCtx context.Context, initial LeaseRecord,
 	}()
 
 	// 6. Run ZT controller while holding the fenced lease.
-	runErr := runActive(leaderCtx, func(db boltz.Db) {
+	runErr := runActive(leaderCtx, func(db storage.Db) {
 		dbMu.Lock()
 		activeDB = db
 		dbMu.Unlock()
-		db.AddTxCompleteListener(func(_ boltz.MutateContext) {
+		db.AddTxCompleteListener(func(_ storage.MutateContext) {
 			dirty.Store(true)
 		})
 		// Immediate initial publish so standbys have an up-to-date snapshot within seconds.
@@ -399,9 +458,8 @@ func (s *Supervisor) awaitSilence(ctx context.Context) bool {
 		if ctx.Err() != nil {
 			return false
 		}
-		quiet := time.Since(last)
-		s.log.WithError(err).WithField("quiet", quiet.Round(time.Second).String()).Warn("controller probe failed")
-		if quiet >= s.cfg.Silence {
+		s.log.WithError(err).WithField("silent_for", time.Since(last).Round(time.Millisecond)).Warn("controller did not answer probe")
+		if time.Since(last) >= s.cfg.Silence {
 			return true
 		}
 	}
@@ -409,30 +467,25 @@ func (s *Supervisor) awaitSilence(ctx context.Context) bool {
 }
 
 func (s *Supervisor) restoreBeforeBoot(ctx context.Context) error {
-	rctx, cancel := context.WithTimeout(ctx, s.cfg.RPCTimeout*3)
-	raw, err := s.snapshots.Get(rctx, s.cfg.SnapshotPath)
+	rctx, cancel := context.WithTimeout(ctx, max(s.cfg.RPCTimeout*6, 30*time.Second))
+	manifest, restored, err := RestoreSnapshot(rctx, s.snapshots, s.cfg.SnapshotPath, s.dbPath)
 	cancel()
 	if err != nil {
 		if errors.Is(err, ErrSnapshotNotFound) {
-			s.log.Info("no prior Quasar snapshot found; bootstrapping from local BoltDB")
+			s.log.Info("no prior pure-binary Quasar snapshot found; bootstrapping from local ZapDB")
 			return nil
 		}
 		return fmt.Errorf("read Quasar snapshot %s: %w", s.cfg.SnapshotPath, err)
 	}
-	if len(raw) == 0 {
-		s.log.Info("empty Quasar snapshot znode; bootstrapping from local BoltDB")
-		return nil
-	}
-	env, restored, err := RestoreSnapshot(raw, s.dbPath)
-	if err != nil {
-		return err
-	}
 	s.log.WithFields(logrus.Fields{
-		"epoch":    env.Epoch,
-		"owner":    env.Owner,
-		"sha256":   env.SHA256[:min(12, len(env.SHA256))],
-		"restored": restored,
-	}).Info("verified hanzod Quasar BoltDB snapshot before controller boot")
+		"epoch":      manifest.Epoch,
+		"owner":      manifest.Owner,
+		"sha256":     manifest.SHA256Hex()[:12],
+		"chunks":     manifest.ChunkCount,
+		"raw_bytes":  manifest.RawBytes,
+		"zstd_bytes": manifest.PayloadBytes,
+		"restored":   restored,
+	}).Info("verified hanzod Quasar pure-binary ZapDB snapshot before controller boot")
 	return nil
 }
 

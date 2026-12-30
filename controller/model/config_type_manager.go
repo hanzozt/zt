@@ -20,7 +20,7 @@ import (
 	"encoding/json"
 
 	"github.com/hanzozt/foundation/v2/stringz"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/common/pb/edge_cmd_pb"
 	"github.com/hanzozt/zt/v2/controller/change"
 	"github.com/hanzozt/zt/v2/controller/command"
@@ -28,7 +28,6 @@ import (
 	"github.com/hanzozt/zt/v2/controller/fields"
 	"github.com/hanzozt/zt/v2/controller/models"
 	"github.com/michaelquigley/pfxlog"
-	"go.etcd.io/bbolt"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -59,7 +58,7 @@ func (self *ConfigTypeManager) Create(entity *ConfigType, ctx *change.Context) e
 	return DispatchCreate[*ConfigType](self, entity, ctx)
 }
 
-func (self *ConfigTypeManager) ApplyCreate(cmd *command.CreateEntityCommand[*ConfigType], ctx boltz.MutateContext) error {
+func (self *ConfigTypeManager) ApplyCreate(cmd *command.CreateEntityCommand[*ConfigType], ctx storage.MutateContext) error {
 	_, err := self.createEntity(cmd.Entity, ctx)
 	return err
 }
@@ -68,7 +67,7 @@ func (self *ConfigTypeManager) Update(entity *ConfigType, checker fields.Updated
 	return DispatchUpdate[*ConfigType](self, entity, checker, ctx)
 }
 
-func (self *ConfigTypeManager) ApplyUpdate(cmd *command.UpdateEntityCommand[*ConfigType], ctx boltz.MutateContext) error {
+func (self *ConfigTypeManager) ApplyUpdate(cmd *command.UpdateEntityCommand[*ConfigType], ctx storage.MutateContext) error {
 	return self.updateEntity(cmd.Entity, cmd.UpdatedFields, ctx)
 }
 
@@ -80,7 +79,7 @@ func (self *ConfigTypeManager) Read(id string) (*ConfigType, error) {
 	return modelEntity, nil
 }
 
-func (self *ConfigTypeManager) readInTx(tx *bbolt.Tx, id string) (*ConfigType, error) {
+func (self *ConfigTypeManager) readInTx(tx storage.Tx, id string) (*ConfigType, error) {
 	modelEntity := &ConfigType{}
 	if err := self.readEntityInTx(tx, id, modelEntity); err != nil {
 		return nil, err

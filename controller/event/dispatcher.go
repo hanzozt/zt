@@ -21,7 +21,7 @@ import (
 	"regexp"
 	"time"
 
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 )
 
 // A TypeRegistrar handles registering and unregistering handlers for a given event type
@@ -116,7 +116,7 @@ type Dispatcher interface {
 	AddEntityChangeEventHandler(handler EntityChangeEventHandler)
 	RemoveEntityChangeEventHandler(handler EntityChangeEventHandler)
 
-	AddEntityChangeSource(store boltz.Store)
+	AddEntityChangeSource(store storage.Store)
 	AddGlobalEntityChangeMetadata(k string, v any)
 
 	AddApiSessionEventHandler(handler ApiSessionEventHandler)

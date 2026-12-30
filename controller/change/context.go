@@ -19,7 +19,7 @@ package change
 import (
 	"context"
 
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/common/pb/cmd_pb"
 )
 
@@ -176,8 +176,8 @@ func (self *Context) GetContext() context.Context {
 	return self.AddToContext(context.Background())
 }
 
-func (self *Context) NewMutateContext() boltz.MutateContext {
-	return boltz.NewMutateContext(self.AddToContext(context.Background()))
+func (self *Context) NewMutateContext() storage.MutateContext {
+	return storage.NewMutateContext(self.AddToContext(context.Background()))
 }
 
 func (self *Context) AddToContext(ctx context.Context) context.Context {

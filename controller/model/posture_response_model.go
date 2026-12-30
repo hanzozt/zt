@@ -24,14 +24,13 @@ import (
 	"time"
 
 	"github.com/hanzozt/storage/ast"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/controller/change"
 	"github.com/hanzozt/zt/v2/controller/db"
 	"github.com/jinzhu/copier"
 	"github.com/kataras/go-events"
 	"github.com/michaelquigley/pfxlog"
 	cmap "github.com/orcaman/concurrent-map/v2"
-	"go.etcd.io/bbolt"
 )
 
 const (
@@ -59,11 +58,11 @@ func newPostureCache(env Env) *PostureCache {
 	if !env.GetConfig().Edge.DisablePostureChecks {
 		pc.run(env.GetCloseNotifyChannel())
 
-		env.GetStores().ApiSession.AddEntityEventListenerF(pc.ApiSessionCreated, boltz.EntityCreatedAsync)
-		env.GetStores().ApiSession.AddEntityEventListenerF(pc.ApiSessionDeleted, boltz.EntityDeletedAsync)
-		env.GetStores().Identity.AddEntityEventListenerF(pc.IdentityDeleted, boltz.EntityDeletedAsync)
+		env.GetStores().ApiSession.AddEntityEventListenerF(pc.ApiSessionCreated, storage.EntityCreatedAsync)
+		env.GetStores().ApiSession.AddEntityEventListenerF(pc.ApiSessionDeleted, storage.EntityDeletedAsync)
+		env.GetStores().Identity.AddEntityEventListenerF(pc.IdentityDeleted, storage.EntityDeletedAsync)
 
-		env.GetStores().PostureCheckType.AddListener(pc.PostureCheckChanged, boltz.EntityCreatedAsync, boltz.EntityUpdatedAsync)
+		env.GetStores().PostureCheckType.AddListener(pc.PostureCheckChanged, storage.EntityCreatedAsync, storage.EntityUpdatedAsync)
 	}
 
 	return pc
@@ -111,7 +110,7 @@ func (pc *PostureCache) evaluate() {
 	// Requires tracking of which session was last evaluated, kept in lastId.
 	for !done {
 		var sessions []*db.Session
-		_ = pc.env.GetDb().View(func(tx *bbolt.Tx) error {
+		_ = pc.env.GetDb().View(func(tx storage.Tx) error {
 			cursor := pc.env.GetStores().Session.IterateIds(tx, ast.BoolNodeTrue)
 
 			if len(lastId) != 0 {
@@ -306,7 +305,7 @@ func (pc *PostureCache) IdentityDeleted(identity *db.Identity) {
 
 // PostureCheckChanged notifies all associated identities that posture configuration has changed
 // and that endpoints may need to reevaluate posture queries.
-func (pc *PostureCache) PostureCheckChanged(entity boltz.Entity) {
+func (pc *PostureCache) PostureCheckChanged(entity storage.Entity) {
 	servicePolicyLinks := pc.env.GetStores().PostureCheck.GetLinkCollection(db.EntityTypeServicePolicies)
 
 	if servicePolicyLinks == nil {
@@ -316,7 +315,7 @@ func (pc *PostureCache) PostureCheckChanged(entity boltz.Entity) {
 
 	identitiesToNotify := map[string]struct{}{}
 
-	_ = pc.env.GetDb().View(func(tx *bbolt.Tx) error {
+	_ = pc.env.GetDb().View(func(tx storage.Tx) error {
 		servicePolicyCursor := servicePolicyLinks.IterateLinks(tx, []byte(entity.GetId()))
 
 		for servicePolicyCursor.IsValid() {

@@ -21,11 +21,10 @@ import (
 	"reflect"
 	"time"
 
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/controller/db"
 	"github.com/hanzozt/zt/v2/controller/models"
 	"github.com/michaelquigley/pfxlog"
-	"go.etcd.io/bbolt"
 )
 
 type Authenticator struct {
@@ -53,7 +52,7 @@ func (entity *Authenticator) Fingerprints() []string {
 	}
 }
 
-func (entity *Authenticator) fillFrom(_ Env, _ *bbolt.Tx, boltAuthenticator *db.Authenticator) error {
+func (entity *Authenticator) fillFrom(_ Env, _ storage.Tx, boltAuthenticator *db.Authenticator) error {
 	entity.FillCommon(boltAuthenticator)
 	entity.Method = boltAuthenticator.Type
 	entity.IdentityId = boltAuthenticator.IdentityId
@@ -92,7 +91,7 @@ func (entity *Authenticator) fillFrom(_ Env, _ *bbolt.Tx, boltAuthenticator *db.
 
 func (entity *Authenticator) toBoltEntity() (*db.Authenticator, error) {
 	boltEntity := &db.Authenticator{
-		BaseExtEntity: *boltz.NewExtEntity(entity.Id, entity.Tags),
+		BaseExtEntity: *storage.NewExtEntity(entity.Id, entity.Tags),
 		Type:          entity.Method,
 		IdentityId:    entity.IdentityId,
 	}
@@ -144,11 +143,11 @@ func (entity *Authenticator) toBoltEntity() (*db.Authenticator, error) {
 	return boltEntity, nil
 }
 
-func (entity *Authenticator) toBoltEntityForCreate(*bbolt.Tx, Env) (*db.Authenticator, error) {
+func (entity *Authenticator) toBoltEntityForCreate(storage.Tx, Env) (*db.Authenticator, error) {
 	return entity.toBoltEntity()
 }
 
-func (entity *Authenticator) toBoltEntityForUpdate(*bbolt.Tx, Env, boltz.FieldChecker) (*db.Authenticator, error) {
+func (entity *Authenticator) toBoltEntityForUpdate(storage.Tx, Env, storage.FieldChecker) (*db.Authenticator, error) {
 	return entity.toBoltEntity()
 }
 

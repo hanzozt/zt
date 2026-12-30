@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/hanzozt/storage"
 	"embed"
 	_ "embed"
 	"os"
@@ -28,7 +29,6 @@ import (
 	"github.com/hanzozt/zt/zttest/ztlab"
 	"github.com/hanzozt/zt/zttest/ztlab/actions/edge"
 	"github.com/michaelquigley/pfxlog"
-	"go.etcd.io/bbolt"
 )
 
 func getDbFile() string {
@@ -57,7 +57,7 @@ func (self scaleStrategy) GetEntityCount(entity model.Entity) uint32 {
 
 type dbStrategy struct{}
 
-func (d dbStrategy) ProcessDbModel(tx *bbolt.Tx, m *model.Model, builder *ztlab.ZitiDbBuilder) error {
+func (d dbStrategy) ProcessDbModel(tx storage.Tx, m *model.Model, builder *ztlab.ZitiDbBuilder) error {
 	return builder.CreateEdgeRouterHosts(tx, m, d)
 }
 

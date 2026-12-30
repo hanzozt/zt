@@ -17,11 +17,11 @@
 package handler_edge_ctrl
 
 import (
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/channel/v4"
 	"github.com/hanzozt/zt/v2/common/pb/edge_ctrl_pb"
 	"github.com/hanzozt/zt/v2/controller/env"
 	"github.com/michaelquigley/pfxlog"
-	"go.etcd.io/bbolt"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -62,7 +62,7 @@ func (self *validateSessionsHandler) validateSessions(req *edge_ctrl_pb.Validate
 
 	var invalidTokens []string
 
-	err := self.getAppEnv().GetDb().View(func(tx *bbolt.Tx) error {
+	err := self.getAppEnv().GetDb().View(func(tx storage.Tx) error {
 		for _, token := range req.SessionTokens {
 			if tokenIndex.Read(tx, []byte(token)) == nil {
 				invalidTokens = append(invalidTokens, token)

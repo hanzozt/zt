@@ -8,7 +8,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/hanzozt/foundation/v2/concurrenz"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/common/logcontext"
 	"github.com/hanzozt/zt/v2/common/pb/edge_ctrl_pb"
 	"github.com/hanzozt/zt/v2/controller/db"
@@ -62,7 +62,7 @@ func (self *baseTunnelRequestContext) loadIdentity() {
 		var err error
 		self.identity, err = self.handler.getAppEnv().GetManagers().Identity.Read(self.sourceRouter.Id)
 		if err != nil {
-			if boltz.IsErrNotFoundErr(err) {
+			if storage.IsErrNotFoundErr(err) {
 				self.err = TunnelingNotEnabledError{}
 			} else {
 				self.err = internalError(err)
@@ -107,7 +107,7 @@ func (self *baseTunnelRequestContext) ensureApiSessionLocking(configTypes []stri
 				return false
 			}
 
-			if err != nil && !boltz.IsErrNotFoundErr(err) {
+			if err != nil && !storage.IsErrNotFoundErr(err) {
 				self.err = internalError(err)
 				return false
 			}
@@ -152,7 +152,7 @@ func (self *baseTunnelRequestContext) ensureApiSessionLocking(configTypes []stri
 			IPAddress:      self.handler.getChannel().Underlay().GetRemoteAddr().String(),
 		}
 
-		err := self.handler.getAppEnv().GetDb().Update(self.newTunnelChangeContext().NewMutateContext(), func(ctx boltz.MutateContext) error {
+		err := self.handler.getAppEnv().GetDb().Update(self.newTunnelChangeContext().NewMutateContext(), func(ctx storage.MutateContext) error {
 			var err error
 			apiSession.Id, err = self.handler.getAppEnv().GetManagers().ApiSession.Create(ctx, apiSession, nil)
 			if err != nil {
@@ -189,7 +189,7 @@ func (self *baseTunnelRequestContext) loadServiceForId(id string) {
 		self.service, err = self.handler.getAppEnv().Managers.EdgeService.Read(id)
 
 		if err != nil {
-			if boltz.IsErrNotFoundErr(err) {
+			if storage.IsErrNotFoundErr(err) {
 				self.err = InvalidServiceError{}
 			} else {
 				self.err = internalError(err)
@@ -212,7 +212,7 @@ func (self *baseTunnelRequestContext) loadServiceForName(name string) {
 		self.service, err = self.handler.getAppEnv().Managers.EdgeService.ReadByName(name)
 
 		if err != nil {
-			if boltz.IsErrNotFoundErr(err) {
+			if storage.IsErrNotFoundErr(err) {
 				self.err = InvalidServiceError{}
 			} else {
 				self.err = internalError(err)
@@ -238,7 +238,7 @@ func (self *baseTunnelRequestContext) isSessionValid(sessionId, sessionType stri
 	if sessionId != "" {
 		session, err := self.handler.getAppEnv().Managers.Session.Read(sessionId)
 		if err != nil {
-			if !boltz.IsErrNotFoundErr(err) {
+			if !storage.IsErrNotFoundErr(err) {
 				self.err = InvalidSessionError{}
 				return false
 			}

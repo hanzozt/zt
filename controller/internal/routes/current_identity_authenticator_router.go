@@ -22,7 +22,7 @@ import (
 	managementCurrentApiSession "github.com/hanzozt/edge-api/rest_management_api_server/operations/current_api_session"
 	"github.com/hanzozt/edge-api/rest_model"
 	"github.com/hanzozt/foundation/v2/errorz"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/controller/env"
 	"github.com/hanzozt/zt/v2/controller/fields"
 	"github.com/hanzozt/zt/v2/controller/permissions"
@@ -132,7 +132,7 @@ func (r *CurrentIdentityAuthenticatorRouter) Detail(ae *env.AppEnv, rc *response
 		}
 
 		if authenticator == nil {
-			return nil, boltz.NewNotFoundError(ae.GetManagers().Authenticator.GetStore().GetSingularEntityType(), "id", id)
+			return nil, storage.NewNotFoundError(ae.GetManagers().Authenticator.GetStore().GetSingularEntityType(), "id", id)
 		}
 
 		apiAuthenticator, err := MapAuthenticatorToRestModel(ae, authenticator)

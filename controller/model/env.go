@@ -21,7 +21,7 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/hanzozt/metrics"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/common"
 	"github.com/hanzozt/zt/v2/common/cert"
 	"github.com/hanzozt/zt/v2/controller/command"
@@ -53,7 +53,7 @@ type Env interface {
 	GetConfig() *config.Config
 
 	// GetDb provides direct access to the underlying database for low-level operations.
-	GetDb() boltz.Db
+	GetDb() storage.Db
 
 	// GetStores provides access to the data access layer for entity persistence and querying.
 	GetStores() *db.Stores

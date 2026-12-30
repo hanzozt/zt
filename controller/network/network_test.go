@@ -13,7 +13,7 @@ import (
 	"github.com/hanzozt/foundation/v2/versions"
 	"github.com/hanzozt/identity"
 	"github.com/hanzozt/metrics"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/transport/v2/tcp"
 	"github.com/hanzozt/zt/v2/common/logcontext"
 	"github.com/hanzozt/zt/v2/controller/command"
@@ -72,7 +72,7 @@ func (self *testConfig) GetCommandDispatcher() command.Dispatcher {
 	}
 }
 
-func (self *testConfig) GetDb() boltz.Db {
+func (self *testConfig) GetDb() storage.Db {
 	return self.ctx.GetDb()
 }
 

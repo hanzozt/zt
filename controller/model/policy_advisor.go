@@ -1,9 +1,9 @@
 package model
 
 import (
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/foundation/v2/stringz"
 	"github.com/hanzozt/zt/v2/controller/db"
-	"go.etcd.io/bbolt"
 )
 
 func NewPolicyAdvisor(env Env) *PolicyAdvisor {
@@ -81,7 +81,7 @@ func (advisor *PolicyAdvisor) getServicePermissions(identityId, serviceId string
 	var permissions []string
 
 	servicePolicyStore := advisor.env.GetStores().ServicePolicy
-	servicePolicyIterator := func(tx *bbolt.Tx, servicePolicyId string) error {
+	servicePolicyIterator := func(tx storage.Tx, servicePolicyId string) error {
 		servicePolicy, err := servicePolicyStore.LoadById(tx, servicePolicyId)
 		if err != nil {
 			return err
@@ -104,8 +104,8 @@ func (advisor *PolicyAdvisor) getServicePermissions(identityId, serviceId string
 func (advisor *PolicyAdvisor) getIdentityEdgeRouters(identityId string) (map[string]*AdvisorEdgeRouter, error) {
 	edgeRouters := map[string]*AdvisorEdgeRouter{}
 
-	edgeRouterPolicyIterator := func(tx *bbolt.Tx, edgeRouterPolicyId string) error {
-		edgeRouterIterator := func(tx *bbolt.Tx, edgeRouterId string) error {
+	edgeRouterPolicyIterator := func(tx storage.Tx, edgeRouterPolicyId string) error {
+		edgeRouterIterator := func(tx storage.Tx, edgeRouterId string) error {
 			commonRouter := edgeRouters[edgeRouterId]
 			if commonRouter == nil {
 				edgeRouter, err := advisor.env.GetManagers().EdgeRouter.readInTx(tx, edgeRouterId)
@@ -134,8 +134,8 @@ func (advisor *PolicyAdvisor) getIdentityEdgeRouters(identityId string) (map[str
 func (advisor *PolicyAdvisor) getServiceEdgeRouters(serviceId string) (map[string]struct{}, error) {
 	edgeRouters := map[string]struct{}{}
 
-	serviceEdgeRouterPolicyIterator := func(tx *bbolt.Tx, policyId string) error {
-		edgeRouterIterator := func(tx *bbolt.Tx, edgeRouterId string) error {
+	serviceEdgeRouterPolicyIterator := func(tx storage.Tx, policyId string) error {
+		edgeRouterIterator := func(tx storage.Tx, edgeRouterId string) error {
 			edgeRouters[edgeRouterId] = struct{}{}
 			return nil
 		}
@@ -184,7 +184,7 @@ func (advisor *PolicyAdvisor) getEdgeRouterPolicies(identityId, edgeRouterId str
 	var result []*EdgeRouterPolicy
 
 	policyStore := advisor.env.GetStores().EdgeRouterPolicy
-	policyIterator := func(tx *bbolt.Tx, policyId string) error {
+	policyIterator := func(tx storage.Tx, policyId string) error {
 		policy, err := advisor.env.GetManagers().EdgeRouterPolicy.readInTx(tx, policyId)
 		if err != nil {
 			return err
@@ -237,7 +237,7 @@ func (advisor *PolicyAdvisor) getServicePolicies(identityId, serviceId string) (
 	var result []*ServicePolicy
 
 	policyStore := advisor.env.GetStores().ServicePolicy
-	policyIterator := func(tx *bbolt.Tx, policyId string) error {
+	policyIterator := func(tx storage.Tx, policyId string) error {
 		policy, err := advisor.env.GetManagers().ServicePolicy.readInTx(tx, policyId)
 		if err != nil {
 			return err
@@ -290,7 +290,7 @@ func (advisor *PolicyAdvisor) getServiceEdgeRouterPolicies(serviceId, edgeRouter
 	var result []*ServiceEdgeRouterPolicy
 
 	policyStore := advisor.env.GetStores().ServiceEdgeRouterPolicy
-	policyIterator := func(tx *bbolt.Tx, policyId string) error {
+	policyIterator := func(tx storage.Tx, policyId string) error {
 		policy, err := advisor.env.GetManagers().ServiceEdgeRouterPolicy.readInTx(tx, policyId)
 		if err != nil {
 			return err

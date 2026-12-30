@@ -17,7 +17,7 @@
 package db
 
 import (
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 )
 
 const (
@@ -25,7 +25,7 @@ const (
 )
 
 type PostureCheckType struct {
-	boltz.BaseExtEntity
+	storage.BaseExtEntity
 	Name             string            `json:"name"`
 	OperatingSystems []OperatingSystem `json:"operatingSystems"`
 }
@@ -54,7 +54,7 @@ func newPostureCheckTypeStore(stores *stores) *postureCheckTypeStoreImpl {
 
 type postureCheckTypeStoreImpl struct {
 	*baseStore[*PostureCheckType]
-	indexName boltz.ReadIndex
+	indexName storage.ReadIndex
 }
 
 func (store *postureCheckTypeStoreImpl) initializeLocal() {
@@ -66,7 +66,7 @@ func (store *postureCheckTypeStoreImpl) initializeLinked() {
 	// no links
 }
 
-func (store *postureCheckTypeStoreImpl) GetNameIndex() boltz.ReadIndex {
+func (store *postureCheckTypeStoreImpl) GetNameIndex() storage.ReadIndex {
 	return store.indexName
 }
 
@@ -74,7 +74,7 @@ func (*postureCheckTypeStoreImpl) NewEntity() *PostureCheckType {
 	return &PostureCheckType{}
 }
 
-func (*postureCheckTypeStoreImpl) FillEntity(entity *PostureCheckType, bucket *boltz.TypedBucket) {
+func (*postureCheckTypeStoreImpl) FillEntity(entity *PostureCheckType, bucket *storage.TypedBucket) {
 	entity.LoadBaseValues(bucket)
 	entity.Name = bucket.GetStringOrError(FieldName)
 
@@ -97,7 +97,7 @@ func (*postureCheckTypeStoreImpl) FillEntity(entity *PostureCheckType, bucket *b
 	}
 }
 
-func (*postureCheckTypeStoreImpl) PersistEntity(entity *PostureCheckType, ctx *boltz.PersistContext) {
+func (*postureCheckTypeStoreImpl) PersistEntity(entity *PostureCheckType, ctx *storage.PersistContext) {
 	entity.SetBaseValues(ctx)
 	ctx.SetString(FieldName, entity.Name)
 

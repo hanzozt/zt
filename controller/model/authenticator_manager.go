@@ -29,7 +29,7 @@ import (
 	"github.com/hanzozt/foundation/v2/errorz"
 	nfpem "github.com/hanzozt/foundation/v2/pem"
 	"github.com/hanzozt/storage/ast"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	edgeCert "github.com/hanzozt/zt/v2/common/cert"
 	"github.com/hanzozt/zt/v2/common/eid"
 	"github.com/hanzozt/zt/v2/common/pb/edge_cmd_pb"
@@ -41,7 +41,6 @@ import (
 	"github.com/hanzozt/zt/v2/controller/models"
 	"github.com/michaelquigley/pfxlog"
 	"github.com/pkg/errors"
-	"go.etcd.io/bbolt"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
@@ -87,7 +86,7 @@ func (self *AuthenticatorManager) Authorize(authContext AuthContext) (AuthResult
 func (self *AuthenticatorManager) ReadFingerprints(authenticatorId string) ([]string, error) {
 	var authenticator *db.Authenticator
 
-	err := self.env.GetDb().View(func(tx *bbolt.Tx) error {
+	err := self.env.GetDb().View(func(tx storage.Tx) error {
 		var err error
 		authenticator, err = self.authStore.LoadById(tx, authenticatorId)
 		return err
@@ -112,7 +111,7 @@ func (self *AuthenticatorManager) Create(entity *Authenticator, ctx *change.Cont
 	return DispatchCreate[*Authenticator](self, entity, ctx)
 }
 
-func (self *AuthenticatorManager) ApplyCreate(cmd *command.CreateEntityCommand[*Authenticator], ctx boltz.MutateContext) error {
+func (self *AuthenticatorManager) ApplyCreate(cmd *command.CreateEntityCommand[*Authenticator], ctx storage.MutateContext) error {
 	authenticator := cmd.Entity
 	if authenticator.Method != db.MethodAuthenticatorUpdb && authenticator.Method != db.MethodAuthenticatorCert {
 		return errorz.NewFieldError("method must be updb or cert", "method", authenticator.Method)
@@ -184,7 +183,7 @@ func (self *AuthenticatorManager) Update(entity *Authenticator, unrestricted boo
 	return self.Dispatch(cmd)
 }
 
-func (self *AuthenticatorManager) ApplyUpdate(cmd *command.UpdateEntityCommand[*Authenticator], ctx boltz.MutateContext) error {
+func (self *AuthenticatorManager) ApplyUpdate(cmd *command.UpdateEntityCommand[*Authenticator], ctx storage.MutateContext) error {
 	authenticator := cmd.Entity
 
 	if updb := authenticator.ToUpdb(); updb != nil {
@@ -203,7 +202,7 @@ func (self *AuthenticatorManager) ApplyUpdate(cmd *command.UpdateEntityCommand[*
 		}
 	}
 
-	var checker boltz.FieldChecker = cmd.UpdatedFields
+	var checker storage.FieldChecker = cmd.UpdatedFields
 	if cmd.Flags != updateUnrestricted {
 		if checker == nil {
 			checker = self
@@ -244,7 +243,7 @@ func (self *AuthenticatorManager) ReadByUsername(username string) (*Authenticato
 	modelEntity := &Authenticator{}
 	index := self.env.GetStores().Authenticator.GetUsernameIndex()
 	if err := self.readEntityWithIndex("username", []byte(username), index, modelEntity); err != nil {
-		if boltz.IsErrNotFoundErr(err) {
+		if storage.IsErrNotFoundErr(err) {
 			return nil, nil
 		}
 		return nil, err
@@ -256,7 +255,7 @@ func (self *AuthenticatorManager) ReadByFingerprint(fingerprint string) (*Authen
 	modelEntity := &Authenticator{}
 	index := self.env.GetStores().Authenticator.GetFingerprintIndex()
 	if err := self.readEntityWithIndex("fingerprint", []byte(fingerprint), index, modelEntity); err != nil {
-		if boltz.IsErrNotFoundErr(err) {
+		if storage.IsErrNotFoundErr(err) {
 			return nil, nil
 		}
 		return nil, err
@@ -272,7 +271,7 @@ func (self *AuthenticatorManager) UpdateSelf(authenticatorSelf *AuthenticatorSel
 	}
 
 	if authenticator == nil {
-		return boltz.NewNotFoundError(self.authStore.GetSingularEntityType(), "id", authenticatorSelf.Id)
+		return storage.NewNotFoundError(self.authStore.GetSingularEntityType(), "id", authenticatorSelf.Id)
 	}
 
 	if authenticator.IdentityId != authenticatorSelf.IdentityId {
@@ -313,7 +312,7 @@ func (self *AuthenticatorManager) PatchSelf(authenticatorSelf *AuthenticatorSelf
 	}
 
 	if authenticator == nil {
-		return boltz.NewNotFoundError(self.authStore.GetSingularEntityType(), "id", authenticatorSelf.Id)
+		return storage.NewNotFoundError(self.authStore.GetSingularEntityType(), "id", authenticatorSelf.Id)
 	}
 
 	if authenticator.IdentityId != authenticatorSelf.IdentityId {
@@ -623,7 +622,7 @@ func (self *AuthenticatorManager) VerifyExtendCertForIdentity(isJwtBacked bool, 
 
 	//only for legacy API Sessions
 	sessionCert := &db.ApiSessionCertificate{
-		BaseExtEntity: boltz.BaseExtEntity{
+		BaseExtEntity: storage.BaseExtEntity{
 			Id: eid.New(),
 		},
 		ApiSessionId: apiSessionId,
@@ -634,7 +633,7 @@ func (self *AuthenticatorManager) VerifyExtendCertForIdentity(isJwtBacked bool, 
 		PEM:          verifyCertPem,
 	}
 
-	return self.env.GetDb().Update(ctx.NewMutateContext(), func(mutateCtx boltz.MutateContext) error {
+	return self.env.GetDb().Update(ctx.NewMutateContext(), func(mutateCtx storage.MutateContext) error {
 		if err = self.env.GetStores().ApiSessionCertificate.Create(mutateCtx, sessionCert); err != nil {
 			return err
 		}
@@ -716,7 +715,7 @@ func getCaId(env Env, auth *AuthenticatorCert) string {
 	cert := certs[0]
 
 	caId := ""
-	err := env.GetDb().View(func(tx *bbolt.Tx) error {
+	err := env.GetDb().View(func(tx storage.Tx) error {
 		for cursor := env.GetStores().Ca.IterateIds(tx, ast.BoolNodeTrue); cursor.IsValid(); cursor.Next() {
 			ca, err := env.GetStores().Ca.LoadById(tx, string(cursor.Current()))
 			if err != nil {

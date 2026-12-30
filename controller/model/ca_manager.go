@@ -25,7 +25,7 @@ import (
 	nfpem "github.com/hanzozt/foundation/v2/pem"
 	"github.com/hanzozt/identity"
 	"github.com/hanzozt/storage/ast"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/common/pb/edge_cmd_pb"
 	"github.com/hanzozt/zt/v2/controller/change"
 	"github.com/hanzozt/zt/v2/controller/command"
@@ -33,7 +33,6 @@ import (
 	"github.com/hanzozt/zt/v2/controller/fields"
 	"github.com/hanzozt/zt/v2/controller/models"
 	"github.com/michaelquigley/pfxlog"
-	"go.etcd.io/bbolt"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -45,9 +44,9 @@ func NewCaManager(env Env) *CaManager {
 
 	RegisterManagerDecoder[*Ca](env, manager)
 
-	env.GetStores().Ca.AddEntityEventListenerF(manager.onMutate, boltz.EntityDeletedAsync)
-	env.GetStores().Ca.AddEntityEventListenerF(manager.onMutate, boltz.EntityCreatedAsync)
-	env.GetStores().Ca.AddEntityEventListenerF(manager.onMutate, boltz.EntityUpdatedAsync)
+	env.GetStores().Ca.AddEntityEventListenerF(manager.onMutate, storage.EntityDeletedAsync)
+	env.GetStores().Ca.AddEntityEventListenerF(manager.onMutate, storage.EntityCreatedAsync)
+	env.GetStores().Ca.AddEntityEventListenerF(manager.onMutate, storage.EntityUpdatedAsync)
 
 	return manager
 }
@@ -185,7 +184,7 @@ func (self *CaManager) Create(entity *Ca, ctx *change.Context) error {
 	return DispatchCreate[*Ca](self, entity, ctx)
 }
 
-func (self *CaManager) ApplyCreate(cmd *command.CreateEntityCommand[*Ca], ctx boltz.MutateContext) error {
+func (self *CaManager) ApplyCreate(cmd *command.CreateEntityCommand[*Ca], ctx storage.MutateContext) error {
 	_, err := self.createEntity(cmd.Entity, ctx)
 
 	return err
@@ -198,8 +197,8 @@ func (self *CaManager) Update(entity *Ca, checker fields.UpdatedFields, ctx *cha
 	return DispatchUpdate[*Ca](self, entity, checker, ctx)
 }
 
-func (self *CaManager) ApplyUpdate(cmd *command.UpdateEntityCommand[*Ca], ctx boltz.MutateContext) error {
-	var checker boltz.FieldChecker = self
+func (self *CaManager) ApplyUpdate(cmd *command.UpdateEntityCommand[*Ca], ctx storage.MutateContext) error {
+	var checker storage.FieldChecker = self
 
 	// isVerified should only be set by the Verified method. We remove isVerified
 	// from updated fields coming through Update method
@@ -222,7 +221,7 @@ func (self *CaManager) Read(id string) (*Ca, error) {
 	return modelEntity, nil
 }
 
-func (self *CaManager) readInTx(tx *bbolt.Tx, id string) (*Ca, error) {
+func (self *CaManager) readInTx(tx storage.Tx, id string) (*Ca, error) {
 	modelEntity := &Ca{}
 	if err := self.readEntityInTx(tx, id, modelEntity); err != nil {
 		return nil, err
@@ -232,7 +231,7 @@ func (self *CaManager) readInTx(tx *bbolt.Tx, id string) (*Ca, error) {
 
 func (self *CaManager) IsUpdated(field string) bool {
 	return strings.EqualFold(field, db.FieldName) ||
-		strings.EqualFold(field, boltz.FieldTags) ||
+		strings.EqualFold(field, storage.FieldTags) ||
 		strings.EqualFold(field, db.FieldCaIsAutoCaEnrollmentEnabled) ||
 		strings.EqualFold(field, db.FieldCaIsOttCaEnrollmentEnabled) ||
 		strings.EqualFold(field, db.FieldCaIsAuthEnabled) ||
@@ -264,7 +263,7 @@ func (self *CaManager) Stream(query string, collect func(*Ca, error) error) erro
 		return fmt.Errorf("could not parse query for streaming cas: %v", err)
 	}
 
-	return self.env.GetDb().View(func(tx *bbolt.Tx) error {
+	return self.env.GetDb().View(func(tx storage.Tx) error {
 		for cursor := self.Store.IterateIds(tx, filter); cursor.IsValid(); cursor.Next() {
 			current := cursor.Current()
 
@@ -365,7 +364,7 @@ type CaListResult struct {
 	models.QueryMetaData
 }
 
-func (result *CaListResult) collect(tx *bbolt.Tx, ids []string, queryMetaData *models.QueryMetaData) error {
+func (result *CaListResult) collect(tx storage.Tx, ids []string, queryMetaData *models.QueryMetaData) error {
 	result.QueryMetaData = *queryMetaData
 	for _, key := range ids {
 		entity, err := result.manager.readInTx(tx, key)

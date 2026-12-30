@@ -4,13 +4,13 @@ import (
 	"fmt"
 
 	"github.com/hanzozt/storage/ast"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 )
 
-func (m *Migrations) addIdentityIdToSessions(step *boltz.MigrationStep) {
+func (m *Migrations) addIdentityIdToSessions(step *storage.MigrationStep) {
 	cursor := m.stores.Session.IterateIds(step.Ctx.Tx(), ast.BoolNodeTrue)
 
-	fieldChecker := boltz.MapFieldChecker{
+	fieldChecker := storage.MapFieldChecker{
 		FieldSessionIdentity: struct{}{},
 	}
 

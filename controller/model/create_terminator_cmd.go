@@ -4,7 +4,7 @@ import (
 	"fmt"
 
 	"github.com/hanzozt/sdk-golang/zt/edge"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/common/pb/cmd_pb"
 	"github.com/hanzozt/zt/v2/common/pb/edge_cmd_pb"
 	"github.com/hanzozt/zt/v2/controller/change"
@@ -36,7 +36,7 @@ type CreateEdgeTerminatorCmd struct {
 	Context *change.Context
 }
 
-func (self *CreateEdgeTerminatorCmd) Apply(ctx boltz.MutateContext) error {
+func (self *CreateEdgeTerminatorCmd) Apply(ctx storage.MutateContext) error {
 	createCmd := &command.CreateEntityCommand[*Terminator]{
 		Creator:        self.Env.GetManagers().Terminator,
 		Entity:         self.Entity,
@@ -46,7 +46,7 @@ func (self *CreateEdgeTerminatorCmd) Apply(ctx boltz.MutateContext) error {
 	return self.Env.GetManagers().Terminator.ApplyCreate(createCmd, ctx)
 }
 
-func (self *CreateEdgeTerminatorCmd) validateTerminatorIdentity(ctx boltz.MutateContext, terminator *Terminator) error {
+func (self *CreateEdgeTerminatorCmd) validateTerminatorIdentity(ctx storage.MutateContext, terminator *Terminator) error {
 	tx := ctx.Tx()
 
 	if terminator.GetInstanceId() == "" {

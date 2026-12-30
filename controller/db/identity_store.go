@@ -24,12 +24,11 @@ import (
 	"github.com/hanzozt/foundation/v2/errorz"
 	"github.com/hanzozt/sdk-golang/zt"
 	"github.com/hanzozt/storage/ast"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/common/eid"
 	"github.com/hanzozt/zt/v2/controller/permissions"
 	"github.com/michaelquigley/pfxlog"
 	"github.com/pkg/errors"
-	"go.etcd.io/bbolt"
 )
 
 const (
@@ -69,7 +68,7 @@ const (
 
 func newIdentity(name string, identityTypeId string, roleAttributes ...string) *Identity {
 	return &Identity{
-		BaseExtEntity:  boltz.BaseExtEntity{Id: eid.New()},
+		BaseExtEntity:  storage.BaseExtEntity{Id: eid.New()},
 		Name:           name,
 		IdentityTypeId: identityTypeId,
 		RoleAttributes: roleAttributes,
@@ -95,7 +94,7 @@ type SdkInfo struct {
 }
 
 type Identity struct {
-	boltz.BaseExtEntity
+	storage.BaseExtEntity
 	Name                      string                       `json:"name"`
 	IdentityTypeId            string                       `json:"identityTypeId"`
 	IsDefaultAdmin            bool                         `json:"isDefaultAdmin"`
@@ -136,12 +135,12 @@ type IdentityStore interface {
 	NameIndexed
 	Store[*Identity]
 
-	GetRoleAttributesIndex() boltz.SetReadIndex
+	GetRoleAttributesIndex() storage.SetReadIndex
 	GetRoleAttributesCursorProvider(values []string, semantic string) (ast.SetCursorProvider, error)
 
-	LoadServiceConfigsByServiceAndType(tx *bbolt.Tx, identityId string, configTypes map[string]struct{}) map[string]map[string]map[string]interface{}
+	LoadServiceConfigsByServiceAndType(tx storage.Tx, identityId string, configTypes map[string]struct{}) map[string]map[string]map[string]interface{}
 	GetIdentityServicesCursorProvider(identityId string) ast.SetCursorProvider
-	GetExternalIdIndex() boltz.ReadIndex
+	GetExternalIdIndex() storage.ReadIndex
 }
 
 func newIdentityStore(stores *stores) *identityStoreImpl {
@@ -154,33 +153,33 @@ func newIdentityStore(stores *stores) *identityStoreImpl {
 type identityStoreImpl struct {
 	*baseStore[*Identity]
 
-	indexName           boltz.ReadIndex
-	indexRoleAttributes boltz.SetReadIndex
+	indexName           storage.ReadIndex
+	indexRoleAttributes storage.SetReadIndex
 
-	symbolRoleAttributes boltz.EntitySetSymbol
-	symbolAuthenticators boltz.EntitySetSymbol
-	symbolIdentityTypeId boltz.EntitySymbol
-	symbolAuthPolicyId   boltz.EntitySymbol
-	symbolEnrollments    boltz.EntitySetSymbol
+	symbolRoleAttributes storage.EntitySetSymbol
+	symbolAuthenticators storage.EntitySetSymbol
+	symbolIdentityTypeId storage.EntitySymbol
+	symbolAuthPolicyId   storage.EntitySymbol
+	symbolEnrollments    storage.EntitySetSymbol
 
-	symbolEdgeRouterPolicies boltz.EntitySetSymbol
-	symbolServicePolicies    boltz.EntitySetSymbol
-	symbolEdgeRouters        boltz.EntitySetSymbol
-	symbolBindServices       boltz.EntitySetSymbol
-	symbolDialServices       boltz.EntitySetSymbol
+	symbolEdgeRouterPolicies storage.EntitySetSymbol
+	symbolServicePolicies    storage.EntitySetSymbol
+	symbolEdgeRouters        storage.EntitySetSymbol
+	symbolBindServices       storage.EntitySetSymbol
+	symbolDialServices       storage.EntitySetSymbol
 
-	edgeRoutersCollection  boltz.RefCountedLinkCollection
-	bindServicesCollection boltz.RefCountedLinkCollection
-	dialServicesCollection boltz.RefCountedLinkCollection
-	symbolExternalId       boltz.EntitySymbol
-	externalIdIndex        boltz.ReadIndex
+	edgeRoutersCollection  storage.RefCountedLinkCollection
+	bindServicesCollection storage.RefCountedLinkCollection
+	dialServicesCollection storage.RefCountedLinkCollection
+	symbolExternalId       storage.EntitySymbol
+	externalIdIndex        storage.ReadIndex
 }
 
-func (store *identityStoreImpl) GetRoleAttributesIndex() boltz.SetReadIndex {
+func (store *identityStoreImpl) GetRoleAttributesIndex() storage.SetReadIndex {
 	return store.indexRoleAttributes
 }
 
-func (store *identityStoreImpl) GetExternalIdIndex() boltz.ReadIndex {
+func (store *identityStoreImpl) GetExternalIdIndex() storage.ReadIndex {
 	return store.externalIdIndex
 }
 
@@ -204,7 +203,7 @@ func (store *identityStoreImpl) initializeLocal() {
 	store.symbolIdentityTypeId = store.AddFkSymbol(FieldIdentityType, store.stores.identityType)
 	store.symbolAuthPolicyId = store.AddFkSymbol(FieldIdentityAuthPolicyId, store.stores.authPolicy)
 
-	store.AddFkConstraint(store.symbolAuthPolicyId, true, boltz.CascadeNone)
+	store.AddFkConstraint(store.symbolAuthPolicyId, true, storage.CascadeNone)
 
 	store.AddSymbol(FieldIdentityIsAdmin, ast.NodeTypeBool)
 	store.AddSymbol(FieldIdentityIsDefaultAdmin, ast.NodeTypeBool)
@@ -225,7 +224,7 @@ func (store *identityStoreImpl) NewEntity() *Identity {
 	return &Identity{}
 }
 
-func (store *identityStoreImpl) FillEntity(entity *Identity, bucket *boltz.TypedBucket) {
+func (store *identityStoreImpl) FillEntity(entity *Identity, bucket *storage.TypedBucket) {
 	entity.LoadBaseValues(bucket)
 	entity.Name = bucket.GetStringOrError(FieldName)
 	entity.IdentityTypeId = bucket.GetStringWithDefault(FieldIdentityType, "")
@@ -283,7 +282,7 @@ func (store *identityStoreImpl) FillEntity(entity *Identity, bucket *boltz.Typed
 	entity.Interfaces = loadInterfaces(bucket)
 }
 
-func (store *identityStoreImpl) fillServiceConfig(entity *Identity, entityBucket *boltz.TypedBucket) {
+func (store *identityStoreImpl) fillServiceConfig(entity *Identity, entityBucket *storage.TypedBucket) {
 	configsBucket := entityBucket.GetBucket(FieldIdentityServiceConfigs)
 	if configsBucket != nil {
 		servicesCursor := configsBucket.Cursor()
@@ -295,7 +294,7 @@ func (store *identityStoreImpl) fillServiceConfig(entity *Identity, entityBucket
 				cursor := serviceBucket.Cursor()
 				for k, v := cursor.First(); k != nil; k, v = cursor.Next() {
 					configTypeId := string(k)
-					configId := *boltz.FieldToString(boltz.GetTypeAndValue(v))
+					configId := *storage.FieldToString(storage.GetTypeAndValue(v))
 					serviceMap[configTypeId] = configId
 				}
 			}
@@ -309,7 +308,7 @@ func (store *identityStoreImpl) fillServiceConfig(entity *Identity, entityBucket
 	}
 }
 
-func (store *identityStoreImpl) PersistEntity(entity *Identity, ctx *boltz.PersistContext) {
+func (store *identityStoreImpl) PersistEntity(entity *Identity, ctx *storage.PersistContext) {
 	ctx.WithFieldOverrides(identityFieldMappings)
 
 	entity.SetBaseValues(ctx)
@@ -370,7 +369,7 @@ func (store *identityStoreImpl) PersistEntity(entity *Identity, ctx *boltz.Persi
 		if !ctx.Bucket.SetError(err) {
 			for k, v := range entity.ServiceHostingPrecedences {
 				if !serviceStore.IsEntityPresent(ctx.Tx(), k) {
-					ctx.Bucket.SetError(boltz.NewNotFoundError(serviceStore.GetEntityType(), "id", k))
+					ctx.Bucket.SetError(storage.NewNotFoundError(serviceStore.GetEntityType(), "id", k))
 					return
 				}
 				mapBucket.SetInt32(k, int32(v), nil)
@@ -384,7 +383,7 @@ func (store *identityStoreImpl) PersistEntity(entity *Identity, ctx *boltz.Persi
 		if !ctx.Bucket.SetError(err) {
 			for k, v := range entity.ServiceHostingCosts {
 				if !serviceStore.IsEntityPresent(ctx.Tx(), k) {
-					ctx.Bucket.SetError(boltz.NewNotFoundError(serviceStore.GetEntityType(), "id", k))
+					ctx.Bucket.SetError(storage.NewNotFoundError(serviceStore.GetEntityType(), "id", k))
 					return
 				}
 
@@ -412,7 +411,7 @@ func (store *identityStoreImpl) validatePermissions(perms []string, holder error
 	}
 }
 
-func (store *identityStoreImpl) persistServiceConfigs(entity *Identity, ctx *boltz.PersistContext) {
+func (store *identityStoreImpl) persistServiceConfigs(entity *Identity, ctx *storage.PersistContext) {
 	if !ctx.ProceedWithSet(FieldIdentityServiceConfigs) {
 		return
 	}
@@ -438,7 +437,7 @@ func (store *identityStoreImpl) persistServiceConfigs(entity *Identity, ctx *bol
 		cursor := serviceBucket.Cursor()
 		for k, v := cursor.First(); k != nil; k, v = cursor.Next() {
 			configTypeId := string(k)
-			configId := *boltz.FieldToString(boltz.GetTypeAndValue(v))
+			configId := *storage.FieldToString(storage.GetTypeAndValue(v))
 			serviceMap[configTypeId] = configId
 		}
 
@@ -529,7 +528,7 @@ func (store *identityStoreImpl) persistServiceConfigs(entity *Identity, ctx *bol
 	})
 }
 
-func (store *identityStoreImpl) rolesChanged(mutateCtx boltz.MutateContext, rowId []byte, _ []boltz.FieldTypeAndValue, new []boltz.FieldTypeAndValue, holder errorz.ErrorHolder) {
+func (store *identityStoreImpl) rolesChanged(mutateCtx storage.MutateContext, rowId []byte, _ []storage.FieldTypeAndValue, new []storage.FieldTypeAndValue, holder errorz.ErrorHolder) {
 	ctx := &roleAttributeChangeContext{
 		mutateCtx:             mutateCtx,
 		rolesSymbol:           store.stores.edgeRouterPolicy.symbolIdentityRoles,
@@ -550,11 +549,11 @@ func (store *identityStoreImpl) rolesChanged(mutateCtx boltz.MutateContext, rowI
 	store.updateServicePolicyRelatedRoles(ctx, rowId, new)
 }
 
-func (store *identityStoreImpl) GetNameIndex() boltz.ReadIndex {
+func (store *identityStoreImpl) GetNameIndex() storage.ReadIndex {
 	return store.indexName
 }
 
-func (store *identityStoreImpl) DeleteById(ctx boltz.MutateContext, id string) error {
+func (store *identityStoreImpl) DeleteById(ctx storage.MutateContext, id string) error {
 	for _, enrollmentId := range store.GetRelatedEntitiesIdList(ctx.Tx(), id, FieldIdentityEnrollments) {
 		if err := store.stores.enrollment.DeleteById(ctx, enrollmentId); err != nil {
 			return err
@@ -607,10 +606,10 @@ func (store *identityStoreImpl) DeleteById(ctx boltz.MutateContext, id string) e
 	return store.baseStore.DeleteById(ctx, id)
 }
 
-func (store *identityStoreImpl) removeServiceConfigs(tx *bbolt.Tx, identityId string, removeServiceRefs bool, removeFilter func(serviceId, configTypeId, configId string) bool) error {
+func (store *identityStoreImpl) removeServiceConfigs(tx storage.Tx, identityId string, removeServiceRefs bool, removeFilter func(serviceId, configTypeId, configId string) bool) error {
 	entityBucket := store.GetEntityBucket(tx, []byte(identityId))
 	if entityBucket == nil {
-		return boltz.NewNotFoundError(store.GetSingularEntityType(), "id", identityId)
+		return storage.NewNotFoundError(store.GetSingularEntityType(), "id", identityId)
 	}
 	configsBucket := entityBucket.GetBucket(FieldIdentityServiceConfigs)
 	if configsBucket == nil {
@@ -632,7 +631,7 @@ func (store *identityStoreImpl) removeServiceConfigs(tx *bbolt.Tx, identityId st
 		allRemoved := true
 		for k, v := cursor.First(); k != nil; k, v = cursor.Next() {
 			configTypeId := string(k)
-			configId := *boltz.FieldToString(boltz.GetTypeAndValue(v))
+			configId := *storage.FieldToString(storage.GetTypeAndValue(v))
 			if removeFilter(serviceId, configTypeId, configId) {
 				if err := cursor.Delete(); err != nil {
 					return err
@@ -663,7 +662,7 @@ func (store *identityStoreImpl) removeServiceConfigs(tx *bbolt.Tx, identityId st
 	return nil
 }
 
-func (store *identityStoreImpl) LoadServiceConfigsByServiceAndType(tx *bbolt.Tx, identityId string, configTypes map[string]struct{}) map[string]map[string]map[string]interface{} {
+func (store *identityStoreImpl) LoadServiceConfigsByServiceAndType(tx storage.Tx, identityId string, configTypes map[string]struct{}) map[string]map[string]map[string]interface{} {
 	if len(configTypes) == 0 {
 		return nil
 	}
@@ -691,7 +690,7 @@ func (store *identityStoreImpl) LoadServiceConfigsByServiceAndType(tx *bbolt.Tx,
 		cursor := serviceBucket.Cursor()
 		for k, v := cursor.First(); k != nil; k, v = cursor.Next() {
 			configTypeId := string(k)
-			configId := *boltz.FieldToString(boltz.GetTypeAndValue(v))
+			configId := *storage.FieldToString(storage.GetTypeAndValue(v))
 
 			wantsType := wantAll
 			if !wantsType {
@@ -733,7 +732,7 @@ type IdentityServicesCursorProvider struct {
 	identityId string
 }
 
-func (self *IdentityServicesCursorProvider) Cursor(tx *bbolt.Tx, forward bool) ast.SetCursor {
+func (self *IdentityServicesCursorProvider) Cursor(tx storage.Tx, forward bool) ast.SetCursor {
 	fst := self.store.dialServicesCollection.IterateLinks(tx, []byte(self.identityId), forward)
 	snd := self.store.bindServicesCollection.IterateLinks(tx, []byte(self.identityId), forward)
 	if !fst.IsValid() {

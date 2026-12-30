@@ -24,7 +24,7 @@ import (
 
 	"github.com/dgryski/dgoogauth"
 	"github.com/hanzozt/foundation/v2/errorz"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/common/pb/edge_cmd_pb"
 	"github.com/hanzozt/zt/v2/controller/apierror"
 	"github.com/hanzozt/zt/v2/controller/change"
@@ -35,7 +35,6 @@ import (
 	"github.com/michaelquigley/pfxlog"
 	"github.com/pkg/errors"
 	"github.com/skip2/go-qrcode"
-	"go.etcd.io/bbolt"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -102,8 +101,8 @@ func (self *MfaManager) Create(entity *Mfa, ctx *change.Context) error {
 	return DispatchCreate[*Mfa](self, entity, ctx)
 }
 
-func (self *MfaManager) ApplyCreate(cmd *command.CreateEntityCommand[*Mfa], ctx boltz.MutateContext) error {
-	return self.GetDb().Update(ctx, func(ctx boltz.MutateContext) error {
+func (self *MfaManager) ApplyCreate(cmd *command.CreateEntityCommand[*Mfa], ctx storage.MutateContext) error {
+	return self.GetDb().Update(ctx, func(ctx storage.MutateContext) error {
 		result := &MfaListResult{manager: self}
 		err := self.ListWithTx(ctx.Tx(), fmt.Sprintf(`identity = "%s"`, cmd.Entity.IdentityId), result.collect)
 
@@ -125,8 +124,8 @@ func (self *MfaManager) Update(entity *Mfa, checker fields.UpdatedFields, ctx *c
 	return DispatchUpdate[*Mfa](self, entity, checker, ctx)
 }
 
-func (self *MfaManager) ApplyUpdate(cmd *command.UpdateEntityCommand[*Mfa], ctx boltz.MutateContext) error {
-	var checker boltz.FieldChecker = self
+func (self *MfaManager) ApplyUpdate(cmd *command.UpdateEntityCommand[*Mfa], ctx storage.MutateContext) error {
+	var checker storage.FieldChecker = self
 	if cmd.UpdatedFields != nil {
 		checker = &AndFieldChecker{first: self, second: cmd.UpdatedFields}
 	}
@@ -310,7 +309,7 @@ func (self *MfaManager) Unmarshall(bytes []byte) (*Mfa, error) {
 
 // DeleteAllForIdentity is meant for administrators to remove all MFAs (enrolled or not) from an identity
 func (self *MfaManager) DeleteAllForIdentity(id string, ctx *change.Context) error {
-	return self.GetDb().Update(ctx.NewMutateContext(), func(ctx boltz.MutateContext) error {
+	return self.GetDb().Update(ctx.NewMutateContext(), func(ctx storage.MutateContext) error {
 		return self.Store.DeleteWhere(ctx, fmt.Sprintf("identity = \"%s\"", id))
 	})
 }
@@ -352,7 +351,7 @@ type MfaListResult struct {
 	models.QueryMetaData
 }
 
-func (result *MfaListResult) collect(tx *bbolt.Tx, ids []string, queryMetaData *models.QueryMetaData) error {
+func (result *MfaListResult) collect(tx storage.Tx, ids []string, queryMetaData *models.QueryMetaData) error {
 	result.QueryMetaData = *queryMetaData
 	for _, key := range ids {
 		Mfa, err := result.manager.readInTx(tx, key)

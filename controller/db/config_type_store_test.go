@@ -17,13 +17,13 @@
 package db
 
 import (
+	"github.com/hanzozt/storage"
 	"fmt"
 	"testing"
 	"time"
 
-	"github.com/hanzozt/storage/boltztest"
+	"github.com/hanzozt/storage/storagetest"
 	"github.com/hanzozt/zt/v2/common/eid"
-	"go.etcd.io/bbolt"
 )
 
 func Test_ConfigTypeStore(t *testing.T) {
@@ -38,14 +38,14 @@ func (ctx *TestContext) testConfigTypeCrud(*testing.T) {
 	ctx.CleanupAll()
 
 	configType := newConfigType("")
-	err := boltztest.Create(ctx, configType)
+	err := storagetest.Create(ctx, configType)
 	ctx.EqualError(err, "index on configTypes.name does not allow null or empty values")
 
 	configType = newConfigType(eid.New())
-	boltztest.RequireCreate(ctx, configType)
-	boltztest.ValidateBaseline(ctx, configType)
+	storagetest.RequireCreate(ctx, configType)
+	storagetest.ValidateBaseline(ctx, configType)
 
-	err = ctx.GetDb().View(func(tx *bbolt.Tx) error {
+	err = ctx.GetDb().View(func(tx storage.Tx) error {
 		testConfigType, err := ctx.stores.ConfigType.LoadOneByName(tx, configType.Name)
 		ctx.NoError(err)
 		ctx.NotNil(testConfigType)
@@ -57,25 +57,25 @@ func (ctx *TestContext) testConfigTypeCrud(*testing.T) {
 
 	time.Sleep(10 * time.Millisecond) // ensure updated time is different than created time
 	configType.Name = eid.New()
-	boltztest.RequireUpdate(ctx, configType)
-	boltztest.ValidateUpdated(ctx, configType)
+	storagetest.RequireUpdate(ctx, configType)
+	storagetest.ValidateUpdated(ctx, configType)
 
 	config := newConfig(eid.New(), configType.Id, map[string]interface{}{
 		"dnsHostname": "ssh.yourcompany.com",
 		"port":        int64(22),
 	})
-	boltztest.RequireCreate(ctx, config)
+	storagetest.RequireCreate(ctx, config)
 
-	err = ctx.GetDb().View(func(tx *bbolt.Tx) error {
+	err = ctx.GetDb().View(func(tx storage.Tx) error {
 		ids := ctx.stores.ConfigType.GetRelatedEntitiesIdList(tx, configType.Id, EntityTypeConfigs)
 		ctx.Equal([]string{config.Id}, ids)
 		return nil
 	})
 	ctx.NoError(err)
 
-	err = boltztest.Delete(ctx, configType)
+	err = storagetest.Delete(ctx, configType)
 	ctx.EqualError(err, fmt.Sprintf("cannot delete config type %v, as configs of that type exist", configType.Id))
 
-	boltztest.RequireDelete(ctx, config)
-	boltztest.RequireDelete(ctx, configType)
+	storagetest.RequireDelete(ctx, config)
+	storagetest.RequireDelete(ctx, configType)
 }

@@ -17,7 +17,7 @@
 package database
 
 import (
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/common/version"
 	"github.com/hanzozt/zt/v2/controller/config"
 	fabricdb "github.com/hanzozt/zt/v2/controller/db"
@@ -25,7 +25,6 @@ import (
 	"github.com/pkg/errors"
 	"github.com/sirupsen/logrus"
 	"github.com/spf13/cobra"
-	"go.etcd.io/bbolt"
 )
 
 func NewDeleteSessionsFromDbCmd() *cobra.Command {
@@ -62,7 +61,7 @@ func deleteSessionsFromDb(_ *cobra.Command, args []string) {
 	deleteSessions(db)
 }
 
-func deleteSessions(db boltz.Db) {
+func deleteSessions(db storage.Db) {
 	logrus.WithField("version", version.GetVersion()).
 		WithField("go-version", version.GetGoVersion()).
 		WithField("os", version.GetOS()).
@@ -85,7 +84,7 @@ func deleteSessions(db boltz.Db) {
 		_ = db.Close()
 	}()
 
-	err := db.View(func(tx *bbolt.Tx) error {
+	err := db.View(func(tx storage.Tx) error {
 		root := tx.Bucket([]byte(RootBucketName))
 
 		if root == nil {
@@ -172,7 +171,7 @@ func deleteSessions(db boltz.Db) {
 		pfxlog.Logger().Errorf("could not read database stats: %v", err)
 	}
 
-	err = db.Update(nil, func(ctx boltz.MutateContext) error {
+	err = db.Update(nil, func(ctx storage.MutateContext) error {
 		root := ctx.Tx().Bucket([]byte("zt"))
 		if root == nil {
 			return errors.New("root 'zt' bucket not found")

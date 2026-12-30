@@ -19,8 +19,7 @@ package db
 import (
 	"fmt"
 
-	"github.com/hanzozt/storage/boltz"
-	"go.etcd.io/bbolt"
+	"github.com/hanzozt/storage"
 )
 
 type appEnvKey string
@@ -34,13 +33,13 @@ const (
 	AppEnvKey = appEnvKey("AppEnvKey")
 )
 
-func Open(path string) (boltz.Db, error) {
-	db, err := boltz.Open(path, RootBucket)
+func Open(path string) (storage.Db, error) {
+	db, err := storage.Open(path, RootBucket)
 	if err != nil {
 		return nil, err
 	}
 
-	err = db.Update(nil, func(ctx boltz.MutateContext) error {
+	err = db.Update(nil, func(ctx storage.MutateContext) error {
 		_, err := ctx.Tx().CreateBucketIfNotExists([]byte(RootBucket))
 		return err
 	})
@@ -52,8 +51,8 @@ func Open(path string) (boltz.Db, error) {
 	return db, nil
 }
 
-func LoadCurrentRaftIndex(tx *bbolt.Tx) uint64 {
-	if raftBucket := boltz.Path(tx, RootBucket, MetadataBucket); raftBucket != nil {
+func LoadCurrentRaftIndex(tx storage.Tx) uint64 {
+	if raftBucket := storage.Path(tx, RootBucket, MetadataBucket); raftBucket != nil {
 		if val := raftBucket.GetInt64(FieldRaftIndex); val != nil {
 			return uint64(*val)
 		}
@@ -61,10 +60,10 @@ func LoadCurrentRaftIndex(tx *bbolt.Tx) uint64 {
 	return 0
 }
 
-func LoadClusterId(db boltz.Db) (string, error) {
+func LoadClusterId(db storage.Db) (string, error) {
 	var result string
-	err := db.View(func(tx *bbolt.Tx) error {
-		raftBucket := boltz.Path(tx, RootBucket, MetadataBucket)
+	err := db.View(func(tx storage.Tx) error {
+		raftBucket := storage.Path(tx, RootBucket, MetadataBucket)
 		if raftBucket == nil {
 			return nil
 		}
@@ -74,9 +73,9 @@ func LoadClusterId(db boltz.Db) (string, error) {
 	return result, err
 }
 
-func InitClusterId(db boltz.Db, ctx boltz.MutateContext, clusterId string) error {
-	return db.Update(ctx, func(ctx boltz.MutateContext) error {
-		raftBucket := boltz.GetOrCreatePath(ctx.Tx(), RootBucket, MetadataBucket)
+func InitClusterId(db storage.Db, ctx storage.MutateContext, clusterId string) error {
+	return db.Update(ctx, func(ctx storage.MutateContext) error {
+		raftBucket := storage.GetOrCreatePath(ctx.Tx(), RootBucket, MetadataBucket)
 		if raftBucket.HasError() {
 			return raftBucket.Err
 		}

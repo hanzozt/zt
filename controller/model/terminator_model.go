@@ -1,11 +1,10 @@
 package model
 
 import (
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/controller/db"
 	"github.com/hanzozt/zt/v2/controller/models"
 	"github.com/hanzozt/zt/v2/controller/xt"
-	"go.etcd.io/bbolt"
 )
 
 type Terminator struct {
@@ -68,11 +67,11 @@ func (entity *Terminator) GetSourceCtrl() string {
 	return entity.SourceCtrl
 }
 
-func (entity *Terminator) toBoltEntityForUpdate(tx *bbolt.Tx, env Env, _ boltz.FieldChecker) (*db.Terminator, error) {
+func (entity *Terminator) toBoltEntityForUpdate(tx storage.Tx, env Env, _ storage.FieldChecker) (*db.Terminator, error) {
 	return entity.toBoltEntityForCreate(tx, env)
 }
 
-func (entity *Terminator) toBoltEntityForCreate(*bbolt.Tx, Env) (*db.Terminator, error) {
+func (entity *Terminator) toBoltEntityForCreate(storage.Tx, Env) (*db.Terminator, error) {
 	precedence := xt.Precedences.Default.String()
 	if entity.Precedence != nil {
 		precedence = entity.Precedence.String()
@@ -101,7 +100,7 @@ func (entity *Terminator) toBoltEntityForCreate(*bbolt.Tx, Env) (*db.Terminator,
 	}, nil
 }
 
-func (entity *Terminator) fillFrom(_ Env, _ *bbolt.Tx, boltTerminator *db.Terminator) error {
+func (entity *Terminator) fillFrom(_ Env, _ storage.Tx, boltTerminator *db.Terminator) error {
 	entity.Service = boltTerminator.Service
 	entity.Router = boltTerminator.Router
 	entity.Binding = boltTerminator.Binding

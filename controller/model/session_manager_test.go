@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzozt/storage/boltztest"
+	"github.com/hanzozt/storage/storagetest"
 	"github.com/hanzozt/zt/v2/common/eid"
 	"github.com/hanzozt/zt/v2/controller/change"
 	"github.com/hanzozt/zt/v2/controller/db"
@@ -80,9 +80,9 @@ func (ctx *TestContext) testSessionIdempotency(t *testing.T) {
 		ctx.Fail("did not receive done notification from eventual eventer")
 	}
 
-	boltztest.ValidateDeleted(ctx, apiSession.Id)
-	boltztest.ValidateDeleted(ctx, sessSvc1Dial.Id)
-	boltztest.ValidateDeleted(ctx, sessSvc1Dial2.Id)
-	boltztest.ValidateDeleted(ctx, sessSvc1Bind.Id)
-	boltztest.ValidateDeleted(ctx, sessSvc1Bind2.Id)
+	storagetest.ValidateDeleted(ctx, apiSession.Id)
+	storagetest.ValidateDeleted(ctx, sessSvc1Dial.Id)
+	storagetest.ValidateDeleted(ctx, sessSvc1Dial2.Id)
+	storagetest.ValidateDeleted(ctx, sessSvc1Bind.Id)
+	storagetest.ValidateDeleted(ctx, sessSvc1Bind2.Id)
 }

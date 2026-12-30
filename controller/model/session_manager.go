@@ -25,7 +25,7 @@ import (
 	"github.com/hanzozt/foundation/v2/errorz"
 	"github.com/hanzozt/foundation/v2/stringz"
 	"github.com/hanzozt/storage/ast"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/common"
 	"github.com/hanzozt/zt/v2/controller/apierror"
 	"github.com/hanzozt/zt/v2/controller/change"
@@ -33,7 +33,6 @@ import (
 	"github.com/hanzozt/zt/v2/controller/event"
 	"github.com/hanzozt/zt/v2/controller/models"
 	"github.com/lucsky/cuid"
-	"go.etcd.io/bbolt"
 )
 
 func NewSessionManager(env Env) *SessionManager {
@@ -295,7 +294,7 @@ func (self *SessionManager) Create(entity *Session, ctx *change.Context) (string
 
 func (self *SessionManager) createSessionEntity(session *Session, ctx *change.Context) (string, error) {
 	var id string
-	err := self.GetDb().Update(ctx.NewMutateContext(), func(ctx boltz.MutateContext) error {
+	err := self.GetDb().Update(ctx.NewMutateContext(), func(ctx storage.MutateContext) error {
 		if self.getExistingSessionEntityInTx(ctx.Tx(), session) {
 			id = session.Id
 			return nil
@@ -314,14 +313,14 @@ func (self *SessionManager) createSessionEntity(session *Session, ctx *change.Co
 
 func (self *SessionManager) getExistingSessionEntity(session *Session) bool {
 	var result bool
-	_ = self.GetDb().View(func(tx *bbolt.Tx) error {
+	_ = self.GetDb().View(func(tx storage.Tx) error {
 		result = self.getExistingSessionEntityInTx(tx, session)
 		return nil
 	})
 	return result
 }
 
-func (self *SessionManager) getExistingSessionEntityInTx(tx *bbolt.Tx, session *Session) bool {
+func (self *SessionManager) getExistingSessionEntityInTx(tx storage.Tx, session *Session) bool {
 	sessionId := self.env.GetStores().ApiSession.GetCachedSessionId(tx, session.ApiSessionId, session.Type, session.ServiceId)
 	if sessionId != nil {
 		if existingSession, _ := self.readInTx(tx, *sessionId); existingSession != nil {
@@ -349,7 +348,7 @@ func (self *SessionManager) ReadForIdentity(id string, identityId string) (*Sess
 		return nil, err
 	}
 	if len(result.Sessions) == 0 {
-		return nil, boltz.NewNotFoundError(self.GetStore().GetSingularEntityType(), "id", id)
+		return nil, storage.NewNotFoundError(self.GetStore().GetSingularEntityType(), "id", id)
 	}
 	return result.Sessions[0], nil
 }
@@ -368,7 +367,7 @@ func (self *SessionManager) DeleteForIdentity(id, identityId string, changeCtx *
 		return err
 	}
 	if session == nil {
-		return boltz.NewNotFoundError(self.GetStore().GetSingularEntityType(), "id", id)
+		return storage.NewNotFoundError(self.GetStore().GetSingularEntityType(), "id", id)
 	}
 	return self.deleteEntity(id, changeCtx)
 }
@@ -425,7 +424,7 @@ type SessionListResult struct {
 	models.QueryMetaData
 }
 
-func (result *SessionListResult) collect(tx *bbolt.Tx, ids []string, queryMetaData *models.QueryMetaData) error {
+func (result *SessionListResult) collect(tx storage.Tx, ids []string, queryMetaData *models.QueryMetaData) error {
 	result.QueryMetaData = *queryMetaData
 	for _, key := range ids {
 		entity, err := result.manager.readInTx(tx, key)

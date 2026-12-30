@@ -31,12 +31,11 @@ import (
 	nfPem "github.com/hanzozt/foundation/v2/pem"
 	"github.com/hanzozt/foundation/v2/stringz"
 	"github.com/hanzozt/jwks"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/controller/apierror"
 	"github.com/hanzozt/zt/v2/controller/db"
 	"github.com/michaelquigley/pfxlog"
 	cmap "github.com/orcaman/concurrent-map/v2"
-	"go.etcd.io/bbolt"
 )
 
 // TokenIssuerCache maintains a cache of available JWT token issuers.
@@ -55,9 +54,9 @@ func NewTokenIssuerCache(env Env) *TokenIssuerCache {
 		issuers: cmap.New[TokenIssuer](),
 	}
 
-	env.GetStores().ExternalJwtSigner.AddEntityEventListenerF(result.onExtJwtCreate, boltz.EntityCreatedAsync)
-	env.GetStores().ExternalJwtSigner.AddEntityEventListenerF(result.onExtJwtUpdate, boltz.EntityUpdatedAsync)
-	env.GetStores().ExternalJwtSigner.AddEntityEventListenerF(result.onExtJwtDelete, boltz.EntityDeletedAsync)
+	env.GetStores().ExternalJwtSigner.AddEntityEventListenerF(result.onExtJwtCreate, storage.EntityCreatedAsync)
+	env.GetStores().ExternalJwtSigner.AddEntityEventListenerF(result.onExtJwtUpdate, storage.EntityUpdatedAsync)
+	env.GetStores().ExternalJwtSigner.AddEntityEventListenerF(result.onExtJwtDelete, storage.EntityDeletedAsync)
 
 	result.loadExisting()
 
@@ -101,7 +100,7 @@ func (a *TokenIssuerCache) onExtJwtCreate(signer *db.ExternalJwtSigner) {
 // Reloads the signer from database and refreshes the cache entry.
 func (a *TokenIssuerCache) onExtJwtUpdate(signer *db.ExternalJwtSigner) {
 	//read on update because patches can pass partial data
-	err := a.env.GetDb().View(func(tx *bbolt.Tx) error {
+	err := a.env.GetDb().View(func(tx storage.Tx) error {
 		var err error
 		signer, _, err = a.env.GetStores().ExternalJwtSigner.FindById(tx, signer.Id)
 		return err
@@ -134,7 +133,7 @@ func (a *TokenIssuerCache) onExtJwtDelete(signer *db.ExternalJwtSigner) {
 
 // loadExisting loads all external JWT signers from the database during initialization.
 func (a *TokenIssuerCache) loadExisting() {
-	err := a.env.GetDb().View(func(tx *bbolt.Tx) error {
+	err := a.env.GetDb().View(func(tx storage.Tx) error {
 		ids, _, err := a.env.GetStores().ExternalJwtSigner.QueryIds(tx, "")
 
 		if err != nil {

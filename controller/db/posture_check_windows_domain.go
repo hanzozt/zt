@@ -17,7 +17,7 @@
 package db
 
 import (
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 )
 
 const (
@@ -38,10 +38,10 @@ func (entity *PostureCheckWindowsDomains) GetTypeId() string {
 	return PostureCheckTypeDomain
 }
 
-func (entity *PostureCheckWindowsDomains) LoadValues(bucket *boltz.TypedBucket) {
+func (entity *PostureCheckWindowsDomains) LoadValues(bucket *storage.TypedBucket) {
 	entity.Domains = bucket.GetStringList(FieldPostureCheckDomains)
 }
 
-func (entity *PostureCheckWindowsDomains) SetValues(ctx *boltz.PersistContext, bucket *boltz.TypedBucket) {
+func (entity *PostureCheckWindowsDomains) SetValues(ctx *storage.PersistContext, bucket *storage.TypedBucket) {
 	bucket.SetStringList(FieldPostureCheckDomains, entity.Domains, ctx.FieldChecker)
 }

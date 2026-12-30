@@ -17,6 +17,7 @@
 package model
 
 import (
+	"github.com/hanzozt/storage"
 	"fmt"
 	"runtime/debug"
 	"time"
@@ -25,7 +26,6 @@ import (
 	"github.com/hanzozt/zt/v2/controller/change"
 	"github.com/hanzozt/zt/v2/controller/db"
 	"github.com/michaelquigley/pfxlog"
-	"go.etcd.io/bbolt"
 )
 
 func NewPostureResponseManager(env Env) *PostureResponseManager {
@@ -140,7 +140,7 @@ func (self *PostureResponseManager) postureDataUpdated(env Env, identityId strin
 	// Only an issue when timeouts are being used - which aren't right now.
 	env.HandleServiceUpdatedEventForIdentityId(identityId)
 
-	err := self.env.GetDb().View(func(tx *bbolt.Tx) error {
+	err := self.env.GetDb().View(func(tx storage.Tx) error {
 		apiSessionIds, _, err := self.env.GetStores().ApiSession.QueryIds(tx, fmt.Sprintf(`identity = "%v"`, identityId))
 
 		if err != nil {
@@ -286,7 +286,7 @@ func (self *PostureResponseManager) GetEndpointStateChangeAffectedServices(timeS
 		if err != nil {
 			pfxlog.Logger().Errorf("error querying for onWake/onUnlock posture checks: %v", err)
 		} else {
-			err = self.env.GetDb().View(func(tx *bbolt.Tx) error {
+			err = self.env.GetDb().View(func(tx storage.Tx) error {
 				cursor := self.env.GetStores().PostureCheck.IterateIds(tx, query)
 
 				for cursor.IsValid() {
@@ -313,7 +313,7 @@ func (self *PostureResponseManager) GetEndpointStateChangeAffectedServices(timeS
 	services := map[string]*ServiceWithTimeout{}
 
 	if len(affectedChecks) > 0 {
-		_ = self.env.GetDb().View(func(tx *bbolt.Tx) error {
+		_ = self.env.GetDb().View(func(tx storage.Tx) error {
 			for checkId, timeout := range affectedChecks {
 				policyCursor := self.env.GetStores().PostureCheck.GetRelatedEntitiesCursor(tx, checkId, db.EntityTypeServicePolicies, true)
 

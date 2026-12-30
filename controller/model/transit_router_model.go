@@ -17,10 +17,9 @@
 package model
 
 import (
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/controller/db"
 	"github.com/hanzozt/zt/v2/controller/models"
-	"go.etcd.io/bbolt"
 )
 
 type TransitRouter struct {
@@ -40,10 +39,10 @@ func (self *TransitRouter) GetName() string {
 	return self.Name
 }
 
-func (entity *TransitRouter) toBoltEntityForCreate(*bbolt.Tx, Env) (*db.TransitRouter, error) {
+func (entity *TransitRouter) toBoltEntityForCreate(storage.Tx, Env) (*db.TransitRouter, error) {
 	boltEntity := &db.TransitRouter{
 		Router: db.Router{
-			BaseExtEntity: *boltz.NewExtEntity(entity.Id, entity.Tags),
+			BaseExtEntity: *storage.NewExtEntity(entity.Id, entity.Tags),
 			Name:          entity.Name,
 			Fingerprint:   entity.Fingerprint,
 			Cost:          entity.Cost,
@@ -56,10 +55,10 @@ func (entity *TransitRouter) toBoltEntityForCreate(*bbolt.Tx, Env) (*db.TransitR
 	return boltEntity, nil
 }
 
-func (entity *TransitRouter) toBoltEntityForUpdate(*bbolt.Tx, Env, boltz.FieldChecker) (*db.TransitRouter, error) {
+func (entity *TransitRouter) toBoltEntityForUpdate(storage.Tx, Env, storage.FieldChecker) (*db.TransitRouter, error) {
 	ret := &db.TransitRouter{
 		Router: db.Router{
-			BaseExtEntity: *boltz.NewExtEntity(entity.Id, entity.Tags),
+			BaseExtEntity: *storage.NewExtEntity(entity.Id, entity.Tags),
 			Name:          entity.Name,
 			Fingerprint:   entity.Fingerprint,
 			Cost:          entity.Cost,
@@ -74,7 +73,7 @@ func (entity *TransitRouter) toBoltEntityForUpdate(*bbolt.Tx, Env, boltz.FieldCh
 	return ret, nil
 }
 
-func (entity *TransitRouter) fillFrom(_ Env, _ *bbolt.Tx, boltTransitRouter *db.TransitRouter) error {
+func (entity *TransitRouter) fillFrom(_ Env, _ storage.Tx, boltTransitRouter *db.TransitRouter) error {
 	entity.FillCommon(boltTransitRouter)
 	entity.Name = boltTransitRouter.Name
 	entity.IsVerified = boltTransitRouter.IsVerified

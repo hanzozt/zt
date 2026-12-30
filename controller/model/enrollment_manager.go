@@ -24,7 +24,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/hanzozt/foundation/v2/errorz"
 	"github.com/hanzozt/identity"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/common/cert"
 	"github.com/hanzozt/zt/v2/common/eid"
 	"github.com/hanzozt/zt/v2/common/pb/cmd_pb"
@@ -37,7 +37,6 @@ import (
 	"github.com/hanzozt/zt/v2/controller/models"
 	"github.com/michaelquigley/pfxlog"
 	"github.com/pkg/errors"
-	"go.etcd.io/bbolt"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -65,7 +64,7 @@ func (self *EnrollmentManager) Create(entity *Enrollment, ctx *change.Context) e
 	return DispatchCreate[*Enrollment](self, entity, ctx)
 }
 
-func (self *EnrollmentManager) ApplyCreate(cmd *command.CreateEntityCommand[*Enrollment], ctx boltz.MutateContext) error {
+func (self *EnrollmentManager) ApplyCreate(cmd *command.CreateEntityCommand[*Enrollment], ctx storage.MutateContext) error {
 	model := cmd.Entity
 
 	if model.EdgeRouterId != nil || model.TransitRouterId != nil {
@@ -134,7 +133,7 @@ func (self *EnrollmentManager) Update(entity *Enrollment, checker fields.Updated
 	return DispatchUpdate[*Enrollment](self, entity, checker, ctx)
 }
 
-func (self *EnrollmentManager) ApplyUpdate(cmd *command.UpdateEntityCommand[*Enrollment], ctx boltz.MutateContext) error {
+func (self *EnrollmentManager) ApplyUpdate(cmd *command.UpdateEntityCommand[*Enrollment], ctx storage.MutateContext) error {
 	return self.updateEntity(cmd.Entity, cmd.UpdatedFields, ctx)
 }
 
@@ -192,7 +191,7 @@ func (self *EnrollmentManager) Enroll(ctx EnrollmentContext) (*EnrollmentResult,
 func (self *EnrollmentManager) ReadByToken(token string) (*Enrollment, error) {
 	enrollment := &Enrollment{}
 
-	err := self.env.GetDb().View(func(tx *bbolt.Tx) error {
+	err := self.env.GetDb().View(func(tx storage.Tx) error {
 		boltEntity, err := self.env.GetStores().Enrollment.LoadOneByToken(tx, token)
 
 		if err != nil {
@@ -248,8 +247,8 @@ func (self *EnrollmentManager) GetCertChainPem(certRaw []byte) (string, error) {
 	return string(targetChainPem), nil
 }
 
-func (self *EnrollmentManager) ApplyReplaceEncoderWithAuthenticatorCommand(cmd *ReplaceEnrollmentWithAuthenticatorCmd, ctx boltz.MutateContext) error {
-	return self.env.GetDb().Update(ctx, func(ctx boltz.MutateContext) error {
+func (self *EnrollmentManager) ApplyReplaceEncoderWithAuthenticatorCommand(cmd *ReplaceEnrollmentWithAuthenticatorCmd, ctx storage.MutateContext) error {
+	return self.env.GetDb().Update(ctx, func(ctx storage.MutateContext) error {
 		err := self.env.GetStores().Enrollment.DeleteById(ctx, cmd.enrollmentId)
 		if err != nil {
 			return err
@@ -260,7 +259,7 @@ func (self *EnrollmentManager) ApplyReplaceEncoderWithAuthenticatorCommand(cmd *
 	})
 }
 
-func (self *EnrollmentManager) readInTx(tx *bbolt.Tx, id string) (*Enrollment, error) {
+func (self *EnrollmentManager) readInTx(tx storage.Tx, id string) (*Enrollment, error) {
 	modelEntity := &Enrollment{}
 	if err := self.readEntityInTx(tx, id, modelEntity); err != nil {
 		return nil, err
@@ -280,7 +279,7 @@ func (self *EnrollmentManager) RefreshJwt(id string, expiresAt time.Time, ctx *c
 	enrollment, err := self.Read(id)
 
 	if err != nil {
-		if boltz.IsErrNotFoundErr(err) {
+		if storage.IsErrNotFoundErr(err) {
 			return errorz.NewNotFound()
 		}
 
@@ -311,7 +310,7 @@ func (self *EnrollmentManager) RefreshJwt(id string, expiresAt time.Time, ctx *c
 
 func (self *EnrollmentManager) Query(query string) ([]*Enrollment, error) {
 	var enrollments []*Enrollment
-	if err := self.ListWithHandler(query, func(tx *bbolt.Tx, ids []string, qmd *models.QueryMetaData) error {
+	if err := self.ListWithHandler(query, func(tx storage.Tx, ids []string, qmd *models.QueryMetaData) error {
 		for _, id := range ids {
 			enrollment, _ := self.readInTx(tx, id)
 
@@ -401,7 +400,7 @@ func (d *ReEnrollEdgeRouterCmd) Decode(env Env, msg *edge_cmd_pb.ReEnrollEdgeRou
 	return nil
 }
 
-func (d *ReEnrollEdgeRouterCmd) Apply(ctx boltz.MutateContext) error {
+func (d *ReEnrollEdgeRouterCmd) Apply(ctx storage.MutateContext) error {
 	return d.manager.ApplyReEnrollEdgeRouter(d, ctx)
 }
 
@@ -417,10 +416,10 @@ func (d *ReEnrollEdgeRouterCmd) Encode() ([]byte, error) {
 	return cmd_pb.EncodeProtobuf(msg)
 }
 
-func (self *EnrollmentManager) ApplyReEnrollEdgeRouter(cmd *ReEnrollEdgeRouterCmd, ctx boltz.MutateContext) error {
+func (self *EnrollmentManager) ApplyReEnrollEdgeRouter(cmd *ReEnrollEdgeRouterCmd, ctx storage.MutateContext) error {
 	log := pfxlog.Logger().WithField("routerId", cmd.edgeRouterId)
 
-	return self.GetDb().Update(ctx, func(ctx boltz.MutateContext) error {
+	return self.GetDb().Update(ctx, func(ctx storage.MutateContext) error {
 		log.Info("re-enrolling edge router, removing existing enrollments, creating a new one")
 
 		edgeRouter, _, err := self.env.GetStores().EdgeRouter.FindById(ctx.Tx(), cmd.edgeRouterId)
@@ -495,7 +494,7 @@ type ReplaceEnrollmentWithAuthenticatorCmd struct {
 	authenticator *Authenticator
 }
 
-func (self *ReplaceEnrollmentWithAuthenticatorCmd) Apply(ctx boltz.MutateContext) error {
+func (self *ReplaceEnrollmentWithAuthenticatorCmd) Apply(ctx storage.MutateContext) error {
 	return self.manager.ApplyReplaceEncoderWithAuthenticatorCommand(self, ctx)
 }
 

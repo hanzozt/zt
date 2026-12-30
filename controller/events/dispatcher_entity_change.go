@@ -23,14 +23,13 @@ import (
 	"time"
 
 	"github.com/hanzozt/foundation/v2/genext"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/controller/change"
 	"github.com/hanzozt/zt/v2/controller/db"
 	"github.com/hanzozt/zt/v2/controller/event"
 	"github.com/hanzozt/zt/v2/controller/network"
 	"github.com/michaelquigley/pfxlog"
 	"github.com/pkg/errors"
-	"go.etcd.io/bbolt"
 )
 
 const (
@@ -143,7 +142,7 @@ func (self *Dispatcher) initEntityChangeEvents(n *network.Network) {
 	go self.entityChangeEventsDispatcher.flushLoop()
 }
 
-func (self *Dispatcher) AddEntityChangeSource(store boltz.Store) {
+func (self *Dispatcher) AddEntityChangeSource(store storage.Store) {
 	store.AddUntypedEntityConstraint(&self.entityChangeEventsDispatcher)
 	self.entityTypes = append(self.entityTypes, store.GetEntityType())
 }
@@ -168,10 +167,10 @@ type entityChangeEventDispatcher struct {
 	globalMetadata map[string]any
 }
 
-func (self *entityChangeEventDispatcher) logTxEvent(state boltz.UntypedEntityChangeState) error {
+func (self *entityChangeEventDispatcher) logTxEvent(state storage.UntypedEntityChangeState) error {
 	tx := state.GetCtx().Tx()
 	rowId := txIdToBytes(uint64(tx.ID()))
-	eventsBucket := boltz.GetOrCreatePath(tx, db.RootBucket, db.MetadataBucket, entityChangeEventsBucket)
+	eventsBucket := storage.GetOrCreatePath(tx, db.RootBucket, db.MetadataBucket, entityChangeEventsBucket)
 	txBucket, err := eventsBucket.CreateBucketIfNotExists(rowId)
 	if err != nil {
 		return err
@@ -179,10 +178,10 @@ func (self *entityChangeEventDispatcher) logTxEvent(state boltz.UntypedEntityCha
 	return txBucket.Put([]byte(state.GetEventId()), []byte(state.GetStore().GetEntityType()))
 }
 
-func (self *entityChangeEventDispatcher) processPreviousTxEvents(tx *bbolt.Tx, emit bool) {
+func (self *entityChangeEventDispatcher) processPreviousTxEvents(tx storage.Tx, emit bool) {
 	currentTxId := uint64(tx.ID())
 
-	eventsBucket := boltz.GetOrCreatePath(tx, db.RootBucket, db.MetadataBucket, entityChangeEventsBucket)
+	eventsBucket := storage.GetOrCreatePath(tx, db.RootBucket, db.MetadataBucket, entityChangeEventsBucket)
 	txCursor := eventsBucket.OpenCursor(tx, true)
 
 	var toDelete []uint64
@@ -218,15 +217,15 @@ func (self *entityChangeEventDispatcher) processPreviousTxEvents(tx *bbolt.Tx, e
 	}
 }
 
-func (self *entityChangeEventDispatcher) ProcessPreCommit(state boltz.UntypedEntityChangeState) error {
+func (self *entityChangeEventDispatcher) ProcessPreCommit(state storage.UntypedEntityChangeState) error {
 	self.processPreviousTxEvents(state.GetCtx().Tx(), false)
 
 	var changeType event.EntityChangeEventType
-	if state.GetChangeType() == boltz.EntityCreated {
+	if state.GetChangeType() == storage.EntityCreated {
 		changeType = event.EntityChangeTypeEntityCreated
-	} else if state.GetChangeType() == boltz.EntityUpdated {
+	} else if state.GetChangeType() == storage.EntityUpdated {
 		changeType = event.EntityChangeTypeEntityUpdated
-	} else if state.GetChangeType() == boltz.EntityDeleted {
+	} else if state.GetChangeType() == storage.EntityDeleted {
 		changeType = event.EntityChangeTypeEntityDeleted
 	}
 
@@ -276,7 +275,7 @@ func (self *entityChangeEventDispatcher) emitRecoveryEvent(eventId string, entit
 	self.dispatcher.AcceptEntityChangeEvent(evt)
 }
 
-func (self *entityChangeEventDispatcher) ProcessPostCommit(state boltz.UntypedEntityChangeState) {
+func (self *entityChangeEventDispatcher) ProcessPostCommit(state storage.UntypedEntityChangeState) {
 	isParentEvent := state.IsParentEvent()
 	evt := &event.EntityChangeEvent{
 		Namespace:          event.EntityChangeEventNS,
@@ -325,7 +324,7 @@ func (self *entityChangeEventDispatcher) flushLoop() {
 }
 
 func (self *entityChangeEventDispatcher) flushCommittedTxEvents(emit bool) {
-	err := self.network.GetDb().Update(nil, func(ctx boltz.MutateContext) error {
+	err := self.network.GetDb().Update(nil, func(ctx storage.MutateContext) error {
 		self.processPreviousTxEvents(ctx.Tx(), emit)
 		return nil
 	})

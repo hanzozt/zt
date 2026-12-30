@@ -22,7 +22,7 @@ import (
 	"time"
 
 	"github.com/hanzozt/foundation/v2/stringz"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/common/redact"
 	"github.com/hanzozt/zt/v2/controller/db"
 	"github.com/hanzozt/zt/v2/controller/event"
@@ -52,8 +52,8 @@ func (self *Dispatcher) RemoveSessionEventHandler(handler event.SessionEventHand
 }
 
 func (self *Dispatcher) initSessionEvents(stores *db.Stores) {
-	stores.Session.AddEntityEventListenerF(self.sessionCreated, boltz.EntityCreated)
-	stores.Session.AddEntityEventListenerF(self.sessionDeleted, boltz.EntityDeleted)
+	stores.Session.AddEntityEventListenerF(self.sessionCreated, storage.EntityCreated)
+	stores.Session.AddEntityEventListenerF(self.sessionDeleted, storage.EntityDeleted)
 }
 
 func (self *Dispatcher) sessionCreated(session *db.Session) {

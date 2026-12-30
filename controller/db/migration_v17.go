@@ -4,12 +4,12 @@ import (
 	"fmt"
 
 	"github.com/hanzozt/storage/ast"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 )
 
 // Removes all ApiSession and Session from the edge. Necessary from 0.18 -> 0.19
 // as the id format changed and API Session sync'ing depends on monotonic ids.
-func (m *Migrations) removeAllSessions(step *boltz.MigrationStep) {
+func (m *Migrations) removeAllSessions(step *storage.MigrationStep) {
 	for cursor := m.stores.Session.IterateIds(step.Ctx.Tx(), ast.BoolNodeTrue); cursor.IsValid(); cursor.Next() {
 		current := cursor.Current()
 		currentSessionId := string(current)

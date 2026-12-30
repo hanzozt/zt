@@ -26,7 +26,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/hanzozt/edge-api/rest_management_api_server/operations/certificate_authority"
 	"github.com/hanzozt/sdk-golang/zt"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/controller/apierror"
 	"github.com/hanzozt/zt/v2/controller/env"
 	"github.com/hanzozt/zt/v2/controller/fields"
@@ -143,7 +143,7 @@ func (r *CaRouter) VerifyCert(ae *env.AppEnv, rc *response.RequestContext, param
 	ca, err := ae.Managers.Ca.Read(id)
 
 	if err != nil {
-		if boltz.IsErrNotFoundErr(err) {
+		if storage.IsErrNotFoundErr(err) {
 			rc.RespondWithNotFound()
 			return
 		}
@@ -253,7 +253,7 @@ func (r *CaRouter) generateJwt(ae *env.AppEnv, rc *response.RequestContext) {
 	ca, loadErr := ae.Managers.Ca.Read(id)
 
 	if loadErr != nil {
-		if boltz.IsErrNotFoundErr(loadErr) {
+		if storage.IsErrNotFoundErr(loadErr) {
 			rc.RespondWithNotFound()
 			return
 		}

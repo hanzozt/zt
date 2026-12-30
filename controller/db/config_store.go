@@ -22,9 +22,8 @@ import (
 
 	"github.com/hanzozt/foundation/v2/errorz"
 	"github.com/hanzozt/storage/ast"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/common/eid"
-	"go.etcd.io/bbolt"
 )
 
 const (
@@ -35,7 +34,7 @@ const (
 
 func newConfig(name string, configType string, data map[string]interface{}) *Config {
 	return &Config{
-		BaseExtEntity: boltz.BaseExtEntity{Id: eid.New()},
+		BaseExtEntity: storage.BaseExtEntity{Id: eid.New()},
 		Name:          name,
 		TypeId:        configType,
 		Data:          data,
@@ -43,7 +42,7 @@ func newConfig(name string, configType string, data map[string]interface{}) *Con
 }
 
 type Config struct {
-	boltz.BaseExtEntity
+	storage.BaseExtEntity
 	Name   string                 `json:"name"`
 	TypeId string                 `json:"type"`
 	Data   map[string]interface{} `json:"data"`
@@ -74,14 +73,14 @@ func newConfigsStore(stores *stores) *configStoreImpl {
 type configStoreImpl struct {
 	*baseStore[*Config]
 
-	indexName              boltz.ReadIndex
-	symbolType             boltz.EntitySymbol
-	symbolServices         boltz.EntitySetSymbol
-	symbolIdentityServices boltz.EntitySetSymbol
-	identityServicesLinks  *boltz.LinkedSetSymbol
+	indexName              storage.ReadIndex
+	symbolType             storage.EntitySymbol
+	symbolServices         storage.EntitySetSymbol
+	symbolIdentityServices storage.EntitySetSymbol
+	identityServicesLinks  *storage.LinkedSetSymbol
 }
 
-func (store *configStoreImpl) GetNameIndex() boltz.ReadIndex {
+func (store *configStoreImpl) GetNameIndex() storage.ReadIndex {
 	return store.indexName
 }
 
@@ -92,7 +91,7 @@ func (store *configStoreImpl) initializeLocal() {
 	store.AddMapSymbol(FieldConfigData, ast.NodeTypeAnyType, FieldConfigData)
 	store.symbolServices = store.AddFkSetSymbol(EntityTypeServices, store.stores.edgeService)
 	store.symbolIdentityServices = store.AddSetSymbol(FieldConfigIdentityService, ast.NodeTypeOther)
-	store.identityServicesLinks = &boltz.LinkedSetSymbol{EntitySymbol: store.symbolIdentityServices}
+	store.identityServicesLinks = &storage.LinkedSetSymbol{EntitySymbol: store.symbolIdentityServices}
 }
 
 func (store *configStoreImpl) initializeLinked() {
@@ -104,14 +103,14 @@ func (store *configStoreImpl) NewEntity() *Config {
 	return &Config{}
 }
 
-func (store *configStoreImpl) FillEntity(entity *Config, bucket *boltz.TypedBucket) {
+func (store *configStoreImpl) FillEntity(entity *Config, bucket *storage.TypedBucket) {
 	entity.LoadBaseValues(bucket)
 	entity.Name = bucket.GetStringOrError(FieldName)
 	entity.TypeId = bucket.GetStringOrError(FieldConfigType)
 	entity.Data = bucket.GetMap(FieldConfigData)
 }
 
-func (store *configStoreImpl) PersistEntity(entity *Config, ctx *boltz.PersistContext) {
+func (store *configStoreImpl) PersistEntity(entity *Config, ctx *storage.PersistContext) {
 	entity.SetBaseValues(ctx)
 	ctx.SetString(FieldName, entity.Name)
 	ctx.SetString(FieldConfigType, entity.TypeId)
@@ -122,14 +121,14 @@ func (store *configStoreImpl) PersistEntity(entity *Config, ctx *boltz.PersistCo
 	}
 }
 
-func (store *configStoreImpl) Update(ctx boltz.MutateContext, entity *Config, checker boltz.FieldChecker) error {
+func (store *configStoreImpl) Update(ctx storage.MutateContext, entity *Config, checker storage.FieldChecker) error {
 	if err := store.createServiceChangeEvents(ctx.Tx(), entity.GetId()); err != nil {
 		return err
 	}
 	return store.baseStore.Update(ctx, entity, checker)
 }
 
-func (store *configStoreImpl) DeleteById(ctx boltz.MutateContext, id string) error {
+func (store *configStoreImpl) DeleteById(ctx storage.MutateContext, id string) error {
 	if err := store.createServiceChangeEvents(ctx.Tx(), id); err != nil {
 		return err
 	}
@@ -148,8 +147,8 @@ func (store *configStoreImpl) DeleteById(ctx boltz.MutateContext, id string) err
 		}
 	}
 
-	err := store.symbolIdentityServices.Map(ctx.Tx(), []byte(id), func(mapCtx *boltz.MapContext) {
-		keys, err := boltz.DecodeStringSlice(mapCtx.Value())
+	err := store.symbolIdentityServices.Map(ctx.Tx(), []byte(id), func(mapCtx *storage.MapContext) {
+		keys, err := storage.DecodeStringSlice(mapCtx.Value())
 		if err != nil {
 			mapCtx.SetError(err)
 			return
@@ -166,11 +165,11 @@ func (store *configStoreImpl) DeleteById(ctx boltz.MutateContext, id string) err
 	return store.baseStore.DeleteById(ctx, id)
 }
 
-func (store *configStoreImpl) createServiceChangeEvents(tx *bbolt.Tx, configId string) error {
+func (store *configStoreImpl) createServiceChangeEvents(tx storage.Tx, configId string) error {
 	eh := &serviceEventHandler{}
 
 	id := []byte(configId)
-	err := store.symbolServices.Map(tx, id, func(ctx *boltz.MapContext) {
+	err := store.symbolServices.Map(tx, id, func(ctx *storage.MapContext) {
 		eh.addServiceUpdatedEvent(store.stores, tx, ctx.Value())
 	})
 
@@ -178,8 +177,8 @@ func (store *configStoreImpl) createServiceChangeEvents(tx *bbolt.Tx, configId s
 		return err
 	}
 
-	return store.symbolIdentityServices.Map(tx, id, func(mapCtx *boltz.MapContext) {
-		keys, err := boltz.DecodeStringSlice(mapCtx.Value())
+	return store.symbolIdentityServices.Map(tx, id, func(mapCtx *storage.MapContext) {
+		keys, err := storage.DecodeStringSlice(mapCtx.Value())
 		if err != nil {
 			mapCtx.SetError(err)
 			return

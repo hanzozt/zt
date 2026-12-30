@@ -21,7 +21,7 @@ import (
 
 	"github.com/hanzozt/foundation/v2/errorz"
 	"github.com/hanzozt/storage/ast"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/michaelquigley/pfxlog"
 )
 
@@ -54,9 +54,9 @@ func (qo *PublicQueryOptions) getFullQuery(symbolTypes ast.SymbolTypes) (ast.Que
 		return nil, errorz.NewInvalidFilter(err)
 	}
 
-	store, isStore := symbolTypes.(boltz.Store)
+	store, isStore := symbolTypes.(storage.Store)
 	if isStore {
-		if err = boltz.ValidateSymbolsArePublic(query, store); err != nil {
+		if err = storage.ValidateSymbolsArePublic(query, store); err != nil {
 			return nil, errorz.NewInvalidFilter(err)
 		}
 	}
@@ -88,7 +88,7 @@ func (qo *PublicQueryOptions) getFullQuery(symbolTypes ast.SymbolTypes) (ast.Que
 		}
 
 		if isStore {
-			if err = boltz.ValidateSymbolsArePublic(sortQuery, store); err != nil {
+			if err = storage.ValidateSymbolsArePublic(sortQuery, store); err != nil {
 				return nil, errorz.NewInvalidSort(err)
 			}
 		}

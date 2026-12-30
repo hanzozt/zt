@@ -34,7 +34,7 @@ import (
 	"github.com/hanzozt/foundation/v2/stringz"
 	"github.com/hanzozt/identity"
 	"github.com/hanzozt/storage/ast"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/common"
 	"github.com/hanzozt/zt/v2/common/build"
 	"github.com/hanzozt/zt/v2/common/pb/edge_ctrl_pb"
@@ -47,7 +47,6 @@ import (
 	"github.com/michaelquigley/pfxlog"
 	cmap "github.com/orcaman/concurrent-map/v2"
 	"github.com/pkg/errors"
-	"go.etcd.io/bbolt"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
@@ -114,12 +113,12 @@ type InstantStrategy struct {
 	changeSets    map[uint64]*edge_ctrl_pb.DataState_ChangeSet
 }
 
-func (strategy *InstantStrategy) ContextIndex(ctx boltz.MutateContext) *uint64 {
+func (strategy *InstantStrategy) ContextIndex(ctx storage.MutateContext) *uint64 {
 	return strategy.indexProvider.ContextIndex(ctx)
 }
 
 // NextIndex provides an index for the supplied MutateContext.
-func (strategy *InstantStrategy) NextIndex(ctx boltz.MutateContext) (uint64, error) {
+func (strategy *InstantStrategy) NextIndex(ctx storage.MutateContext) (uint64, error) {
 	return strategy.indexProvider.NextIndex(ctx)
 }
 
@@ -296,7 +295,7 @@ func (strategy *InstantStrategy) Start() {
 		pfxlog.Logger().WithError(err).Fatal("could not build initial data model for router synchronization")
 	}
 
-	strategy.ae.GetHostController().GetDb().SetContextDecorator(func(ctx boltz.MutateContext) {
+	strategy.ae.GetHostController().GetDb().SetContextDecorator(func(ctx storage.MutateContext) {
 		ctx.UpdateContext(func(ctx context.Context) context.Context {
 			return context.WithValue(ctx, db.AppEnvKey, strategy.ae)
 		})
@@ -714,7 +713,7 @@ func (strategy *InstantStrategy) synchronize(rtx *RouterSender) {
 	logger.Info("started synchronizing edge router")
 
 	chunkSize := 100
-	err := strategy.ae.GetDb().View(func(tx *bbolt.Tx) error {
+	err := strategy.ae.GetDb().View(func(tx storage.Tx) error {
 		var apiSessions []*edge_ctrl_pb.ApiSession
 
 		state := &InstantSyncState{
@@ -850,7 +849,7 @@ type InstantSyncState struct {
 	Sequence int    `json:"sequence"` //increasing id from 0 per id for the
 }
 
-func (strategy *InstantStrategy) BuildServicePolicies(tx *bbolt.Tx, rdm *common.RouterDataModelSender) error {
+func (strategy *InstantStrategy) BuildServicePolicies(tx storage.Tx, rdm *common.RouterDataModelSender) error {
 	for cursor := strategy.ae.GetStores().ServicePolicy.IterateIds(tx, ast.BoolNodeTrue); cursor.IsValid(); cursor.Next() {
 		currentBytes := cursor.Current()
 		currentId := string(currentBytes)
@@ -901,7 +900,7 @@ func (strategy *InstantStrategy) BuildServicePolicies(tx *bbolt.Tx, rdm *common.
 	return nil
 }
 
-func (strategy *InstantStrategy) BuildPublicKeys(tx *bbolt.Tx, rdm *common.RouterDataModelSender) error {
+func (strategy *InstantStrategy) BuildPublicKeys(tx storage.Tx, rdm *common.RouterDataModelSender) error {
 	serverTls := strategy.ae.HostController.Identity().ServerCert()
 
 	newModel := &edge_ctrl_pb.DataState_Event_PublicKey{PublicKey: newPublicKey(serverTls[0].Certificate[0], edge_ctrl_pb.DataState_PublicKey_X509CertDer, []edge_ctrl_pb.DataState_PublicKey_Usage{edge_ctrl_pb.DataState_PublicKey_JWTValidation, edge_ctrl_pb.DataState_PublicKey_ClientX509CertValidation})}
@@ -980,7 +979,7 @@ func (strategy *InstantStrategy) BuildPublicKeys(tx *bbolt.Tx, rdm *common.Route
 }
 
 func (strategy *InstantStrategy) BuildAll(rdm *common.RouterDataModelSender) error {
-	err := strategy.ae.GetDb().View(func(tx *bbolt.Tx) error {
+	err := strategy.ae.GetDb().View(func(tx storage.Tx) error {
 		index := strategy.indexProvider.CurrentIndex()
 		if err := strategy.BuildConfigTypes(index, tx, rdm); err != nil {
 			return err
@@ -1018,7 +1017,7 @@ func (strategy *InstantStrategy) BuildAll(rdm *common.RouterDataModelSender) err
 	return err
 }
 
-func (strategy *InstantStrategy) BuildConfigTypes(index uint64, tx *bbolt.Tx, rdm *common.RouterDataModelSender) error {
+func (strategy *InstantStrategy) BuildConfigTypes(index uint64, tx storage.Tx, rdm *common.RouterDataModelSender) error {
 	for cursor := strategy.ae.GetStores().ConfigType.IterateIds(tx, ast.BoolNodeTrue); cursor.IsValid(); cursor.Next() {
 		currentBytes := cursor.Current()
 		currentId := string(currentBytes)
@@ -1040,7 +1039,7 @@ func (strategy *InstantStrategy) BuildConfigTypes(index uint64, tx *bbolt.Tx, rd
 	return nil
 }
 
-func (strategy *InstantStrategy) ValidateConfigTypes(tx *bbolt.Tx, rdm *common.RouterDataModelSender) []error {
+func (strategy *InstantStrategy) ValidateConfigTypes(tx storage.Tx, rdm *common.RouterDataModelSender) []error {
 	return ValidateType(tx, strategy.ae.GetStores().ConfigType, rdm.ConfigTypes, func(t *db.ConfigType, v *edge_ctrl_pb.DataState_ConfigType) []error {
 		var result []error
 		result = diffVals("config type", t.Id, "name", t.Name, v.Name, result)
@@ -1048,7 +1047,7 @@ func (strategy *InstantStrategy) ValidateConfigTypes(tx *bbolt.Tx, rdm *common.R
 	})
 }
 
-func (strategy *InstantStrategy) ValidateConfigs(tx *bbolt.Tx, rdm *common.RouterDataModelSender) []error {
+func (strategy *InstantStrategy) ValidateConfigs(tx storage.Tx, rdm *common.RouterDataModelSender) []error {
 	return ValidateType(tx, strategy.ae.GetStores().Config, rdm.Configs, func(t *db.Config, v *edge_ctrl_pb.DataState_Config) []error {
 		var result []error
 		result = diffVals("config", t.Id, "name", t.Name, v.Name, result)
@@ -1063,7 +1062,7 @@ func (strategy *InstantStrategy) ValidateConfigs(tx *bbolt.Tx, rdm *common.Route
 	})
 }
 
-func (strategy *InstantStrategy) ValidateIdentities(tx *bbolt.Tx, rdm *common.RouterDataModelSender) []error {
+func (strategy *InstantStrategy) ValidateIdentities(tx storage.Tx, rdm *common.RouterDataModelSender) []error {
 	return ValidateType(tx, strategy.ae.GetStores().Identity, rdm.Identities, func(t *db.Identity, v *common.SenderIdentity) []error {
 		var result []error
 
@@ -1091,7 +1090,7 @@ func (strategy *InstantStrategy) ValidateIdentities(tx *bbolt.Tx, rdm *common.Ro
 	})
 }
 
-func (strategy *InstantStrategy) ValidateServices(tx *bbolt.Tx, rdm *common.RouterDataModelSender) []error {
+func (strategy *InstantStrategy) ValidateServices(tx storage.Tx, rdm *common.RouterDataModelSender) []error {
 	return ValidateType(tx, strategy.ae.GetStores().EdgeService, rdm.Services, func(t *db.EdgeService, v *edge_ctrl_pb.DataState_Service) []error {
 		var result []error
 		result = diffVals("service", t.Id, "name", t.Name, v.Name, result)
@@ -1101,7 +1100,7 @@ func (strategy *InstantStrategy) ValidateServices(tx *bbolt.Tx, rdm *common.Rout
 	})
 }
 
-func (strategy *InstantStrategy) ValidatePostureChecks(tx *bbolt.Tx, rdm *common.RouterDataModelSender) []error {
+func (strategy *InstantStrategy) ValidatePostureChecks(tx storage.Tx, rdm *common.RouterDataModelSender) []error {
 	return ValidateType(tx, strategy.ae.GetStores().PostureCheck, rdm.PostureChecks, func(t *db.PostureCheck, v *edge_ctrl_pb.DataState_PostureCheck) []error {
 		var result []error
 		result = diffVals("posture check", t.Id, "name", t.Name, v.Name, result)
@@ -1176,7 +1175,7 @@ func (strategy *InstantStrategy) ValidatePostureChecks(tx *bbolt.Tx, rdm *common
 	})
 }
 
-func (strategy *InstantStrategy) ValidateServicePolicies(tx *bbolt.Tx, rdm *common.RouterDataModelSender) []error {
+func (strategy *InstantStrategy) ValidateServicePolicies(tx storage.Tx, rdm *common.RouterDataModelSender) []error {
 	return ValidateType(tx, strategy.ae.GetStores().ServicePolicy, rdm.ServicePolicies, func(t *db.ServicePolicy, v *common.SenderServicePolicy) []error {
 		var result []error
 
@@ -1249,7 +1248,7 @@ func diffSets(entityType, id, field string, a, b map[string]struct{}, result []e
 	return result
 }
 
-func ValidateType[T boltz.ExtEntity, V any](tx *bbolt.Tx, store db.Store[T], m cmap.ConcurrentMap[string, V], checkF func(T, V) []error) []error {
+func ValidateType[T storage.ExtEntity, V any](tx storage.Tx, store db.Store[T], m cmap.ConcurrentMap[string, V], checkF func(T, V) []error) []error {
 	var result []error
 	entities := common.CloneMap(m)
 	for cursor := store.IterateIds(tx, ast.BoolNodeTrue); cursor.IsValid(); cursor.Next() {
@@ -1275,7 +1274,7 @@ func ValidateType[T boltz.ExtEntity, V any](tx *bbolt.Tx, store db.Store[T], m c
 	return result
 }
 
-func (strategy *InstantStrategy) BuildConfigs(index uint64, tx *bbolt.Tx, rdm *common.RouterDataModelSender) error {
+func (strategy *InstantStrategy) BuildConfigs(index uint64, tx storage.Tx, rdm *common.RouterDataModelSender) error {
 	for cursor := strategy.ae.GetStores().Config.IterateIds(tx, ast.BoolNodeTrue); cursor.IsValid(); cursor.Next() {
 		currentBytes := cursor.Current()
 		currentId := string(currentBytes)
@@ -1297,7 +1296,7 @@ func (strategy *InstantStrategy) BuildConfigs(index uint64, tx *bbolt.Tx, rdm *c
 	return nil
 }
 
-func (strategy *InstantStrategy) BuildIdentities(index uint64, tx *bbolt.Tx, rdm *common.RouterDataModelSender) error {
+func (strategy *InstantStrategy) BuildIdentities(index uint64, tx storage.Tx, rdm *common.RouterDataModelSender) error {
 	for cursor := strategy.ae.GetStores().Identity.IterateIds(tx, ast.BoolNodeTrue); cursor.IsValid(); cursor.Next() {
 		currentBytes := cursor.Current()
 		currentId := string(currentBytes)
@@ -1320,7 +1319,7 @@ func (strategy *InstantStrategy) BuildIdentities(index uint64, tx *bbolt.Tx, rdm
 	return nil
 }
 
-func (strategy *InstantStrategy) BuildServices(index uint64, tx *bbolt.Tx, rdm *common.RouterDataModelSender) error {
+func (strategy *InstantStrategy) BuildServices(index uint64, tx storage.Tx, rdm *common.RouterDataModelSender) error {
 	for cursor := strategy.ae.GetStores().EdgeService.IterateIds(tx, ast.BoolNodeTrue); cursor.IsValid(); cursor.Next() {
 		currentBytes := cursor.Current()
 		currentId := string(currentBytes)
@@ -1342,7 +1341,7 @@ func (strategy *InstantStrategy) BuildServices(index uint64, tx *bbolt.Tx, rdm *
 	return nil
 }
 
-func (strategy *InstantStrategy) BuildPostureChecks(index uint64, tx *bbolt.Tx, rdm *common.RouterDataModelSender) error {
+func (strategy *InstantStrategy) BuildPostureChecks(index uint64, tx storage.Tx, rdm *common.RouterDataModelSender) error {
 	for cursor := strategy.ae.GetStores().PostureCheck.IterateIds(tx, ast.BoolNodeTrue); cursor.IsValid(); cursor.Next() {
 		currentBytes := cursor.Current()
 		currentId := string(currentBytes)
@@ -1373,7 +1372,7 @@ func (strategy *InstantStrategy) Validate() []error {
 
 func (strategy *InstantStrategy) ValidateAll(rdm *common.RouterDataModelSender) []error {
 	var result []error
-	err := strategy.ae.GetDb().View(func(tx *bbolt.Tx) error {
+	err := strategy.ae.GetDb().View(func(tx storage.Tx) error {
 		if errs := strategy.ValidateConfigTypes(tx, rdm); len(errs) > 0 {
 			result = append(result, errs...)
 		}
@@ -1410,7 +1409,7 @@ func (strategy *InstantStrategy) ValidateAll(rdm *common.RouterDataModelSender) 
 	return result
 }
 
-func newIdentityById(tx *bbolt.Tx, ae *env.AppEnv, id string) (*edge_ctrl_pb.DataState_Identity, error) {
+func newIdentityById(tx storage.Tx, ae *env.AppEnv, id string) (*edge_ctrl_pb.DataState_Identity, error) {
 	identityModel, err := ae.GetStores().Identity.LoadById(tx, id)
 
 	if err != nil {
@@ -1481,7 +1480,7 @@ func newServicePolicy(storeModel *db.ServicePolicy) *edge_ctrl_pb.DataState_Serv
 	return servicePolicy
 }
 
-func newConfigTypeById(tx *bbolt.Tx, ae *env.AppEnv, id string) (*edge_ctrl_pb.DataState_ConfigType, error) {
+func newConfigTypeById(tx storage.Tx, ae *env.AppEnv, id string) (*edge_ctrl_pb.DataState_ConfigType, error) {
 	storeModel, err := ae.GetStores().ConfigType.LoadById(tx, id)
 
 	if err != nil {
@@ -1498,7 +1497,7 @@ func newConfigType(storeModel *db.ConfigType) *edge_ctrl_pb.DataState_ConfigType
 	}
 }
 
-func newConfigById(tx *bbolt.Tx, ae *env.AppEnv, id string) (*edge_ctrl_pb.DataState_Config, error) {
+func newConfigById(tx storage.Tx, ae *env.AppEnv, id string) (*edge_ctrl_pb.DataState_Config, error) {
 	storeModel, err := ae.GetStores().Config.LoadById(tx, id)
 
 	if err != nil {
@@ -1522,7 +1521,7 @@ func newConfig(entity *db.Config) (*edge_ctrl_pb.DataState_Config, error) {
 	}, nil
 }
 
-func newServiceById(tx *bbolt.Tx, ae *env.AppEnv, id string) (*edge_ctrl_pb.DataState_Service, error) {
+func newServiceById(tx storage.Tx, ae *env.AppEnv, id string) (*edge_ctrl_pb.DataState_Service, error) {
 	storeModel, err := ae.GetStores().EdgeService.LoadById(tx, id)
 
 	if err != nil {
@@ -1550,7 +1549,7 @@ func newPublicKey(data []byte, format edge_ctrl_pb.DataState_PublicKey_Format, u
 	}
 }
 
-func newPostureCheckById(tx *bbolt.Tx, ae *env.AppEnv, id string) (*edge_ctrl_pb.DataState_PostureCheck, error) {
+func newPostureCheckById(tx storage.Tx, ae *env.AppEnv, id string) (*edge_ctrl_pb.DataState_PostureCheck, error) {
 	postureModel, err := ae.GetStores().PostureCheck.LoadById(tx, id)
 
 	if err != nil {
@@ -1864,7 +1863,7 @@ func (strategy *InstantStrategy) handleRevocation(index uint64, action edge_ctrl
 	})
 }
 
-func (strategy *InstantStrategy) HandleServicePolicyChange(ctx boltz.MutateContext, policyChange *edge_ctrl_pb.DataState_ServicePolicyChange) {
+func (strategy *InstantStrategy) HandleServicePolicyChange(ctx storage.MutateContext, policyChange *edge_ctrl_pb.DataState_ServicePolicyChange) {
 	index, err := strategy.indexProvider.NextIndex(ctx)
 
 	if err != nil {
@@ -1893,7 +1892,7 @@ func (strategy *InstantStrategy) addToChangeSet(index uint64, event *edge_ctrl_p
 	changeSet.Changes = append(changeSet.Changes, event)
 }
 
-func (strategy *InstantStrategy) completeChangeSet(ctx boltz.MutateContext) {
+func (strategy *InstantStrategy) completeChangeSet(ctx storage.MutateContext) {
 	strategy.changeSetLock.Lock()
 	defer strategy.changeSetLock.Unlock()
 
@@ -1949,12 +1948,12 @@ func (strategy *InstantStrategy) inspect(val string) (bool, *string, error) {
 
 type IndexProvider interface {
 	// NextIndex provides an index for the supplied MutateContext.
-	NextIndex(ctx boltz.MutateContext) (uint64, error)
+	NextIndex(ctx storage.MutateContext) (uint64, error)
 
 	// CurrentIndex provides the current index
 	CurrentIndex() uint64
 
-	ContextIndex(ctx boltz.MutateContext) *uint64
+	ContextIndex(ctx storage.MutateContext) *uint64
 }
 
 type nonHahIndexKeyType string
@@ -1972,8 +1971,8 @@ func (p *NonHaIndexProvider) load() {
 	p.lock.Lock()
 	defer p.lock.Unlock()
 
-	ctx := boltz.NewMutateContext(context.Background())
-	err := p.ae.GetDb().Update(ctx, func(ctx boltz.MutateContext) error {
+	ctx := storage.NewMutateContext(context.Background())
+	err := p.ae.GetDb().Update(ctx, func(ctx storage.MutateContext) error {
 		zdb, err := ctx.Tx().CreateBucketIfNotExists([]byte(ZdbKey))
 
 		if err != nil {
@@ -1999,7 +1998,7 @@ func (p *NonHaIndexProvider) load() {
 	}
 }
 
-func (p *NonHaIndexProvider) NextIndex(ctx boltz.MutateContext) (uint64, error) {
+func (p *NonHaIndexProvider) NextIndex(ctx storage.MutateContext) (uint64, error) {
 	p.lock.Lock()
 	defer p.lock.Unlock()
 
@@ -2007,8 +2006,8 @@ func (p *NonHaIndexProvider) NextIndex(ctx boltz.MutateContext) (uint64, error) 
 		return val.(uint64), nil
 	}
 
-	updateCtx := boltz.NewMutateContext(context.Background())
-	err := p.ae.GetDb().Update(updateCtx, func(updateCtx boltz.MutateContext) error {
+	updateCtx := storage.NewMutateContext(context.Background())
+	err := p.ae.GetDb().Update(updateCtx, func(updateCtx storage.MutateContext) error {
 		zdb := updateCtx.Tx().Bucket([]byte(ZdbKey))
 
 		newIndex := p.index + 1
@@ -2043,7 +2042,7 @@ func (p *NonHaIndexProvider) CurrentIndex() uint64 {
 	return p.index
 }
 
-func (p *NonHaIndexProvider) ContextIndex(ctx boltz.MutateContext) *uint64 {
+func (p *NonHaIndexProvider) ContextIndex(ctx storage.MutateContext) *uint64 {
 	if val := ctx.Context().Value(nonHaIndexKey); val != nil {
 		result, ok := val.(uint64)
 		if ok {
@@ -2058,7 +2057,7 @@ type RaftIndexProvider struct {
 	lock  sync.Mutex
 }
 
-func (p *RaftIndexProvider) NextIndex(ctx boltz.MutateContext) (uint64, error) {
+func (p *RaftIndexProvider) NextIndex(ctx storage.MutateContext) (uint64, error) {
 	p.lock.Lock()
 	defer p.lock.Unlock()
 
@@ -2078,7 +2077,7 @@ func (p *RaftIndexProvider) CurrentIndex() uint64 {
 	return p.index
 }
 
-func (p *RaftIndexProvider) ContextIndex(ctx boltz.MutateContext) *uint64 {
+func (p *RaftIndexProvider) ContextIndex(ctx storage.MutateContext) *uint64 {
 	changeCtx := change.FromContext(ctx.Context())
 	if changeCtx != nil {
 		return &changeCtx.RaftIndex
@@ -2090,7 +2089,7 @@ func (p *RaftIndexProvider) ContextIndex(ctx boltz.MutateContext) *uint64 {
 // entity and the index it was modified on. In non-HA scenarios, the index should be a locally tracked integer.
 // In HA scenarios, it should be the index from the event store. Constraint events are used as they provide
 // access to the HA raft index.
-type constraintToIndexedEvents[E boltz.Entity] struct {
+type constraintToIndexedEvents[E storage.Entity] struct {
 	indexProvider IndexProvider
 
 	createHandler func(uint64, E)
@@ -2099,13 +2098,13 @@ type constraintToIndexedEvents[E boltz.Entity] struct {
 }
 
 // ProcessPreCommit is a pass through to satisfy interface requirements.
-func (h *constraintToIndexedEvents[E]) ProcessPreCommit(_ *boltz.EntityChangeState[E]) error {
+func (h *constraintToIndexedEvents[E]) ProcessPreCommit(_ *storage.EntityChangeState[E]) error {
 	return nil
 }
 
-func (h *constraintToIndexedEvents[E]) ProcessPostCommit(state *boltz.EntityChangeState[E]) {
+func (h *constraintToIndexedEvents[E]) ProcessPostCommit(state *storage.EntityChangeState[E]) {
 	switch state.ChangeType {
-	case boltz.EntityCreated:
+	case storage.EntityCreated:
 		if h.createHandler != nil {
 			index, err := h.indexProvider.NextIndex(state.Ctx)
 
@@ -2116,7 +2115,7 @@ func (h *constraintToIndexedEvents[E]) ProcessPostCommit(state *boltz.EntityChan
 
 			h.createHandler(index, state.FinalState)
 		}
-	case boltz.EntityUpdated:
+	case storage.EntityUpdated:
 		if h.updateHandler != nil {
 			index, err := h.indexProvider.NextIndex(state.Ctx)
 
@@ -2127,7 +2126,7 @@ func (h *constraintToIndexedEvents[E]) ProcessPostCommit(state *boltz.EntityChan
 
 			h.updateHandler(index, state.FinalState)
 		}
-	case boltz.EntityDeleted:
+	case storage.EntityDeleted:
 		if h.deleteHandler != nil {
 			index, err := h.indexProvider.NextIndex(state.Ctx)
 

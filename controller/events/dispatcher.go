@@ -21,7 +21,7 @@ import (
 	"io"
 	"strings"
 
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/controller/db"
 	"github.com/hanzozt/zt/v2/controller/event"
 
@@ -153,7 +153,7 @@ func (self *Dispatcher) InitializeEdgeEvents(stores *db.Stores) {
 	self.initSessionEvents(self.stores)
 	self.initEntityEvents()
 
-	fabricStores := map[boltz.Store]struct{}{}
+	fabricStores := map[storage.Store]struct{}{}
 
 	for _, store := range self.network.GetStores().GetStoreList() {
 		fabricStores[store] = struct{}{}

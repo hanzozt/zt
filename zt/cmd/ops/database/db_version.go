@@ -23,7 +23,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/controller/db"
 	"github.com/spf13/cobra"
 )
@@ -53,7 +53,7 @@ func getEdgeDbVersion(dbPath string) (int, error) {
 	}
 	defer func() { _ = boltDb.Close() }()
 
-	mm := boltz.NewMigratorManager(boltDb)
+	mm := storage.NewMigratorManager(boltDb)
 	version, err := mm.GetComponentVersion("edge")
 	if err != nil {
 		return 0, fmt.Errorf("failed to read current version: %w", err)
@@ -109,8 +109,8 @@ func runSetDbVersion(_ *cobra.Command, args []string) error {
 	}
 	defer func() { _ = boltDb.Close() }()
 
-	err = boltDb.Update(nil, func(ctx boltz.MutateContext) error {
-		versionsBucket := boltz.GetOrCreatePath(ctx.Tx(), db.RootBucket, "versions")
+	err = boltDb.Update(nil, func(ctx storage.MutateContext) error {
+		versionsBucket := storage.GetOrCreatePath(ctx.Tx(), db.RootBucket, "versions")
 		if versionsBucket.HasError() {
 			return versionsBucket.GetError()
 		}

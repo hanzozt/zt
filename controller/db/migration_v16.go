@@ -4,11 +4,11 @@ import (
 	"fmt"
 
 	"github.com/hanzozt/storage/ast"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/michaelquigley/pfxlog"
 )
 
-func (m *Migrations) removeOrphanedOttCaEnrollments(step *boltz.MigrationStep) {
+func (m *Migrations) removeOrphanedOttCaEnrollments(step *storage.MigrationStep) {
 	var enrollmentsToDelete []string
 
 	for cursor := m.stores.Enrollment.IterateIds(step.Ctx.Tx(), ast.BoolNodeTrue); cursor.IsValid(); cursor.Next() {
@@ -25,7 +25,7 @@ func (m *Migrations) removeOrphanedOttCaEnrollments(step *boltz.MigrationStep) {
 		if enrollment.CaId != nil && *enrollment.CaId != "" {
 			_, err := m.stores.Ca.LoadById(step.Ctx.Tx(), *enrollment.CaId)
 
-			if err != nil && boltz.IsErrNotFoundErr(err) {
+			if err != nil && storage.IsErrNotFoundErr(err) {
 				enrollmentsToDelete = append(enrollmentsToDelete, currentEnrollmentId)
 			}
 		}

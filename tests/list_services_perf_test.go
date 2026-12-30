@@ -3,6 +3,7 @@
 package tests
 
 import (
+	"github.com/hanzozt/storage"
 	"encoding/json"
 	"fmt"
 	"net/url"
@@ -15,7 +16,6 @@ import (
 	"github.com/hanzozt/metrics"
 	"github.com/hanzozt/zt/v2/controller/db"
 	"github.com/hanzozt/zt/v2/controller/model"
-	"go.etcd.io/bbolt"
 )
 
 func TestServicePerf(t *testing.T) {
@@ -82,7 +82,7 @@ func Test_ExportIdentityServicePostureChecks(t *testing.T) {
 	outputFile, err := os.Create("/home/plorenz/tmp/posture-checks.json")
 	ctx.Req.NoError(err)
 
-	err = identityManager.GetDb().View(func(tx *bbolt.Tx) error {
+	err = identityManager.GetDb().View(func(tx storage.Tx) error {
 		identityIds, _, err := stores.Identity.QueryIds(tx, "limit none")
 		if err != nil {
 			return err

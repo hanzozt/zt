@@ -19,10 +19,9 @@ package model
 import (
 	"time"
 
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/controller/db"
 	"github.com/hanzozt/zt/v2/controller/models"
-	"go.etcd.io/bbolt"
 )
 
 type Service struct {
@@ -37,20 +36,20 @@ func (entity *Service) GetName() string {
 	return entity.Name
 }
 
-func (entity *Service) toBoltEntityForUpdate(tx *bbolt.Tx, env Env, _ boltz.FieldChecker) (*db.Service, error) {
+func (entity *Service) toBoltEntityForUpdate(tx storage.Tx, env Env, _ storage.FieldChecker) (*db.Service, error) {
 	return entity.toBoltEntityForCreate(tx, env)
 }
 
-func (entity *Service) toBoltEntityForCreate(*bbolt.Tx, Env) (*db.Service, error) {
+func (entity *Service) toBoltEntityForCreate(storage.Tx, Env) (*db.Service, error) {
 	return &db.Service{
-		BaseExtEntity:      *boltz.NewExtEntity(entity.Id, entity.Tags),
+		BaseExtEntity:      *storage.NewExtEntity(entity.Id, entity.Tags),
 		Name:               entity.Name,
 		MaxIdleTime:        entity.MaxIdleTime,
 		TerminatorStrategy: entity.TerminatorStrategy,
 	}, nil
 }
 
-func (entity *Service) fillFrom(env Env, tx *bbolt.Tx, boltService *db.Service) error {
+func (entity *Service) fillFrom(env Env, tx storage.Tx, boltService *db.Service) error {
 	entity.Name = boltService.Name
 	entity.MaxIdleTime = boltService.MaxIdleTime
 	entity.TerminatorStrategy = boltService.TerminatorStrategy

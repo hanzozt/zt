@@ -17,7 +17,7 @@
 package db
 
 import (
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/michaelquigley/pfxlog"
 )
 
@@ -52,7 +52,7 @@ func (entity *PostureCheckProcessMulti) GetTypeId() string {
 	return PostureCheckTypeProcessMulti
 }
 
-func (entity *PostureCheckProcessMulti) LoadValues(bucket *boltz.TypedBucket) {
+func (entity *PostureCheckProcessMulti) LoadValues(bucket *storage.TypedBucket) {
 	entity.Semantic = bucket.GetStringOrError(FieldSemantic)
 
 	processesBucket := bucket.GetBucket(FieldPostureCheckProcessMultiProcesses)
@@ -72,7 +72,7 @@ func (entity *PostureCheckProcessMulti) LoadValues(bucket *boltz.TypedBucket) {
 	}
 }
 
-func (entity *PostureCheckProcessMulti) SetValues(ctx *boltz.PersistContext, bucket *boltz.TypedBucket) {
+func (entity *PostureCheckProcessMulti) SetValues(ctx *storage.PersistContext, bucket *storage.TypedBucket) {
 	bucket.SetString(FieldSemantic, entity.Semantic, ctx.FieldChecker)
 
 	processesBucket := bucket.GetOrCreateBucket(FieldPostureCheckProcessMultiProcesses)

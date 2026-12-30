@@ -19,12 +19,12 @@ package fields
 import (
 	"strings"
 
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/pkg/errors"
 )
 
 type UpdatedFields interface {
-	boltz.FieldChecker
+	storage.FieldChecker
 	ToSlice() []string
 	AddField(field string) UpdatedFields
 	AddFields(fields ...string) UpdatedFields

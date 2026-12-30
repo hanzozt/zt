@@ -20,8 +20,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/storage/ast"
-	"github.com/hanzozt/storage/boltz"
 	"github.com/hanzozt/zt/v2/common/eid"
 	"github.com/hanzozt/zt/v2/common/redact"
 	"github.com/hanzozt/zt/v2/controller/change"
@@ -29,8 +29,7 @@ import (
 	"github.com/michaelquigley/pfxlog"
 	"github.com/pkg/errors"
 	log "github.com/sirupsen/logrus"
-	"go.etcd.io/bbolt"
-	bolterrors "go.etcd.io/bbolt/errors"
+	zapbucket "lux.network/zapdb/bucket"
 )
 
 const (
@@ -51,7 +50,7 @@ const (
 )
 
 type ApiSession struct {
-	boltz.BaseExtEntity
+	storage.BaseExtEntity
 	IdentityId              string    `json:"identityId"`
 	Token                   string    `json:"-"`
 	IPAddress               string    `json:"ipAddress"`
@@ -66,7 +65,7 @@ type ApiSession struct {
 
 func NewApiSession(identityId string) *ApiSession {
 	return &ApiSession{
-		BaseExtEntity: boltz.BaseExtEntity{Id: eid.New()},
+		BaseExtEntity: storage.BaseExtEntity{Id: eid.New()},
 		IdentityId:    identityId,
 		Token:         eid.New(),
 	}
@@ -80,9 +79,9 @@ var _ ApiSessionStore = (*apiSessionStoreImpl)(nil)
 
 type ApiSessionStore interface {
 	Store[*ApiSession]
-	LoadOneByToken(tx *bbolt.Tx, token string) (*ApiSession, error)
-	GetTokenIndex() boltz.ReadIndex
-	GetCachedSessionId(tx *bbolt.Tx, apiSessionId, sessionType, serviceId string) *string
+	LoadOneByToken(tx storage.Tx, token string) (*ApiSession, error)
+	GetTokenIndex() storage.ReadIndex
+	GetCachedSessionId(tx storage.Tx, apiSessionId, sessionType, serviceId string) *string
 	GetEventsEmitter() events.EventEmmiter
 }
 
@@ -100,17 +99,17 @@ func newApiSessionStore(stores *stores) *apiSessionStoreImpl {
 type apiSessionStoreImpl struct {
 	*baseStore[*ApiSession]
 
-	indexToken            boltz.ReadIndex
-	symbolIdentity        boltz.EntitySymbol
+	indexToken            storage.ReadIndex
+	symbolIdentity        storage.EntitySymbol
 	eventsEmitter         events.EventEmmiter
-	apiSessionCertsSymbol boltz.EntitySetSymbol
+	apiSessionCertsSymbol storage.EntitySetSymbol
 }
 
 func (store *apiSessionStoreImpl) NewEntity() *ApiSession {
 	return &ApiSession{}
 }
 
-func (store *apiSessionStoreImpl) FillEntity(entity *ApiSession, bucket *boltz.TypedBucket) {
+func (store *apiSessionStoreImpl) FillEntity(entity *ApiSession, bucket *storage.TypedBucket) {
 	entity.LoadBaseValues(bucket)
 	entity.IdentityId = bucket.GetStringOrError(FieldApiSessionIdentity)
 	entity.Token = bucket.GetStringOrError(FieldApiSessionToken)
@@ -128,7 +127,7 @@ func (store *apiSessionStoreImpl) FillEntity(entity *ApiSession, bucket *boltz.T
 	}
 }
 
-func (store *apiSessionStoreImpl) PersistEntity(entity *ApiSession, ctx *boltz.PersistContext) {
+func (store *apiSessionStoreImpl) PersistEntity(entity *ApiSession, ctx *storage.PersistContext) {
 	entity.SetBaseValues(ctx)
 	ctx.SetString(FieldApiSessionIdentity, entity.IdentityId)
 	ctx.SetString(FieldApiSessionToken, entity.Token)
@@ -146,14 +145,14 @@ func (store *apiSessionStoreImpl) GetEventsEmitter() events.EventEmmiter {
 	return store.eventsEmitter
 }
 
-func (store *apiSessionStoreImpl) onEventualDelete(db boltz.Db, name string, apiSessionId []byte) {
+func (store *apiSessionStoreImpl) onEventualDelete(db storage.Db, name string, apiSessionId []byte) {
 	idCollector := &sessionIdCollector{}
-	indexPath := []string{RootBucket, boltz.IndexesBucket, EntityTypeApiSessions, EntityTypeSessions}
+	indexPath := []string{RootBucket, storage.IndexesBucket, EntityTypeApiSessions, EntityTypeSessions}
 
-	err := db.View(func(tx *bbolt.Tx) error {
+	err := db.View(func(tx storage.Tx) error {
 		path := append(indexPath, string(apiSessionId))
-		if bucket := boltz.Path(tx, path...); bucket != nil {
-			boltz.Traverse(bucket.Bucket, "/"+strings.Join(path, "/"), idCollector)
+		if bucket := storage.Path(tx, path...); bucket != nil {
+			storage.Traverse(bucket.Bucket, "/"+strings.Join(path, "/"), idCollector)
 		}
 		return nil
 	})
@@ -172,16 +171,16 @@ func (store *apiSessionStoreImpl) onEventualDelete(db boltz.Db, name string, api
 	store.cleanupSessions(db, name, apiSessionId, idCollector.ids)
 }
 
-func (store *apiSessionStoreImpl) cleanupSessions(db boltz.Db, name string, apiSessionId []byte, sessionIds []string) {
+func (store *apiSessionStoreImpl) cleanupSessions(db storage.Db, name string, apiSessionId []byte, sessionIds []string) {
 	logger := pfxlog.Logger().WithField("eventName", name).
 		WithField("apiSessionId", string(apiSessionId))
 
 	changeContext := change.New().SetSourceType("events.emitter").SetChangeAuthorType(change.AuthorTypeController)
-	err := db.Update(changeContext.NewMutateContext(), func(ctx boltz.MutateContext) error {
-		indexPath := []string{RootBucket, boltz.IndexesBucket, EntityTypeApiSessions, EntityTypeSessions}
-		if bucket := boltz.Path(ctx.Tx(), indexPath...); bucket != nil {
+	err := db.Update(changeContext.NewMutateContext(), func(ctx storage.MutateContext) error {
+		indexPath := []string{RootBucket, storage.IndexesBucket, EntityTypeApiSessions, EntityTypeSessions}
+		if bucket := storage.Path(ctx.Tx(), indexPath...); bucket != nil {
 			if err := bucket.DeleteBucket(apiSessionId); err != nil {
-				if !errors.Is(err, bolterrors.ErrBucketNotFound) {
+				if !errors.Is(err, zapbucket.ErrBucketNotFound) {
 					logger.WithError(err).
 						Error("error deleting for api session index associated to an api session during onEventualDelete")
 				}
@@ -190,7 +189,7 @@ func (store *apiSessionStoreImpl) cleanupSessions(db boltz.Db, name string, apiS
 
 		for _, id := range sessionIds {
 			if err := store.stores.session.DeleteById(ctx, id); err != nil {
-				if !boltz.IsErrNotFoundErr(err) {
+				if !storage.IsErrNotFoundErr(err) {
 					logger.WithError(err).WithField("sessionId", id).
 						Error("error deleting for session associated to an api session during onEventualDelete")
 				}
@@ -205,7 +204,7 @@ func (store *apiSessionStoreImpl) cleanupSessions(db boltz.Db, name string, apiS
 	}
 }
 
-func (store *apiSessionStoreImpl) Create(ctx boltz.MutateContext, entity *ApiSession) error {
+func (store *apiSessionStoreImpl) Create(ctx storage.MutateContext, entity *ApiSession) error {
 	err := store.baseStore.Create(ctx, entity)
 
 	if err == nil {
@@ -219,7 +218,7 @@ func (store *apiSessionStoreImpl) Create(ctx boltz.MutateContext, entity *ApiSes
 
 	return err
 }
-func (store *apiSessionStoreImpl) Update(ctx boltz.MutateContext, entity *ApiSession, checker boltz.FieldChecker) error {
+func (store *apiSessionStoreImpl) Update(ctx storage.MutateContext, entity *ApiSession, checker storage.FieldChecker) error {
 	err := store.baseStore.Update(ctx, entity, checker)
 
 	if err == nil {
@@ -233,18 +232,18 @@ func (store *apiSessionStoreImpl) Update(ctx boltz.MutateContext, entity *ApiSes
 	return err
 }
 
-func (store *apiSessionStoreImpl) ProcessPreCommit(state *boltz.EntityChangeState[*ApiSession]) error {
-	if state.ChangeType == boltz.EntityDeleted {
+func (store *apiSessionStoreImpl) ProcessPreCommit(state *storage.EntityChangeState[*ApiSession]) error {
+	if state.ChangeType == storage.EntityDeleted {
 		return store.handleDeleteCleanup(state.Ctx, state.EntityId)
 	}
 	return nil
 }
 
-func (store *apiSessionStoreImpl) ProcessPostCommit(_ *boltz.EntityChangeState[*ApiSession]) {
+func (store *apiSessionStoreImpl) ProcessPostCommit(_ *storage.EntityChangeState[*ApiSession]) {
 	/* does nothing */
 }
 
-func (store *apiSessionStoreImpl) handleDeleteCleanup(ctx boltz.MutateContext, id string) error {
+func (store *apiSessionStoreImpl) handleDeleteCleanup(ctx storage.MutateContext, id string) error {
 	for _, apiSessionCertId := range store.GetRelatedEntitiesIdList(ctx.Tx(), id, EntityTypeApiSessionCertificates) {
 		if err := store.stores.apiSessionCertificate.DeleteById(ctx, apiSessionCertId); err != nil {
 			return err
@@ -262,7 +261,7 @@ func (store *apiSessionStoreImpl) handleDeleteCleanup(ctx boltz.MutateContext, i
 	return nil
 }
 
-func (store *apiSessionStoreImpl) GetTokenIndex() boltz.ReadIndex {
+func (store *apiSessionStoreImpl) GetTokenIndex() storage.ReadIndex {
 	return store.indexToken
 }
 
@@ -279,24 +278,24 @@ func (store *apiSessionStoreImpl) initializeLocal() {
 	store.AddSymbol(FieldApiSessionMfaRequired, ast.NodeTypeBool)
 	store.AddSymbol(FieldApiSessionImproperClientCertChain, ast.NodeTypeBool)
 
-	store.AddFkConstraint(store.symbolIdentity, false, boltz.CascadeDelete)
+	store.AddFkConstraint(store.symbolIdentity, false, storage.CascadeDelete)
 	store.apiSessionCertsSymbol = store.AddFkSetSymbol(EntityTypeApiSessionCertificates, store.stores.apiSessionCertificate)
 }
 
 func (store *apiSessionStoreImpl) initializeLinked() {
 }
 
-func (store *apiSessionStoreImpl) LoadOneByToken(tx *bbolt.Tx, token string) (*ApiSession, error) {
+func (store *apiSessionStoreImpl) LoadOneByToken(tx storage.Tx, token string) (*ApiSession, error) {
 	id := store.indexToken.Read(tx, []byte(token))
 	if id != nil {
 		return store.LoadById(tx, string(id))
 	}
-	return nil, boltz.NewNotFoundError(store.GetSingularEntityType(), "token", redact.Token(token))
+	return nil, storage.NewNotFoundError(store.GetSingularEntityType(), "token", redact.Token(token))
 }
 
-func (store *apiSessionStoreImpl) GetCachedSessionId(tx *bbolt.Tx, apiSessionId, sessionType, serviceId string) *string {
-	bucket := boltz.Path(tx,
-		RootBucket, boltz.IndexesBucket,
+func (store *apiSessionStoreImpl) GetCachedSessionId(tx storage.Tx, apiSessionId, sessionType, serviceId string) *string {
+	bucket := storage.Path(tx,
+		RootBucket, storage.IndexesBucket,
 		EntityTypeApiSessions, EntityTypeSessions,
 		apiSessionId, sessionType,
 	)
@@ -318,12 +317,12 @@ type sessionIdCollector struct {
 	ids []string
 }
 
-func (self *sessionIdCollector) VisitBucket(string, []byte, *bbolt.Bucket) bool {
+func (self *sessionIdCollector) VisitBucket(string, []byte, storage.Bucket) bool {
 	return true
 }
 
 func (self *sessionIdCollector) VisitKeyValue(_ string, _, value []byte) bool {
-	if sessionId := boltz.FieldToString(boltz.GetTypeAndValue(value)); sessionId != nil {
+	if sessionId := storage.FieldToString(storage.GetTypeAndValue(value)); sessionId != nil {
 		self.ids = append(self.ids, *sessionId)
 	}
 	return true

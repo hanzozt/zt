@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/hanzozt/storage/ast"
-	"github.com/hanzozt/storage/boltztest"
+	"github.com/hanzozt/storage/storagetest"
 	"github.com/hanzozt/zt/v2/common/eid"
 	"github.com/hanzozt/zt/v2/controller/change"
 	"github.com/hanzozt/zt/v2/controller/db"
@@ -71,9 +71,9 @@ func (ctx *TestContext) testIdentityConfigOverridesServiceDelete(t *testing.T) {
 	err = ctx.managers.Config.Delete(cfg2.Id, change.New())
 	ctx.NoError(err)
 
-	boltztest.ValidateDeleted(ctx, service.Id)
-	boltztest.ValidateDeleted(ctx, cfg1.Id)
-	boltztest.ValidateDeleted(ctx, cfg2.Id)
+	storagetest.ValidateDeleted(ctx, service.Id)
+	storagetest.ValidateDeleted(ctx, cfg1.Id)
+	storagetest.ValidateDeleted(ctx, cfg2.Id)
 }
 
 func (ctx *TestContext) testIdentityConfigOverridesIdentityDelete(t *testing.T) {
@@ -131,8 +131,8 @@ func (ctx *TestContext) testIdentityConfigOverridesIdentityDelete(t *testing.T) 
 	err = ctx.managers.EdgeService.Delete(service.Id, change.New())
 	ctx.NoError(err)
 
-	boltztest.ValidateDeleted(ctx, service.Id)
-	boltztest.ValidateDeleted(ctx, identity.Id)
-	boltztest.ValidateDeleted(ctx, cfg1.Id)
-	boltztest.ValidateDeleted(ctx, cfg2.Id)
+	storagetest.ValidateDeleted(ctx, service.Id)
+	storagetest.ValidateDeleted(ctx, identity.Id)
+	storagetest.ValidateDeleted(ctx, cfg1.Id)
+	storagetest.ValidateDeleted(ctx, cfg2.Id)
 }

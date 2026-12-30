@@ -3,10 +3,10 @@ package db
 import (
 	"time"
 
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 )
 
-func (m *Migrations) addProcessMultiPostureCheck(step *boltz.MigrationStep) {
+func (m *Migrations) addProcessMultiPostureCheck(step *storage.MigrationStep) {
 	windows := OperatingSystem{
 		OsType:     "Windows",
 		OsVersions: []string{},
@@ -23,7 +23,7 @@ func (m *Migrations) addProcessMultiPostureCheck(step *boltz.MigrationStep) {
 	}
 
 	processCheckType := &PostureCheckType{
-		BaseExtEntity: boltz.BaseExtEntity{
+		BaseExtEntity: storage.BaseExtEntity{
 			Id:        "PROCESS_MULTI",
 			CreatedAt: time.Now(),
 			UpdatedAt: time.Now(),

@@ -18,7 +18,7 @@ package routes
 
 import (
 	"github.com/go-openapi/runtime/middleware"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/controller/env"
 	"github.com/hanzozt/zt/v2/controller/fields"
 	"github.com/hanzozt/zt/v2/controller/model"
@@ -77,7 +77,7 @@ func (r *LinkRouter) Patch(ae *env.AppEnv, rc *response.RequestContext, params l
 		n := ae.GetHostController().GetNetwork()
 		l, found := n.GetLink(id)
 		if !found {
-			return boltz.NewNotFoundError("link", "id", id)
+			return storage.NewNotFoundError("link", "id", id)
 		}
 		if fields.IsUpdated("staticCost") {
 			l.SetStaticCost(int32(params.Link.StaticCost))

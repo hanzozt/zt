@@ -20,7 +20,7 @@ import (
 	"github.com/go-openapi/runtime/middleware"
 	"github.com/hanzozt/edge-api/rest_management_api_server/operations/edge_router"
 	"github.com/hanzozt/storage/ast"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/controller/apierror"
 	"github.com/hanzozt/zt/v2/controller/db"
 	"github.com/hanzozt/zt/v2/controller/env"
@@ -145,7 +145,7 @@ func (r *EdgeRouterRouter) Update(ae *env.AppEnv, rc *response.RequestContext, p
 
 func (r *EdgeRouterRouter) Patch(ae *env.AppEnv, rc *response.RequestContext, params edge_router.PatchEdgeRouterParams) {
 	Patch(rc, func(id string, fields fields.UpdatedFields) error {
-		fieldChecker := fields.FilterMaps(boltz.FieldTags, db.FieldEdgeRouterAppData)
+		fieldChecker := fields.FilterMaps(storage.FieldTags, db.FieldEdgeRouterAppData)
 		return ae.Managers.EdgeRouter.Update(MapPatchEdgeRouterToModel(params.ID, params.EdgeRouter), false, fieldChecker, rc.NewChangeContext())
 	})
 }

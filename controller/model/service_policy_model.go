@@ -21,10 +21,9 @@ import (
 	"strings"
 
 	"github.com/hanzozt/foundation/v2/errorz"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/controller/db"
 	"github.com/hanzozt/zt/v2/controller/models"
-	"go.etcd.io/bbolt"
 )
 
 type ServicePolicy struct {
@@ -45,7 +44,7 @@ func (entity *ServicePolicy) validatePolicyType() error {
 	return nil
 }
 
-func (entity *ServicePolicy) toBoltEntity(checker boltz.FieldChecker) (*db.ServicePolicy, error) {
+func (entity *ServicePolicy) toBoltEntity(checker storage.FieldChecker) (*db.ServicePolicy, error) {
 	if checker == nil || checker.IsUpdated(db.FieldServicePolicyType) {
 		if err := entity.validatePolicyType(); err != nil {
 			return nil, err
@@ -60,7 +59,7 @@ func (entity *ServicePolicy) toBoltEntity(checker boltz.FieldChecker) (*db.Servi
 	}
 
 	return &db.ServicePolicy{
-		BaseExtEntity:     *boltz.NewExtEntity(entity.Id, entity.Tags),
+		BaseExtEntity:     *storage.NewExtEntity(entity.Id, entity.Tags),
 		Name:              entity.Name,
 		PolicyType:        policyType,
 		Semantic:          entity.Semantic,
@@ -70,15 +69,15 @@ func (entity *ServicePolicy) toBoltEntity(checker boltz.FieldChecker) (*db.Servi
 	}, nil
 }
 
-func (entity *ServicePolicy) toBoltEntityForCreate(*bbolt.Tx, Env) (*db.ServicePolicy, error) {
+func (entity *ServicePolicy) toBoltEntityForCreate(storage.Tx, Env) (*db.ServicePolicy, error) {
 	return entity.toBoltEntity(nil)
 }
 
-func (entity *ServicePolicy) toBoltEntityForUpdate(_ *bbolt.Tx, _ Env, checker boltz.FieldChecker) (*db.ServicePolicy, error) {
+func (entity *ServicePolicy) toBoltEntityForUpdate(_ storage.Tx, _ Env, checker storage.FieldChecker) (*db.ServicePolicy, error) {
 	return entity.toBoltEntity(checker)
 }
 
-func (entity *ServicePolicy) fillFrom(_ Env, _ *bbolt.Tx, boltServicePolicy *db.ServicePolicy) error {
+func (entity *ServicePolicy) fillFrom(_ Env, _ storage.Tx, boltServicePolicy *db.ServicePolicy) error {
 	entity.FillCommon(boltServicePolicy)
 	entity.Name = boltServicePolicy.Name
 	entity.PolicyType = string(boltServicePolicy.PolicyType)

@@ -20,11 +20,10 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/common/pb/edge_cmd_pb"
 	"github.com/hanzozt/zt/v2/controller/db"
 	"github.com/hanzozt/zt/v2/controller/models"
-	"go.etcd.io/bbolt"
 )
 
 type PostureCheck struct {
@@ -38,8 +37,8 @@ type PostureCheck struct {
 
 type PostureCheckSubType interface {
 	TypeId() string
-	toBoltEntityForCreate(tx *bbolt.Tx, env Env) (db.PostureCheckSubType, error)
-	fillFrom(env Env, tx *bbolt.Tx, check *db.PostureCheck, subType db.PostureCheckSubType) error
+	toBoltEntityForCreate(tx storage.Tx, env Env) (db.PostureCheckSubType, error)
+	fillFrom(env Env, tx storage.Tx, check *db.PostureCheck, subType db.PostureCheckSubType) error
 	Evaluate(apiSessionId string, pd *PostureData) bool
 	FailureValues(_ string, pd *PostureData) PostureCheckFailureValues
 	GetTimeoutSeconds() int64
@@ -84,7 +83,7 @@ func newSubType(typeId string) PostureCheckSubType {
 	return nil
 }
 
-func (entity *PostureCheck) fillFrom(env Env, tx *bbolt.Tx, boltPostureCheck *db.PostureCheck) error {
+func (entity *PostureCheck) fillFrom(env Env, tx storage.Tx, boltPostureCheck *db.PostureCheck) error {
 	entity.FillCommon(boltPostureCheck)
 	entity.Name = boltPostureCheck.Name
 	entity.TypeId = boltPostureCheck.TypeId
@@ -106,9 +105,9 @@ func (entity *PostureCheck) fillFrom(env Env, tx *bbolt.Tx, boltPostureCheck *db
 	return nil
 }
 
-func (entity *PostureCheck) toBoltEntityForCreate(tx *bbolt.Tx, env Env) (*db.PostureCheck, error) {
+func (entity *PostureCheck) toBoltEntityForCreate(tx storage.Tx, env Env) (*db.PostureCheck, error) {
 	boltEntity := &db.PostureCheck{
-		BaseExtEntity:  *boltz.NewExtEntity(entity.Id, entity.Tags),
+		BaseExtEntity:  *storage.NewExtEntity(entity.Id, entity.Tags),
 		Name:           entity.Name,
 		TypeId:         entity.TypeId,
 		Version:        1,
@@ -123,7 +122,7 @@ func (entity *PostureCheck) toBoltEntityForCreate(tx *bbolt.Tx, env Env) (*db.Po
 	return boltEntity, nil
 }
 
-func (entity *PostureCheck) toBoltEntityForUpdate(tx *bbolt.Tx, env Env, _ boltz.FieldChecker) (*db.PostureCheck, error) {
+func (entity *PostureCheck) toBoltEntityForUpdate(tx storage.Tx, env Env, _ storage.FieldChecker) (*db.PostureCheck, error) {
 	return entity.toBoltEntityForCreate(tx, env)
 }
 

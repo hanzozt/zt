@@ -18,10 +18,9 @@ package model
 
 import (
 	"github.com/hanzozt/foundation/v2/errorz"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/controller/db"
 	"github.com/hanzozt/zt/v2/controller/models"
-	"go.etcd.io/bbolt"
 )
 
 const (
@@ -38,13 +37,13 @@ type Mfa struct {
 	RecoveryCodes []string
 }
 
-func (entity *Mfa) toBoltEntity(tx *bbolt.Tx, env Env) (*db.Mfa, error) {
+func (entity *Mfa) toBoltEntity(tx storage.Tx, env Env) (*db.Mfa, error) {
 	if !env.GetStores().Identity.IsEntityPresent(tx, entity.IdentityId) {
 		return nil, errorz.NewFieldError("identity not found", "IdentityId", entity.IdentityId)
 	}
 
 	boltEntity := &db.Mfa{
-		BaseExtEntity: *boltz.NewExtEntity(entity.Id, entity.Tags),
+		BaseExtEntity: *storage.NewExtEntity(entity.Id, entity.Tags),
 		IsVerified:    entity.IsVerified,
 		IdentityId:    entity.IdentityId,
 		RecoveryCodes: entity.RecoveryCodes,
@@ -54,15 +53,15 @@ func (entity *Mfa) toBoltEntity(tx *bbolt.Tx, env Env) (*db.Mfa, error) {
 	return boltEntity, nil
 }
 
-func (entity *Mfa) toBoltEntityForCreate(tx *bbolt.Tx, env Env) (*db.Mfa, error) {
+func (entity *Mfa) toBoltEntityForCreate(tx storage.Tx, env Env) (*db.Mfa, error) {
 	return entity.toBoltEntity(tx, env)
 }
 
-func (entity *Mfa) toBoltEntityForUpdate(tx *bbolt.Tx, env Env, _ boltz.FieldChecker) (*db.Mfa, error) {
+func (entity *Mfa) toBoltEntityForUpdate(tx storage.Tx, env Env, _ storage.FieldChecker) (*db.Mfa, error) {
 	return entity.toBoltEntity(tx, env)
 }
 
-func (entity *Mfa) fillFrom(env Env, tx *bbolt.Tx, boltMfa *db.Mfa) error {
+func (entity *Mfa) fillFrom(env Env, tx storage.Tx, boltMfa *db.Mfa) error {
 	entity.FillCommon(boltMfa)
 	entity.IsVerified = boltMfa.IsVerified
 	entity.IdentityId = boltMfa.IdentityId

@@ -21,12 +21,12 @@ import (
 	"math"
 	"time"
 
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/michaelquigley/pfxlog"
 )
 
-func (m *Migrations) initialize(step *boltz.MigrationStep) int {
-	versionBucket := boltz.GetOrCreatePath(step.Ctx.Tx(), RootBucket)
+func (m *Migrations) initialize(step *storage.MigrationStep) int {
+	versionBucket := storage.GetOrCreatePath(step.Ctx.Tx(), RootBucket)
 	if step.SetError(versionBucket.GetError()) {
 		return 0
 	}
@@ -54,10 +54,10 @@ var IdentityTypesV1 = map[string]string{
 	"Router":  "Router",
 }
 
-func (m *Migrations) createIdentityTypesV1(step *boltz.MigrationStep) {
+func (m *Migrations) createIdentityTypesV1(step *storage.MigrationStep) {
 	for id, name := range IdentityTypesV1 {
 		step.SetError(m.stores.IdentityType.Create(step.Ctx, &IdentityType{
-			BaseExtEntity: *boltz.NewExtEntity(id, nil),
+			BaseExtEntity: *storage.NewExtEntity(id, nil),
 			Name:          name,
 		}))
 	}
@@ -67,7 +67,7 @@ var clientConfigV1TypeId = "f2dd2df0-9c04-4b84-a91e-71437ac229f1"
 var serverConfigV1TypeId = "cea49285-6c07-42cf-9f52-09a9b115c783"
 
 var serverConfigTypeV1 = &ConfigType{
-	BaseExtEntity: boltz.BaseExtEntity{Id: serverConfigV1TypeId},
+	BaseExtEntity: storage.BaseExtEntity{Id: serverConfigV1TypeId},
 	Name:          "zt-tunneler-server.v1",
 	Schema: map[string]interface{}{
 		"$id":                  "http://edge.hanzozt.org/schemas/zt-tunneler-server.v1.config.json",
@@ -482,7 +482,7 @@ var hostV1SchemaSansDefs = map[string]interface{}{
 
 var hostV1ConfigTypeId = "NH5p4FpGR"
 var hostV1ConfigType = &ConfigType{
-	BaseExtEntity: boltz.BaseExtEntity{Id: hostV1ConfigTypeId},
+	BaseExtEntity: storage.BaseExtEntity{Id: hostV1ConfigTypeId},
 	Name:          "host.v1",
 	Schema: combine(
 		map[string]interface{}{
@@ -494,7 +494,7 @@ var hostV1ConfigType = &ConfigType{
 
 var hostV2ConfigTypeId = "host.v2"
 var hostV2ConfigType = &ConfigType{
-	BaseExtEntity: boltz.BaseExtEntity{Id: hostV2ConfigTypeId},
+	BaseExtEntity: storage.BaseExtEntity{Id: hostV2ConfigTypeId},
 	Name:          "host.v2",
 	Schema: map[string]interface{}{
 		"$id": "http://zt-edge.netfoundry.io/schemas/host.v2.schema.json",
@@ -525,7 +525,7 @@ var hostV2ConfigType = &ConfigType{
 }
 
 var interceptV1ConfigType = &ConfigType{
-	BaseExtEntity: boltz.BaseExtEntity{Id: "g7cIWbcGg"},
+	BaseExtEntity: storage.BaseExtEntity{Id: "g7cIWbcGg"},
 	Name:          "intercept.v1",
 	Schema: map[string]interface{}{
 		"$id":                  "http://edge.hanzozt.org/schemas/intercept.v1.config.json",
@@ -588,7 +588,7 @@ var interceptV1ConfigType = &ConfigType{
 var InterfacesV1TypeId = "interfaces.v1"
 
 var interfacesConfigTypeV1 = &ConfigType{
-	BaseExtEntity: boltz.BaseExtEntity{
+	BaseExtEntity: storage.BaseExtEntity{
 		Id: InterfacesV1TypeId,
 	},
 	Name: InterfacesV1TypeId,
@@ -616,7 +616,7 @@ var interfacesConfigTypeV1 = &ConfigType{
 var HostInterfacesV1TypeId = "host-interfaces.v1"
 
 var hostInterfacesConfigTypeV1 = &ConfigType{
-	BaseExtEntity: boltz.BaseExtEntity{
+	BaseExtEntity: storage.BaseExtEntity{
 		Id: HostInterfacesV1TypeId,
 	},
 	Name: HostInterfacesV1TypeId,
@@ -644,7 +644,7 @@ var hostInterfacesConfigTypeV1 = &ConfigType{
 var ProxyV1TypeId = "proxy.v1"
 
 var proxyConfigTypeV1 = &ConfigType{
-	BaseExtEntity: boltz.BaseExtEntity{
+	BaseExtEntity: storage.BaseExtEntity{
 		Id: ProxyV1TypeId,
 	},
 	Name: ProxyV1TypeId,
@@ -687,9 +687,9 @@ var proxyConfigTypeV1 = &ConfigType{
 	},
 }
 
-func (m *Migrations) createInitialTunnelerConfigTypes(step *boltz.MigrationStep) {
+func (m *Migrations) createInitialTunnelerConfigTypes(step *storage.MigrationStep) {
 	clientConfigTypeV1 := &ConfigType{
-		BaseExtEntity: boltz.BaseExtEntity{Id: clientConfigV1TypeId},
+		BaseExtEntity: storage.BaseExtEntity{Id: clientConfigV1TypeId},
 		Name:          "zt-tunneler-client.v1",
 		Schema: map[string]interface{}{
 			"$id":                  "http://edge.hanzozt.org/schemas/zt-tunneler-client.v1.config.json",
@@ -715,7 +715,7 @@ func (m *Migrations) createInitialTunnelerConfigTypes(step *boltz.MigrationStep)
 	step.SetError(m.stores.ConfigType.Create(step.Ctx, serverConfigTypeV1))
 }
 
-func (m *Migrations) addPostureCheckTypes(step *boltz.MigrationStep) {
+func (m *Migrations) addPostureCheckTypes(step *storage.MigrationStep) {
 	_, count, err := m.stores.PostureCheckType.QueryIds(step.Ctx.Tx(), "true limit 500")
 
 	if err != nil {
@@ -761,7 +761,7 @@ func (m *Migrations) addPostureCheckTypes(step *boltz.MigrationStep) {
 
 	types := []*PostureCheckType{
 		{
-			BaseExtEntity: boltz.BaseExtEntity{
+			BaseExtEntity: storage.BaseExtEntity{
 				Id:        "OS",
 				CreatedAt: time.Now(),
 				UpdatedAt: time.Now(),
@@ -772,7 +772,7 @@ func (m *Migrations) addPostureCheckTypes(step *boltz.MigrationStep) {
 			OperatingSystems: allOS,
 		},
 		{
-			BaseExtEntity: boltz.BaseExtEntity{
+			BaseExtEntity: storage.BaseExtEntity{
 				Id:        "PROCESS",
 				CreatedAt: time.Now(),
 				UpdatedAt: time.Now(),
@@ -787,7 +787,7 @@ func (m *Migrations) addPostureCheckTypes(step *boltz.MigrationStep) {
 			},
 		},
 		{
-			BaseExtEntity: boltz.BaseExtEntity{
+			BaseExtEntity: storage.BaseExtEntity{
 				Id:        "DOMAIN",
 				CreatedAt: time.Now(),
 				UpdatedAt: time.Now(),
@@ -800,7 +800,7 @@ func (m *Migrations) addPostureCheckTypes(step *boltz.MigrationStep) {
 			},
 		},
 		{
-			BaseExtEntity: boltz.BaseExtEntity{
+			BaseExtEntity: storage.BaseExtEntity{
 				Id:        "MAC",
 				CreatedAt: time.Now(),
 				UpdatedAt: time.Now(),
@@ -826,7 +826,7 @@ func (m *Migrations) addPostureCheckTypes(step *boltz.MigrationStep) {
 
 }
 
-func (m *Migrations) createConfigType(step *boltz.MigrationStep, configType *ConfigType) {
+func (m *Migrations) createConfigType(step *storage.MigrationStep, configType *ConfigType) {
 	cfg, err := m.stores.ConfigType.LoadOneByName(step.Ctx.Tx(), configType.Name)
 	if step.SetError(err) {
 		return
@@ -842,7 +842,7 @@ func (m *Migrations) createConfigType(step *boltz.MigrationStep, configType *Con
 	pfxlog.Logger().Debugf("'%s' config type already exists. not creating.", configType.Name)
 }
 
-func (m *Migrations) createOrUpdateConfigType(step *boltz.MigrationStep, configType *ConfigType) {
+func (m *Migrations) createOrUpdateConfigType(step *storage.MigrationStep, configType *ConfigType) {
 	cfg, err := m.stores.ConfigType.LoadOneByName(step.Ctx.Tx(), configType.Name)
 	if step.SetError(err) {
 		return

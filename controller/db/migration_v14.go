@@ -1,11 +1,11 @@
 package db
 
 import (
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	log "github.com/sirupsen/logrus"
 )
 
-func (m *Migrations) createInterceptV1ConfigType(step *boltz.MigrationStep) {
+func (m *Migrations) createInterceptV1ConfigType(step *storage.MigrationStep) {
 	cfg, _ := m.stores.ConfigType.LoadOneByName(step.Ctx.Tx(), interceptV1ConfigType.Name)
 	if cfg == nil {
 		step.SetError(m.stores.ConfigType.Create(step.Ctx, interceptV1ConfigType))
@@ -14,7 +14,7 @@ func (m *Migrations) createInterceptV1ConfigType(step *boltz.MigrationStep) {
 	}
 }
 
-func (m *Migrations) createHostV1ConfigType(step *boltz.MigrationStep) {
+func (m *Migrations) createHostV1ConfigType(step *storage.MigrationStep) {
 	cfg, _ := m.stores.ConfigType.LoadOneByName(step.Ctx.Tx(), hostV1ConfigType.Name)
 	if cfg == nil {
 		step.SetError(m.stores.ConfigType.Create(step.Ctx, hostV1ConfigType))

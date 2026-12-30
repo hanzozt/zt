@@ -17,10 +17,9 @@
 package model
 
 import (
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/controller/db"
 	"github.com/hanzozt/zt/v2/controller/models"
-	"go.etcd.io/bbolt"
 )
 
 type IdentityType struct {
@@ -31,19 +30,19 @@ type IdentityType struct {
 func (entity *IdentityType) toBoltEntity() (*db.IdentityType, error) {
 	return &db.IdentityType{
 		Name:          entity.Name,
-		BaseExtEntity: *boltz.NewExtEntity(entity.Id, entity.Tags),
+		BaseExtEntity: *storage.NewExtEntity(entity.Id, entity.Tags),
 	}, nil
 }
 
-func (entity *IdentityType) toBoltEntityForCreate(*bbolt.Tx, Env) (*db.IdentityType, error) {
+func (entity *IdentityType) toBoltEntityForCreate(storage.Tx, Env) (*db.IdentityType, error) {
 	return entity.toBoltEntity()
 }
 
-func (entity *IdentityType) toBoltEntityForUpdate(*bbolt.Tx, Env, boltz.FieldChecker) (*db.IdentityType, error) {
+func (entity *IdentityType) toBoltEntityForUpdate(storage.Tx, Env, storage.FieldChecker) (*db.IdentityType, error) {
 	return entity.toBoltEntity()
 }
 
-func (entity *IdentityType) fillFrom(_ Env, _ *bbolt.Tx, boltIdentityType *db.IdentityType) error {
+func (entity *IdentityType) fillFrom(_ Env, _ storage.Tx, boltIdentityType *db.IdentityType) error {
 	entity.FillCommon(boltIdentityType)
 	entity.Name = boltIdentityType.Name
 	return nil

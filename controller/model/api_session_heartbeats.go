@@ -20,7 +20,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/michaelquigley/pfxlog"
 	cmap "github.com/orcaman/concurrent-map/v2"
 )
@@ -52,7 +52,7 @@ func NewHeartbeatCollector(env Env, batchSize int, updateInterval time.Duration,
 		closeNotify:                 env.GetCloseNotifyChannel(),
 	}
 
-	env.GetStores().ApiSession.AddEntityIdListener(collector.Remove, boltz.EntityDeleted)
+	env.GetStores().ApiSession.AddEntityIdListener(collector.Remove, storage.EntityDeleted)
 
 	collector.Start()
 

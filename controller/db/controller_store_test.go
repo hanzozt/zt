@@ -31,10 +31,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/hanzozt/storage/boltz"
-	"github.com/hanzozt/storage/boltztest"
+	"github.com/hanzozt/storage"
+	"github.com/hanzozt/storage/storagetest"
 	"github.com/hanzozt/zt/v2/common/eid"
-	"go.etcd.io/bbolt"
 )
 
 func Test_ControllerStore(t *testing.T) {
@@ -50,7 +49,7 @@ func Test_ControllerStore(t *testing.T) {
 		ctx.NotNil(testControllerCert)
 
 		newController := &Controller{
-			BaseExtEntity: boltz.BaseExtEntity{Id: eid.New()},
+			BaseExtEntity: storage.BaseExtEntity{Id: eid.New()},
 			Name:          "test-controller-" + uuid.NewString(),
 			CtrlAddress:   "test.controller.example.com:1234",
 			CertPem:       testControllerCert.certPem,
@@ -73,14 +72,14 @@ func Test_ControllerStore(t *testing.T) {
 			},
 		}
 
-		boltztest.RequireCreate(ctx, newController)
+		storagetest.RequireCreate(ctx, newController)
 
 		t.Run("has the proper values", func(t *testing.T) {
 			ctx.NextTest(t)
 
-			boltztest.ValidateBaseline(ctx, newController)
+			storagetest.ValidateBaseline(ctx, newController)
 
-			err = ctx.GetDb().View(func(tx *bbolt.Tx) error {
+			err = ctx.GetDb().View(func(tx storage.Tx) error {
 				readController, err := ctx.stores.Controller.LoadById(tx, newController.Id)
 				ctx.NoError(err)
 				ctx.NotNil(readController)
@@ -111,20 +110,20 @@ func Test_ControllerStore(t *testing.T) {
 				ctx.NextTest(t)
 
 				updateController := &Controller{
-					BaseExtEntity: boltz.BaseExtEntity{Id: newController.Id},
+					BaseExtEntity: storage.BaseExtEntity{Id: newController.Id},
 					IsOnline:      false,
 				}
 
-				fieldChecker := boltz.MapFieldChecker{
+				fieldChecker := storage.MapFieldChecker{
 					FieldControllerIsOnline: struct{}{},
 				}
 
-				boltztest.RequirePatch(ctx, updateController, fieldChecker)
+				storagetest.RequirePatch(ctx, updateController, fieldChecker)
 
 				t.Run("only isOnline was changed", func(t *testing.T) {
 					ctx.NextTest(t)
 
-					err = ctx.GetDb().View(func(tx *bbolt.Tx) error {
+					err = ctx.GetDb().View(func(tx storage.Tx) error {
 						readController, err := ctx.stores.Controller.LoadById(tx, newController.Id)
 						ctx.NoError(err)
 						ctx.NotNil(readController)
@@ -162,7 +161,7 @@ func Test_ControllerStore(t *testing.T) {
 				ctx.NextTest(t)
 
 				updateController := &Controller{
-					BaseExtEntity: boltz.BaseExtEntity{Id: newController.Id},
+					BaseExtEntity: storage.BaseExtEntity{Id: newController.Id},
 					ApiAddresses: map[string][]ApiAddress{
 						"v1000": {
 							{
@@ -179,18 +178,18 @@ func Test_ControllerStore(t *testing.T) {
 					},
 				}
 
-				fieldChecker := boltz.MapFieldChecker{
+				fieldChecker := storage.MapFieldChecker{
 					FieldControllerApiAddresses:      struct{}{},
 					FieldControllerApiAddressUrl:     struct{}{},
 					FieldControllerApiAddressVersion: struct{}{},
 				}
 
-				boltztest.RequirePatch(ctx, updateController, fieldChecker)
+				storagetest.RequirePatch(ctx, updateController, fieldChecker)
 
 				t.Run("only isOnline was changed", func(t *testing.T) {
 					ctx.NextTest(t)
 
-					err = ctx.GetDb().View(func(tx *bbolt.Tx) error {
+					err = ctx.GetDb().View(func(tx storage.Tx) error {
 						readController, err := ctx.stores.Controller.LoadById(tx, newController.Id)
 						ctx.NoError(err)
 						ctx.NotNil(readController)

@@ -21,10 +21,9 @@ import (
 
 	"github.com/hanzozt/foundation/v2/errorz"
 	"github.com/hanzozt/foundation/v2/stringz"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/controller/db"
 	"github.com/hanzozt/zt/v2/controller/models"
-	"go.etcd.io/bbolt"
 )
 
 type ApiSession struct {
@@ -46,13 +45,13 @@ type ApiSession struct {
 	ImproperClientCertChain bool
 }
 
-func (entity *ApiSession) toBoltEntity(tx *bbolt.Tx, env Env) (*db.ApiSession, error) {
+func (entity *ApiSession) toBoltEntity(tx storage.Tx, env Env) (*db.ApiSession, error) {
 	if !env.GetStores().Identity.IsEntityPresent(tx, entity.IdentityId) {
 		return nil, errorz.NewFieldError("identity not found", "IdentityId", entity.IdentityId)
 	}
 
 	boltEntity := &db.ApiSession{
-		BaseExtEntity:           *boltz.NewExtEntity(entity.Id, entity.Tags),
+		BaseExtEntity:           *storage.NewExtEntity(entity.Id, entity.Tags),
 		Token:                   entity.Token,
 		IdentityId:              entity.IdentityId,
 		ConfigTypes:             stringz.SetToSlice(entity.ConfigTypes),
@@ -68,15 +67,15 @@ func (entity *ApiSession) toBoltEntity(tx *bbolt.Tx, env Env) (*db.ApiSession, e
 	return boltEntity, nil
 }
 
-func (entity *ApiSession) toBoltEntityForCreate(tx *bbolt.Tx, env Env) (*db.ApiSession, error) {
+func (entity *ApiSession) toBoltEntityForCreate(tx storage.Tx, env Env) (*db.ApiSession, error) {
 	return entity.toBoltEntity(tx, env)
 }
 
-func (entity *ApiSession) toBoltEntityForUpdate(tx *bbolt.Tx, env Env, _ boltz.FieldChecker) (*db.ApiSession, error) {
+func (entity *ApiSession) toBoltEntityForUpdate(tx storage.Tx, env Env, _ storage.FieldChecker) (*db.ApiSession, error) {
 	return entity.toBoltEntity(tx, env)
 }
 
-func (entity *ApiSession) fillFrom(env Env, tx *bbolt.Tx, boltApiSession *db.ApiSession) error {
+func (entity *ApiSession) fillFrom(env Env, tx storage.Tx, boltApiSession *db.ApiSession) error {
 	entity.FillCommon(boltApiSession)
 	entity.Token = boltApiSession.Token
 	entity.IdentityId = boltApiSession.IdentityId

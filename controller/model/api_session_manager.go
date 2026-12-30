@@ -21,14 +21,13 @@ import (
 	"time"
 
 	"github.com/hanzozt/storage/ast"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/controller/change"
 	"github.com/hanzozt/zt/v2/controller/db"
 	"github.com/hanzozt/zt/v2/controller/models"
 	"github.com/lucsky/cuid"
 	"github.com/michaelquigley/pfxlog"
 	"github.com/pkg/errors"
-	"go.etcd.io/bbolt"
 )
 
 func NewApiSessionManager(env Env) *ApiSessionManager {
@@ -56,9 +55,9 @@ func (self *ApiSessionManager) NewModelEntity() *ApiSession {
 	return &ApiSession{}
 }
 
-func (self *ApiSessionManager) Create(ctx boltz.MutateContext, entity *ApiSession, sessionCerts []*ApiSessionCertificate) (string, error) {
+func (self *ApiSessionManager) Create(ctx storage.MutateContext, entity *ApiSession, sessionCerts []*ApiSessionCertificate) (string, error) {
 	var apiSessionId string
-	err := self.env.GetDb().Update(ctx, func(ctx boltz.MutateContext) error {
+	err := self.env.GetDb().Update(ctx, func(ctx storage.MutateContext) error {
 		var err error
 		apiSessionId, err = self.CreateInCtx(ctx, entity, sessionCerts)
 		return err
@@ -69,7 +68,7 @@ func (self *ApiSessionManager) Create(ctx boltz.MutateContext, entity *ApiSessio
 	return apiSessionId, nil
 }
 
-func (self *ApiSessionManager) CreateInCtx(ctx boltz.MutateContext, entity *ApiSession, sessionCerts []*ApiSessionCertificate) (string, error) {
+func (self *ApiSessionManager) CreateInCtx(ctx storage.MutateContext, entity *ApiSession, sessionCerts []*ApiSessionCertificate) (string, error) {
 	entity.Id = cuid.New() //use cuids which are longer than shortids but are monotonic
 	apiSessionId, err := self.createEntityInTx(ctx, entity)
 
@@ -106,7 +105,7 @@ func (self *ApiSessionManager) ReadByToken(token string) (*ApiSession, error) {
 	return modelApiSession, nil
 }
 
-func (self *ApiSessionManager) ReadInTx(tx *bbolt.Tx, id string) (*ApiSession, error) {
+func (self *ApiSessionManager) ReadInTx(tx storage.Tx, id string) (*ApiSession, error) {
 	modelApiSession := &ApiSession{}
 	if err := self.readEntityInTx(tx, id, modelApiSession); err != nil {
 		return nil, err
@@ -122,7 +121,7 @@ func (self *ApiSessionManager) Update(apiSession *ApiSession, ctx *change.Contex
 	return self.updateEntity(apiSession, self, ctx.NewMutateContext())
 }
 
-func (self *ApiSessionManager) UpdateWithFieldChecker(apiSession *ApiSession, fieldChecker boltz.FieldChecker, ctx *change.Context) error {
+func (self *ApiSessionManager) UpdateWithFieldChecker(apiSession *ApiSession, fieldChecker storage.FieldChecker, ctx *change.Context) error {
 	return self.updateEntity(apiSession, fieldChecker, ctx.NewMutateContext())
 }
 
@@ -157,11 +156,11 @@ func (self *ApiSessionManager) MarkLastActivityByTokens(tokens ...string) ([]str
 	var apiSessions []*db.ApiSession
 	identityIds := map[string]struct{}{}
 
-	err := self.GetDb().View(func(tx *bbolt.Tx) error {
+	err := self.GetDb().View(func(tx storage.Tx) error {
 		for _, token := range tokens {
 			apiSession, err := store.LoadOneByToken(tx, token)
 			if err != nil {
-				if boltz.IsErrNotFoundErr(err) {
+				if storage.IsErrNotFoundErr(err) {
 					notFoundTokens = append(notFoundTokens, token)
 					continue
 				} else {
@@ -188,12 +187,12 @@ func (self *ApiSessionManager) MarkLastActivityByTokens(tokens ...string) ([]str
 
 func (self *ApiSessionManager) heartbeatFlush(beats []*Heartbeat) {
 	changeCtx := change.New().SetSourceType("heartbeat.flush").SetChangeAuthorType(change.AuthorTypeController)
-	err := self.GetDb().Batch(changeCtx.NewMutateContext(), func(ctx boltz.MutateContext) error {
+	err := self.GetDb().Batch(changeCtx.NewMutateContext(), func(ctx storage.MutateContext) error {
 		store := self.env.GetStores().ApiSession
 
 		for _, beat := range beats {
 			err := store.Update(ctx, &db.ApiSession{
-				BaseExtEntity: boltz.BaseExtEntity{
+				BaseExtEntity: storage.BaseExtEntity{
 					Id: beat.ApiSessionId,
 				},
 				LastActivityAt: beat.LastActivityAt,
@@ -219,7 +218,7 @@ func (self *ApiSessionManager) Stream(query string, collect func(*ApiSession, er
 		return fmt.Errorf("could not parse query for streaming api sessions: %v", err)
 	}
 
-	return self.env.GetDb().View(func(tx *bbolt.Tx) error {
+	return self.env.GetDb().View(func(tx storage.Tx) error {
 		for cursor := self.Store.IterateIds(tx, filter); cursor.IsValid(); cursor.Next() {
 			current := cursor.Current()
 
@@ -239,7 +238,7 @@ func (self *ApiSessionManager) StreamIds(query string, collect func(string, erro
 		return fmt.Errorf("could not parse query for streaming api sessions ids: %v", err)
 	}
 
-	return self.env.GetDb().View(func(tx *bbolt.Tx) error {
+	return self.env.GetDb().View(func(tx storage.Tx) error {
 		for cursor := self.Store.IterateIds(tx, filter); cursor.IsValid(); cursor.Next() {
 			current := cursor.Current()
 			if err := collect(string(current), err); err != nil {
@@ -260,7 +259,7 @@ func (self *ApiSessionManager) Query(query string) (*ApiSessionListResult, error
 }
 
 func (self *ApiSessionManager) VisitFingerprintsForApiSessionId(apiSessionId string, visitor func(fingerprint string) bool) error {
-	return self.GetDb().View(func(tx *bbolt.Tx) error {
+	return self.GetDb().View(func(tx storage.Tx) error {
 		apiSession, err := self.ReadInTx(tx, apiSessionId)
 		if err != nil {
 			return errors.Wrapf(err, "could not query fingerprints by api session id [%s]", apiSessionId)
@@ -270,7 +269,7 @@ func (self *ApiSessionManager) VisitFingerprintsForApiSessionId(apiSessionId str
 	})
 }
 
-func (self *ApiSessionManager) VisitFingerprintsForApiSession(tx *bbolt.Tx, identityId, apiSessionId string, visitor func(fingerprint string) bool) error {
+func (self *ApiSessionManager) VisitFingerprintsForApiSession(tx storage.Tx, identityId, apiSessionId string, visitor func(fingerprint string) bool) error {
 	if stopVisiting, err := self.env.GetManagers().Identity.VisitIdentityAuthenticatorFingerprints(tx, identityId, visitor); stopVisiting || err != nil {
 		return err
 	}
@@ -294,7 +293,7 @@ func (self *ApiSessionManager) VisitFingerprintsForApiSession(tx *bbolt.Tx, iden
 }
 
 func (self *ApiSessionManager) DeleteByIdentityId(identityId string, changeCtx *change.Context) error {
-	return self.GetEnv().GetDb().Update(changeCtx.NewMutateContext(), func(ctx boltz.MutateContext) error {
+	return self.GetEnv().GetDb().Update(changeCtx.NewMutateContext(), func(ctx storage.MutateContext) error {
 		query := fmt.Sprintf(`%s = "%s"`, db.FieldApiSessionIdentity, identityId)
 		return self.Store.DeleteWhere(ctx, query)
 	})
@@ -304,7 +303,7 @@ func (self *ApiSessionManager) SetMfaPassed(apiSession *ApiSession, changeCtx *c
 	apiSession.MfaComplete = true
 	apiSession.MfaRequired = true
 
-	if err := self.UpdateWithFieldChecker(apiSession, boltz.MapFieldChecker{db.FieldApiSessionMfaComplete: struct{}{}, db.FieldApiSessionMfaRequired: struct{}{}}, changeCtx); err != nil {
+	if err := self.UpdateWithFieldChecker(apiSession, storage.MapFieldChecker{db.FieldApiSessionMfaComplete: struct{}{}, db.FieldApiSessionMfaRequired: struct{}{}}, changeCtx); err != nil {
 		pfxlog.Logger().Errorf("could not update API Session with new MFA status: %v", err)
 		return err
 	}
@@ -320,7 +319,7 @@ type ApiSessionListResult struct {
 	models.QueryMetaData
 }
 
-func (result *ApiSessionListResult) collect(tx *bbolt.Tx, ids []string, queryMetaData *models.QueryMetaData) error {
+func (result *ApiSessionListResult) collect(tx storage.Tx, ids []string, queryMetaData *models.QueryMetaData) error {
 	result.QueryMetaData = *queryMetaData
 	for _, key := range ids {
 		ApiSession, err := result.manager.ReadInTx(tx, key)

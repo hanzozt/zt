@@ -28,7 +28,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/controller/change"
 	"github.com/hanzozt/zt/v2/controller/command"
 	"github.com/hanzozt/zt/v2/controller/db"
@@ -36,8 +36,7 @@ import (
 	"github.com/hashicorp/raft"
 	"github.com/michaelquigley/pfxlog"
 	"github.com/sirupsen/logrus"
-	"go.etcd.io/bbolt"
-	bbolterrors "go.etcd.io/bbolt/errors"
+	"lux.network/zapdb/bucket"
 )
 
 const (
@@ -79,7 +78,7 @@ func (self *ServersWithIndex) String() string {
 }
 
 type BoltDbFsm struct {
-	db               boltz.Db
+	db               storage.Db
 	dbPath           string
 	decoders         command.Decoders
 	indexTracker     IndexTracker
@@ -121,7 +120,7 @@ func (self *BoltDbFsm) Close() error {
 	return self.db.Close()
 }
 
-func (self *BoltDbFsm) GetDb() boltz.Db {
+func (self *BoltDbFsm) GetDb() storage.Db {
 	self.dbReferenced.Store(true)
 	return self.db
 }
@@ -134,9 +133,9 @@ func (self *BoltDbFsm) loadCurrentIndex() (uint64, error) {
 	return self.loadDbIndex(self.db)
 }
 
-func (self *BoltDbFsm) loadDbIndex(ztDb boltz.Db) (uint64, error) {
+func (self *BoltDbFsm) loadDbIndex(ztDb storage.Db) (uint64, error) {
 	var result uint64
-	err := ztDb.View(func(tx *bbolt.Tx) error {
+	err := ztDb.View(func(tx storage.Tx) error {
 		result = db.LoadCurrentRaftIndex(tx)
 		return nil
 	})
@@ -145,12 +144,12 @@ func (self *BoltDbFsm) loadDbIndex(ztDb boltz.Db) (uint64, error) {
 
 func (self *BoltDbFsm) loadServers() error {
 	var result []raft.Server
-	err := self.db.View(func(tx *bbolt.Tx) error {
-		serversBucket := boltz.Path(tx, db.RootBucket, db.MetadataBucket, ServersBucket)
+	err := self.db.View(func(tx storage.Tx) error {
+		serversBucket := storage.Path(tx, db.RootBucket, db.MetadataBucket, ServersBucket)
 		if serversBucket == nil {
 			return nil
 		}
-		return serversBucket.ForEachTypedBucket(func(serverId string, serverBucket *boltz.TypedBucket) error {
+		return serversBucket.ForEachTypedBucket(func(serverId string, serverBucket *storage.TypedBucket) error {
 			serverAddr := serverBucket.GetStringWithDefault(ServerAddressField, "")
 			isVoter := serverBucket.GetBoolWithDefault(ServerIsVoterField, false)
 			result = append(result, raft.Server{
@@ -176,7 +175,7 @@ func (self *BoltDbFsm) loadServers() error {
 }
 
 func (self *BoltDbFsm) storeConfigurationInRaft(index uint64, servers []raft.Server) {
-	err := self.db.Update(nil, func(ctx boltz.MutateContext) error {
+	err := self.db.Update(nil, func(ctx storage.MutateContext) error {
 		if err := self.updateIndexInTx(ctx.Tx(), index); err != nil {
 			return err
 		}
@@ -187,16 +186,16 @@ func (self *BoltDbFsm) storeConfigurationInRaft(index uint64, servers []raft.Ser
 			WithError(err).Error("failed to store current raft configuration")
 	}
 }
-func (self *BoltDbFsm) storeServers(tx *bbolt.Tx, servers []raft.Server) error {
-	raftBucket := boltz.GetOrCreatePath(tx, db.RootBucket, db.MetadataBucket)
+func (self *BoltDbFsm) storeServers(tx storage.Tx, servers []raft.Server) error {
+	raftBucket := storage.GetOrCreatePath(tx, db.RootBucket, db.MetadataBucket)
 	if err := raftBucket.DeleteBucket([]byte(ServersBucket)); err != nil {
-		if !errors.Is(err, bbolterrors.ErrBucketNotFound) {
+		if !errors.Is(err, bucket.ErrBucketNotFound) {
 			return err
 		}
 	}
 
 	for _, server := range servers {
-		serverBucket := boltz.GetOrCreatePath(tx, db.RootBucket, db.MetadataBucket, ServersBucket, string(server.ID))
+		serverBucket := storage.GetOrCreatePath(tx, db.RootBucket, db.MetadataBucket, ServersBucket, string(server.ID))
 		serverBucket.SetString(ServerAddressField, string(server.Address), nil)
 		serverBucket.SetBool(ServerIsVoterField, server.Suffrage == raft.Voter, nil)
 		if serverBucket.HasError() {
@@ -207,14 +206,14 @@ func (self *BoltDbFsm) storeServers(tx *bbolt.Tx, servers []raft.Server) error {
 	return nil
 }
 
-func (self *BoltDbFsm) updateIndexInTx(tx *bbolt.Tx, index uint64) error {
-	raftBucket := boltz.GetOrCreatePath(tx, db.RootBucket, db.MetadataBucket)
+func (self *BoltDbFsm) updateIndexInTx(tx storage.Tx, index uint64) error {
+	raftBucket := storage.GetOrCreatePath(tx, db.RootBucket, db.MetadataBucket)
 	raftBucket.SetInt64(db.FieldRaftIndex, int64(index), nil)
 	return raftBucket.GetError()
 }
 
 func (self *BoltDbFsm) updateIndex(index uint64) {
-	err := self.db.Update(nil, func(ctx boltz.MutateContext) error {
+	err := self.db.Update(nil, func(ctx storage.MutateContext) error {
 		return self.updateIndexInTx(ctx.Tx(), index)
 	})
 	if err != nil {
@@ -313,7 +312,7 @@ func (self *BoltDbFsm) Apply(log *raft.Log) interface{} {
 			changeCtx.RaftIndex = log.Index
 
 			ctx := changeCtx.NewMutateContext()
-			ctx.AddPreCommitAction(func(ctx boltz.MutateContext) error {
+			ctx.AddPreCommitAction(func(ctx storage.MutateContext) error {
 				return self.updateIndexInTx(ctx.Tx(), log.Index)
 			})
 
@@ -378,8 +377,8 @@ func (self *BoltDbFsm) Restore(snapshot io.ReadCloser) error {
 		log.Info("new index is greater than current index, restoring snapshot")
 	} else {
 		log.Info("snapshot index is <= current index, no need to restore snapshot")
-		if err = os.Remove(tmpPath); err != nil {
-			pfxlog.Logger().WithError(err).WithField("path", tmpPath).Error("failed to remove temporary snapshot db file")
+		if err = os.RemoveAll(tmpPath); err != nil {
+			pfxlog.Logger().WithError(err).WithField("path", tmpPath).Error("failed to remove temporary snapshot db path")
 		}
 		return nil
 	}
@@ -391,6 +390,9 @@ func (self *BoltDbFsm) Restore(snapshot io.ReadCloser) error {
 	}
 
 	backup := self.dbPath + ".backup"
+	if err = os.RemoveAll(backup); err != nil {
+		return fmt.Errorf("failed to remove previous backup path (%w)", err)
+	}
 	if err = os.Rename(self.dbPath, backup); err != nil {
 		return fmt.Errorf("failed to copy existing db to backup path (%w)", err)
 	}
@@ -475,35 +477,20 @@ func (self *BoltDbFsm) RestartController() error {
 }
 
 func (self *BoltDbFsm) restoreSnapshotDbFile(path string, snapshot io.ReadCloser) error {
-	dbFile, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR|os.O_TRUNC, 0600)
-	if err != nil {
-		return err
+	if err := os.RemoveAll(path); err != nil {
+		return fmt.Errorf("unable to clear temporary snapshot path (%w)", err)
 	}
-
-	success := false
-
-	defer func() {
-		if err = dbFile.Close(); err != nil {
-			pfxlog.Logger().WithError(err).WithField("path", path).Error("failed to close temporary snapshot db file")
-		}
-
-		if !success {
-			if err = os.Remove(path); err != nil {
-				pfxlog.Logger().WithError(err).WithField("path", path).Error("failed to remove temporary snapshot db file")
-			}
-		}
-	}()
 
 	gzReader, err := gzip.NewReader(snapshot)
 	if err != nil {
 		return fmt.Errorf("unable to create gz reader for reading raft snapshot during restore (%w)", err)
 	}
+	defer func() { _ = gzReader.Close() }()
 
-	if _, err = io.Copy(dbFile, gzReader); err != nil {
-		return err
+	if err := bucket.Restore(path, gzReader); err != nil {
+		_ = os.RemoveAll(path)
+		return fmt.Errorf("unable to restore raft snapshot into zapdb (%w)", err)
 	}
-
-	success = true
 	return nil
 }
 

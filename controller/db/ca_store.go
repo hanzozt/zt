@@ -18,7 +18,7 @@ package db
 
 import (
 	"github.com/hanzozt/storage/ast"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 )
 
 const (
@@ -55,7 +55,7 @@ const (
 )
 
 type Ca struct {
-	boltz.BaseExtEntity
+	storage.BaseExtEntity
 	Name                      string           `json:"name"`
 	Fingerprint               string           `json:"fingerprint"`
 	CertPem                   string           `json:"certPem"`
@@ -101,8 +101,8 @@ func newCaStore(stores *stores) *caStoreImpl {
 
 type caStoreImpl struct {
 	*baseStore[*Ca]
-	indexName         boltz.ReadIndex
-	symbolEnrollments boltz.EntitySetSymbol
+	indexName         storage.ReadIndex
+	symbolEnrollments storage.EntitySetSymbol
 }
 
 func (store *caStoreImpl) initializeLocal() {
@@ -125,7 +125,7 @@ func (store *caStoreImpl) NewEntity() *Ca {
 	return &Ca{}
 }
 
-func (store *caStoreImpl) FillEntity(entity *Ca, bucket *boltz.TypedBucket) {
+func (store *caStoreImpl) FillEntity(entity *Ca, bucket *storage.TypedBucket) {
 	entity.LoadBaseValues(bucket)
 	entity.Name = bucket.GetStringOrError(FieldName)
 	entity.Fingerprint = bucket.GetStringOrError(FieldCaFingerprint)
@@ -149,7 +149,7 @@ func (store *caStoreImpl) FillEntity(entity *Ca, bucket *boltz.TypedBucket) {
 	}
 }
 
-func (store *caStoreImpl) PersistEntity(entity *Ca, ctx *boltz.PersistContext) {
+func (store *caStoreImpl) PersistEntity(entity *Ca, ctx *storage.PersistContext) {
 	entity.SetBaseValues(ctx)
 	ctx.SetString(FieldName, entity.Name)
 	ctx.SetString(FieldCaFingerprint, entity.Fingerprint)
@@ -175,7 +175,7 @@ func (store *caStoreImpl) PersistEntity(entity *Ca, ctx *boltz.PersistContext) {
 	}
 }
 
-func (store *caStoreImpl) DeleteById(ctx boltz.MutateContext, id string) error {
+func (store *caStoreImpl) DeleteById(ctx storage.MutateContext, id string) error {
 	for _, enrollmentId := range store.GetRelatedEntitiesIdList(ctx.Tx(), id, FieldCaEnrollments) {
 		if err := store.stores.enrollment.DeleteById(ctx, enrollmentId); err != nil {
 			return err

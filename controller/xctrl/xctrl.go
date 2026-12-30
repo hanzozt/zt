@@ -18,7 +18,7 @@ package xctrl
 
 import (
 	"github.com/hanzozt/channel/v4"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/common/config"
 )
 
@@ -32,7 +32,7 @@ type Xctrl interface {
 	config.Subconfig
 	channel.BindHandler
 	Enabled() bool
-	Run(ctrl channel.Channel, db boltz.Db, done chan struct{}) error
+	Run(ctrl channel.Channel, db storage.Db, done chan struct{}) error
 	NotifyOfReconnect(ch channel.Channel)
 	GetTraceDecoders() []channel.TraceMessageDecoder
 }

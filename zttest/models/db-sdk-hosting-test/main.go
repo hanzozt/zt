@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/hanzozt/storage"
 	"embed"
 	_ "embed"
 	"fmt"
@@ -28,7 +29,6 @@ import (
 	"github.com/hanzozt/zt/zttest/models/test_resources"
 	"github.com/hanzozt/zt/zttest/ztlab"
 	"github.com/hanzozt/zt/zttest/ztlab/actions/edge"
-	"go.etcd.io/bbolt"
 )
 
 // const TargetZitiVersion = "v0.31.0"
@@ -73,14 +73,14 @@ func (d dbStrategy) PostProcess(router *db.EdgeRouter, c *model.Component) {
 	c.Type.(*ztlab.RouterType).Version = TargetZitiVersion
 }
 
-func (d dbStrategy) ProcessDbModel(tx *bbolt.Tx, m *model.Model, builder *ztlab.ZitiDbBuilder) error {
+func (d dbStrategy) ProcessDbModel(tx storage.Tx, m *model.Model, builder *ztlab.ZitiDbBuilder) error {
 	if err := builder.CreateEdgeRouterHosts(tx, m, d); err != nil {
 		return err
 	}
 	return d.CreateIdentityHosts(tx, m, builder)
 }
 
-func (d dbStrategy) CreateIdentityHosts(tx *bbolt.Tx, m *model.Model, builder *ztlab.ZitiDbBuilder) error {
+func (d dbStrategy) CreateIdentityHosts(tx storage.Tx, m *model.Model, builder *ztlab.ZitiDbBuilder) error {
 	stores := builder.GetStores()
 	ids, _, err := stores.Identity.QueryIds(tx, "true limit none")
 	if err != nil {

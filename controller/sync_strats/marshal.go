@@ -17,15 +17,15 @@
 package sync_strats
 
 import (
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/common/pb/edge_ctrl_pb"
 	"github.com/hanzozt/zt/v2/controller/env"
 	"github.com/michaelquigley/pfxlog"
-	"go.etcd.io/bbolt"
 )
 
 func apiSessionToProto(ae *env.AppEnv, token, identityId, apiSessionId string) (*edge_ctrl_pb.ApiSession, error) {
 	var result *edge_ctrl_pb.ApiSession
-	err := ae.GetDb().View(func(tx *bbolt.Tx) error {
+	err := ae.GetDb().View(func(tx storage.Tx) error {
 		var err error
 		result, err = apiSessionToProtoWithTx(tx, ae, token, identityId, apiSessionId)
 		return err
@@ -33,7 +33,7 @@ func apiSessionToProto(ae *env.AppEnv, token, identityId, apiSessionId string) (
 	return result, err
 }
 
-func apiSessionToProtoWithTx(tx *bbolt.Tx, ae *env.AppEnv, token, identityId, apiSessionId string) (*edge_ctrl_pb.ApiSession, error) {
+func apiSessionToProtoWithTx(tx storage.Tx, ae *env.AppEnv, token, identityId, apiSessionId string) (*edge_ctrl_pb.ApiSession, error) {
 	fingerprints, err := getFingerprints(tx, ae, identityId, apiSessionId)
 	if err != nil {
 		return nil, err
@@ -47,7 +47,7 @@ func apiSessionToProtoWithTx(tx *bbolt.Tx, ae *env.AppEnv, token, identityId, ap
 	}, nil
 }
 
-func getFingerprints(tx *bbolt.Tx, ae *env.AppEnv, identityId, apiSessionId string) ([]string, error) {
+func getFingerprints(tx storage.Tx, ae *env.AppEnv, identityId, apiSessionId string) ([]string, error) {
 	prints := map[string]struct{}{}
 	err := ae.Managers.ApiSession.VisitFingerprintsForApiSession(tx, identityId, apiSessionId, func(fingerprint string) bool {
 		prints[fingerprint] = struct{}{}

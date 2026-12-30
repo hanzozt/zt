@@ -20,10 +20,9 @@ import (
 	"encoding/json"
 
 	"github.com/hanzozt/storage/ast"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/common/eid"
 	"github.com/pkg/errors"
-	"go.etcd.io/bbolt"
 )
 
 const (
@@ -32,13 +31,13 @@ const (
 
 func newConfigType(name string) *ConfigType {
 	return &ConfigType{
-		BaseExtEntity: boltz.BaseExtEntity{Id: eid.New()},
+		BaseExtEntity: storage.BaseExtEntity{Id: eid.New()},
 		Name:          name,
 	}
 }
 
 type ConfigType struct {
-	boltz.BaseExtEntity
+	storage.BaseExtEntity
 	Name   string                 `json:"name"`
 	Schema map[string]interface{} `json:"schema"`
 }
@@ -56,8 +55,8 @@ var _ ConfigTypeStore = (*configTypeStoreImpl)(nil)
 type ConfigTypeStore interface {
 	Store[*ConfigType]
 	NameIndexed
-	LoadOneByName(tx *bbolt.Tx, name string) (*ConfigType, error)
-	GetName(tx *bbolt.Tx, id string) *string
+	LoadOneByName(tx storage.Tx, name string) (*ConfigType, error)
+	GetName(tx storage.Tx, id string) *string
 }
 
 func newConfigTypesStore(stores *stores) *configTypeStoreImpl {
@@ -70,11 +69,11 @@ func newConfigTypesStore(stores *stores) *configTypeStoreImpl {
 type configTypeStoreImpl struct {
 	*baseStore[*ConfigType]
 
-	indexName     boltz.ReadIndex
-	symbolConfigs boltz.EntitySetSymbol
+	indexName     storage.ReadIndex
+	symbolConfigs storage.EntitySetSymbol
 }
 
-func (store *configTypeStoreImpl) GetNameIndex() boltz.ReadIndex {
+func (store *configTypeStoreImpl) GetNameIndex() storage.ReadIndex {
 	return store.indexName
 }
 
@@ -92,7 +91,7 @@ func (store *configTypeStoreImpl) NewEntity() *ConfigType {
 	return &ConfigType{}
 }
 
-func (store *configTypeStoreImpl) FillEntity(entity *ConfigType, bucket *boltz.TypedBucket) {
+func (store *configTypeStoreImpl) FillEntity(entity *ConfigType, bucket *storage.TypedBucket) {
 	entity.LoadBaseValues(bucket)
 	entity.Name = bucket.GetStringOrError(FieldName)
 	marshalledSchema := bucket.GetString(FieldConfigTypeSchema)
@@ -102,7 +101,7 @@ func (store *configTypeStoreImpl) FillEntity(entity *ConfigType, bucket *boltz.T
 	}
 }
 
-func (store *configTypeStoreImpl) PersistEntity(entity *ConfigType, ctx *boltz.PersistContext) {
+func (store *configTypeStoreImpl) PersistEntity(entity *ConfigType, ctx *storage.PersistContext) {
 	entity.SetBaseValues(ctx)
 	ctx.SetString(FieldName, entity.Name)
 
@@ -120,7 +119,7 @@ func (store *configTypeStoreImpl) PersistEntity(entity *ConfigType, ctx *boltz.P
 	}
 }
 
-func (store *configTypeStoreImpl) LoadOneByName(tx *bbolt.Tx, name string) (*ConfigType, error) {
+func (store *configTypeStoreImpl) LoadOneByName(tx storage.Tx, name string) (*ConfigType, error) {
 	id := store.indexName.Read(tx, []byte(name))
 	if id != nil {
 		return store.LoadById(tx, string(id))
@@ -128,7 +127,7 @@ func (store *configTypeStoreImpl) LoadOneByName(tx *bbolt.Tx, name string) (*Con
 	return nil, nil
 }
 
-func (store *configTypeStoreImpl) DeleteById(ctx boltz.MutateContext, id string) error {
+func (store *configTypeStoreImpl) DeleteById(ctx storage.MutateContext, id string) error {
 	if bucket := store.GetEntityBucket(ctx.Tx(), []byte(id)); bucket != nil {
 		if !bucket.IsStringListEmpty(EntityTypeConfigs) {
 			return errors.Errorf("cannot delete config type %v, as configs of that type exist", id)

@@ -19,7 +19,7 @@ package db
 import (
 	"crypto/x509"
 
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/michaelquigley/pfxlog"
 	"github.com/pkg/errors"
 )
@@ -34,17 +34,17 @@ type Migrations struct {
 	signingCert *x509.Certificate
 }
 
-func RunMigrations(db boltz.Db, stores *Stores, signingCert *x509.Certificate) error {
+func RunMigrations(db storage.Db, stores *Stores, signingCert *x509.Certificate) error {
 	migrations := &Migrations{
 		stores:      stores,
 		signingCert: signingCert,
 	}
 
-	mm := boltz.NewMigratorManager(db)
+	mm := storage.NewMigratorManager(db)
 	return mm.Migrate("edge", CurrentDbVersion, migrations.migrate)
 }
 
-func (m *Migrations) migrate(step *boltz.MigrationStep) int {
+func (m *Migrations) migrate(step *storage.MigrationStep) int {
 	if step.CurrentVersion == 0 {
 		return m.initialize(step)
 	}
@@ -218,7 +218,7 @@ func (m *Migrations) migrate(step *boltz.MigrationStep) int {
 	return 0
 }
 
-func (m *Migrations) dropEntity(step *boltz.MigrationStep, entityType string) {
+func (m *Migrations) dropEntity(step *storage.MigrationStep, entityType string) {
 	rootBucket := step.Ctx.Tx().Bucket([]byte(RootBucket))
 	if rootBucket == nil {
 		return
@@ -231,7 +231,7 @@ func (m *Migrations) dropEntity(step *boltz.MigrationStep, entityType string) {
 		pfxlog.Logger().Infof("entity type not present, don't need to remove: %v", entityType)
 	}
 
-	indexesBucket := rootBucket.Bucket([]byte(boltz.IndexesBucket))
+	indexesBucket := rootBucket.Bucket([]byte(storage.IndexesBucket))
 	if indexesBucket == nil {
 		return
 	}

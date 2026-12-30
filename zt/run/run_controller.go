@@ -31,7 +31,7 @@ import (
 
 	"github.com/hanzozt/agent"
 	"github.com/hanzozt/foundation/v2/errorz"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/common/version"
 	"github.com/hanzozt/zt/v2/controller"
 	"github.com/hanzozt/zt/v2/controller/quasarha"
@@ -115,7 +115,7 @@ func (self *ControllerAction) Run(cmd *cobra.Command, args []string) {
 		}
 		sigCtx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
-		if err := sup.Run(sigCtx, func(leaderCtx context.Context, onDBReady func(db boltz.Db)) error {
+		if err := sup.Run(sigCtx, func(leaderCtx context.Context, onDBReady func(db storage.Db)) error {
 			return (&ControllerAction{Options: self.Options}).RunWithContext(leaderCtx, args[0], onDBReady)
 		}); err != nil {
 			logrus.WithError(err).Error("hanzod Quasar HA supervisor exited with error")
@@ -133,8 +133,8 @@ func (self *ControllerAction) Run(cmd *cobra.Command, args []string) {
 
 // RunWithContext executes one controller lifecycle under ctx and shuts down
 // cleanly when ctx is cancelled. If onDBReady is non-nil, it is invoked once
-// the controller's boltz.Db is initialized.
-func (self *ControllerAction) RunWithContext(ctx context.Context, cfgPath string, onDBReady func(db boltz.Db)) error {
+// the controller's storage.Db is initialized.
+func (self *ControllerAction) RunWithContext(ctx context.Context, cfgPath string, onDBReady func(db storage.Db)) error {
 	startLogger :=
 		logrus.WithField("version", version.GetVersion()).
 			WithField("go-version", version.GetGoVersion()).

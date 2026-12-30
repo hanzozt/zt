@@ -16,7 +16,7 @@ import (
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/hanzozt/jwks"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/common/eid"
 	"github.com/hanzozt/zt/v2/controller/db"
 	"github.com/stretchr/testify/require"
@@ -48,7 +48,7 @@ func Test_signerRecord_Resolve(t *testing.T) {
 		signerRec := &TokenIssuerExtJwt{
 			kidToPubKey: map[string]IssuerPublicKey{},
 			externalJwtSigner: &db.ExternalJwtSigner{
-				BaseExtEntity: boltz.BaseExtEntity{
+				BaseExtEntity: storage.BaseExtEntity{
 					Id:        "fake-id",
 					CreatedAt: time.Now(),
 					UpdatedAt: time.Now(),

@@ -17,7 +17,7 @@
 package db
 
 import (
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 )
 
 const (
@@ -47,7 +47,7 @@ func (entity *PostureCheckMfa) GetTypeId() string {
 	return PostureCheckTypeMFA
 }
 
-func (entity *PostureCheckMfa) LoadValues(bucket *boltz.TypedBucket) {
+func (entity *PostureCheckMfa) LoadValues(bucket *storage.TypedBucket) {
 	entity.TimeoutSeconds = bucket.GetInt64WithDefault(FieldPostureCheckMfaTimeoutSeconds, -1)
 
 	if entity.TimeoutSeconds <= 0 {
@@ -59,7 +59,7 @@ func (entity *PostureCheckMfa) LoadValues(bucket *boltz.TypedBucket) {
 	entity.IgnoreLegacyEndpoints = bucket.GetBoolWithDefault(FieldPostureCheckMfaIgnoreLegacyEndpoints, false)
 }
 
-func (entity *PostureCheckMfa) SetValues(ctx *boltz.PersistContext, bucket *boltz.TypedBucket) {
+func (entity *PostureCheckMfa) SetValues(ctx *storage.PersistContext, bucket *storage.TypedBucket) {
 	if entity.TimeoutSeconds <= 0 {
 		entity.TimeoutSeconds = -1
 	}

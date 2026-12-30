@@ -23,7 +23,7 @@ import (
 
 	"github.com/hanzozt/channel/v4"
 	"github.com/hanzozt/zt/v2/common/protobufs"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/common/pb/cmd_pb"
 	"github.com/hanzozt/zt/v2/common/pb/ctrl_pb"
 	"github.com/hanzozt/zt/v2/common/pb/mgmt_pb"
@@ -34,7 +34,6 @@ import (
 	"github.com/hanzozt/zt/v2/controller/models"
 	"github.com/hanzozt/zt/v2/controller/xt"
 	"github.com/michaelquigley/pfxlog"
-	"go.etcd.io/bbolt"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -44,7 +43,7 @@ func newTerminatorManager(env Env) *TerminatorManager {
 	}
 	result.impl = result
 
-	env.GetStores().Terminator.AddEntityIdListener(xt.GlobalCosts().ClearCost, boltz.EntityDeleted)
+	env.GetStores().Terminator.AddEntityIdListener(xt.GlobalCosts().ClearCost, storage.EntityDeleted)
 
 	RegisterManagerDecoder[*Terminator](env, result)
 	RegisterCommand(env, &DeleteTerminatorsBatchCommand{}, &cmd_pb.DeleteTerminatorsBatchCommand{})
@@ -64,8 +63,8 @@ func (self *TerminatorManager) Create(entity *Terminator, ctx *change.Context) e
 	return DispatchCreate[*Terminator](self, entity, ctx)
 }
 
-func (self *TerminatorManager) ApplyCreate(cmd *command.CreateEntityCommand[*Terminator], ctx boltz.MutateContext) error {
-	return self.GetDb().Update(ctx, func(ctx boltz.MutateContext) error {
+func (self *TerminatorManager) ApplyCreate(cmd *command.CreateEntityCommand[*Terminator], ctx storage.MutateContext) error {
+	return self.GetDb().Update(ctx, func(ctx storage.MutateContext) error {
 		if cmd.Entity.IsSystemEntity() {
 			ctx = ctx.GetSystemContext()
 		}
@@ -93,9 +92,9 @@ func (self *TerminatorManager) DeleteBatch(ids []string, ctx *change.Context) er
 	return self.Dispatch(cmd)
 }
 
-func (self *TerminatorManager) ApplyDeleteBatch(cmd *DeleteTerminatorsBatchCommand, ctx boltz.MutateContext) error {
+func (self *TerminatorManager) ApplyDeleteBatch(cmd *DeleteTerminatorsBatchCommand, ctx storage.MutateContext) error {
 	var errorList []error
-	err := self.GetDb().Update(ctx, func(ctx boltz.MutateContext) error {
+	err := self.GetDb().Update(ctx, func(ctx storage.MutateContext) error {
 		for _, id := range cmd.Ids {
 			if self.Store.IsEntityPresent(ctx.Tx(), id) {
 				if err := self.Store.DeleteById(ctx, id); err != nil {
@@ -143,9 +142,9 @@ func (self *TerminatorManager) Update(entity *Terminator, updatedFields fields.U
 	return DispatchUpdate[*Terminator](self, entity, updatedFields, ctx)
 }
 
-func (self *TerminatorManager) ApplyUpdate(cmd *command.UpdateEntityCommand[*Terminator], ctx boltz.MutateContext) error {
+func (self *TerminatorManager) ApplyUpdate(cmd *command.UpdateEntityCommand[*Terminator], ctx storage.MutateContext) error {
 	terminator := cmd.Entity
-	return self.GetDb().Update(ctx, func(ctx boltz.MutateContext) error {
+	return self.GetDb().Update(ctx, func(ctx storage.MutateContext) error {
 		if cmd.Entity.IsSystemEntity() {
 			ctx = ctx.GetSystemContext()
 		}
@@ -435,7 +434,7 @@ type TerminatorListResult struct {
 	models.QueryMetaData
 }
 
-func (result *TerminatorListResult) collect(tx *bbolt.Tx, ids []string, qmd *models.QueryMetaData) error {
+func (result *TerminatorListResult) collect(tx storage.Tx, ids []string, qmd *models.QueryMetaData) error {
 	result.QueryMetaData = *qmd
 	for _, id := range ids {
 		terminator, err := result.controller.readInTx(tx, id)
@@ -462,7 +461,7 @@ type DeleteTerminatorsBatchCommand struct {
 	Ids     []string
 }
 
-func (self *DeleteTerminatorsBatchCommand) Apply(ctx boltz.MutateContext) error {
+func (self *DeleteTerminatorsBatchCommand) Apply(ctx storage.MutateContext) error {
 	return self.Manager.ApplyDeleteBatch(self, ctx)
 }
 

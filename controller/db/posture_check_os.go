@@ -17,7 +17,7 @@
 package db
 
 import (
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/michaelquigley/pfxlog"
 )
 
@@ -45,7 +45,7 @@ func (entity *PostureCheckOperatingSystem) GetTypeId() string {
 	return PostureCheckTypeOs
 }
 
-func (entity *PostureCheckOperatingSystem) LoadValues(bucket *boltz.TypedBucket) {
+func (entity *PostureCheckOperatingSystem) LoadValues(bucket *storage.TypedBucket) {
 
 	cursor := bucket.Cursor()
 
@@ -61,7 +61,7 @@ func (entity *PostureCheckOperatingSystem) LoadValues(bucket *boltz.TypedBucket)
 
 }
 
-func (entity *PostureCheckOperatingSystem) SetValues(ctx *boltz.PersistContext, bucket *boltz.TypedBucket) {
+func (entity *PostureCheckOperatingSystem) SetValues(ctx *storage.PersistContext, bucket *storage.TypedBucket) {
 	if bucket.ProceedWithSet(FieldPostureCheckOsType, ctx.FieldChecker) && bucket.ProceedWithSet(FieldPostureCheckOsVersions, ctx.FieldChecker) {
 
 		osMap := map[string]OperatingSystem{}

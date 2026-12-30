@@ -22,7 +22,7 @@ import (
 	"time"
 
 	"github.com/hanzozt/foundation/v2/stringz"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/common/redact"
 	"github.com/hanzozt/zt/v2/controller/db"
 	"github.com/hanzozt/zt/v2/controller/event"
@@ -46,8 +46,8 @@ func (self *Dispatcher) RemoveApiSessionEventHandler(handler event.ApiSessionEve
 }
 
 func (self *Dispatcher) initApiSessionEvents(stores *db.Stores) {
-	stores.ApiSession.AddEntityEventListenerF(self.apiSessionCreated, boltz.EntityCreated)
-	stores.ApiSession.AddEntityEventListenerF(self.apiSessionDeleted, boltz.EntityDeleted)
+	stores.ApiSession.AddEntityEventListenerF(self.apiSessionCreated, storage.EntityCreated)
+	stores.ApiSession.AddEntityEventListenerF(self.apiSessionDeleted, storage.EntityDeleted)
 }
 
 func (self *Dispatcher) AcceptApiSessionEvent(evt *event.ApiSessionEvent) {

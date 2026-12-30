@@ -5,16 +5,15 @@ import (
 	"strings"
 
 	"github.com/hanzozt/fablab/kernel/model"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/controller/command"
 	"github.com/hanzozt/zt/v2/controller/db"
 	"github.com/pkg/errors"
-	"go.etcd.io/bbolt"
 )
 
 type ZitiDbBuilderStrategy interface {
 	GetDbFile(m *model.Model) string
-	ProcessDbModel(tx *bbolt.Tx, m *model.Model, builder *ZitiDbBuilder) error
+	ProcessDbModel(tx storage.Tx, m *model.Model, builder *ZitiDbBuilder) error
 }
 
 type ZitiEdgeRouterStrategy interface {
@@ -24,11 +23,11 @@ type ZitiEdgeRouterStrategy interface {
 
 type ZitiDbBuilder struct {
 	Strategy ZitiDbBuilderStrategy
-	ztDb     boltz.Db
+	ztDb     storage.Db
 	stores   *db.Stores
 }
 
-func (self *ZitiDbBuilder) GetDb() boltz.Db {
+func (self *ZitiDbBuilder) GetDb() storage.Db {
 	return self.ztDb
 }
 
@@ -56,12 +55,12 @@ func (self *ZitiDbBuilder) Build(m *model.Model) error {
 		return errors.Wrapf(err, "unable to init fabric stores using db [%v]", dbFile)
 	}
 
-	return self.ztDb.View(func(tx *bbolt.Tx) error {
+	return self.ztDb.View(func(tx storage.Tx) error {
 		return self.Strategy.ProcessDbModel(tx, m, self)
 	})
 }
 
-func (self *ZitiDbBuilder) CreateEdgeRouterHosts(tx *bbolt.Tx, m *model.Model, erStrategy ZitiEdgeRouterStrategy) error {
+func (self *ZitiDbBuilder) CreateEdgeRouterHosts(tx storage.Tx, m *model.Model, erStrategy ZitiEdgeRouterStrategy) error {
 	ids, _, err := self.stores.EdgeRouter.QueryIds(tx, "true limit none")
 	if err != nil {
 		return err

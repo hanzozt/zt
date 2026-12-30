@@ -8,11 +8,10 @@ import (
 
 	"github.com/hanzozt/foundation/v2/errorz"
 	"github.com/hanzozt/foundation/v2/stringz"
-	"github.com/hanzozt/storage/boltz"
-	"github.com/hanzozt/storage/boltztest"
+	"github.com/hanzozt/storage"
+	"github.com/hanzozt/storage/storagetest"
 	"github.com/hanzozt/zt/v2/common/eid"
 	"github.com/sirupsen/logrus"
-	"go.etcd.io/bbolt"
 )
 
 func Test_EdgeRouterPolicyStore(t *testing.T) {
@@ -32,10 +31,10 @@ func (ctx *TestContext) testCreateEdgeRouterPolicy(t *testing.T) {
 	ctx.CleanupAll()
 
 	policy := newEdgeRouterPolicy(eid.New())
-	boltztest.RequireCreate(ctx, policy)
-	boltztest.ValidateBaseline(ctx, policy)
+	storagetest.RequireCreate(ctx, policy)
+	storagetest.ValidateBaseline(ctx, policy)
 
-	err := ctx.GetDb().View(func(tx *bbolt.Tx) error {
+	err := ctx.GetDb().View(func(tx storage.Tx) error {
 		ctx.Equal(0, len(ctx.stores.EdgeRouterPolicy.GetRelatedEntitiesIdList(tx, policy.Id, EntityTypeRouters)))
 		ctx.Equal(0, len(ctx.stores.EdgeRouterPolicy.GetRelatedEntitiesIdList(tx, policy.Id, EntityTypeIdentities)))
 
@@ -57,55 +56,55 @@ func (ctx *TestContext) testEdgeRouterPolicyInvalidValues(t *testing.T) {
 	policy := newEdgeRouterPolicy(eid.New())
 	invalidId := eid.New()
 	policy.IdentityRoles = []string{entityRef(invalidId)}
-	err := boltztest.Create(ctx, policy)
+	err := storagetest.Create(ctx, policy)
 	ctx.EqualError(err, fmt.Sprintf("the value '[%v]' for 'identityRoles' is invalid: no identities found with the given ids", invalidId))
 
 	policy.IdentityRoles = []string{AllRole, roleRef("other")}
-	err = boltztest.Create(ctx, policy)
+	err = storagetest.Create(ctx, policy)
 	ctx.EqualError(err, fmt.Sprintf("the value '[%v %v]' for 'identityRoles' is invalid: if using %v, it should be the only role specified", AllRole, roleRef("other"), AllRole))
 
 	identityTypeId := ctx.getIdentityTypeId()
 	identity := newIdentity(eid.New(), identityTypeId)
-	boltztest.RequireCreate(ctx, identity)
+	storagetest.RequireCreate(ctx, identity)
 
 	policy.IdentityRoles = []string{entityRef(identity.Id), entityRef(invalidId)}
-	err = boltztest.Create(ctx, policy)
+	err = storagetest.Create(ctx, policy)
 	ctx.EqualError(err, fmt.Sprintf("the value '[%v]' for 'identityRoles' is invalid: no identities found with the given ids", invalidId))
 
 	policy.IdentityRoles = []string{entityRef(identity.Id)}
-	boltztest.RequireCreate(ctx, policy)
+	storagetest.RequireCreate(ctx, policy)
 	ctx.validateEdgeRouterPolicyIdentities([]*Identity{identity}, []*EdgeRouterPolicy{policy})
 
 	policy.IdentityRoles = append(policy.IdentityRoles, entityRef(invalidId))
-	err = boltztest.Update(ctx, policy)
+	err = storagetest.Update(ctx, policy)
 	ctx.EqualError(err, fmt.Sprintf("the value '[%v]' for 'identityRoles' is invalid: no identities found with the given ids", invalidId))
-	boltztest.RequireDelete(ctx, policy)
+	storagetest.RequireDelete(ctx, policy)
 
 	// test edgeRouter roles
 	policy.IdentityRoles = nil
 	policy.EdgeRouterRoles = []string{entityRef(invalidId)}
-	err = boltztest.Create(ctx, policy)
+	err = storagetest.Create(ctx, policy)
 	ctx.EqualError(err, fmt.Sprintf("the value '[%v]' for 'edgeRouterRoles' is invalid: no routers found with the given ids", invalidId))
 
 	policy.EdgeRouterRoles = []string{AllRole, roleRef("other")}
-	err = boltztest.Create(ctx, policy)
+	err = storagetest.Create(ctx, policy)
 	ctx.EqualError(err, fmt.Sprintf("the value '[%v %v]' for 'edgeRouterRoles' is invalid: if using %v, it should be the only role specified", AllRole, roleRef("other"), AllRole))
 
 	edgeRouter := newEdgeRouter(eid.New())
-	boltztest.RequireCreate(ctx, edgeRouter)
+	storagetest.RequireCreate(ctx, edgeRouter)
 
 	policy.EdgeRouterRoles = []string{entityRef(edgeRouter.Id), entityRef(invalidId)}
-	err = boltztest.Create(ctx, policy)
+	err = storagetest.Create(ctx, policy)
 	ctx.EqualError(err, fmt.Sprintf("the value '[%v]' for 'edgeRouterRoles' is invalid: no routers found with the given ids", invalidId))
 
 	policy.EdgeRouterRoles = []string{entityRef(edgeRouter.Id)}
-	boltztest.RequireCreate(ctx, policy)
+	storagetest.RequireCreate(ctx, policy)
 	ctx.validateEdgeRouterPolicyEdgeRouters([]*EdgeRouter{edgeRouter}, []*EdgeRouterPolicy{policy})
 
 	policy.EdgeRouterRoles = append(policy.EdgeRouterRoles, entityRef(invalidId))
-	err = boltztest.Update(ctx, policy)
+	err = storagetest.Update(ctx, policy)
 	ctx.EqualError(err, fmt.Sprintf("the value '[%v]' for 'edgeRouterRoles' is invalid: no routers found with the given ids", invalidId))
-	boltztest.RequireDelete(ctx, policy)
+	storagetest.RequireDelete(ctx, policy)
 }
 
 func (ctx *TestContext) testEdgeRouterPolicyUpdateDeleteRefs(t *testing.T) {
@@ -116,58 +115,58 @@ func (ctx *TestContext) testEdgeRouterPolicyUpdateDeleteRefs(t *testing.T) {
 	policy := newEdgeRouterPolicy(eid.New())
 	identityTypeId := ctx.getIdentityTypeId()
 	identity := newIdentity(eid.New(), identityTypeId)
-	boltztest.RequireCreate(ctx, identity)
+	storagetest.RequireCreate(ctx, identity)
 
 	policy.IdentityRoles = []string{entityRef(identity.Id)}
-	boltztest.RequireCreate(ctx, policy)
+	storagetest.RequireCreate(ctx, policy)
 	ctx.validateEdgeRouterPolicies([]*Identity{identity}, nil, []*EdgeRouterPolicy{policy})
-	boltztest.RequireDelete(ctx, identity)
-	boltztest.RequireReload(ctx, policy)
+	storagetest.RequireDelete(ctx, identity)
+	storagetest.RequireReload(ctx, policy)
 	ctx.Equal(0, len(policy.IdentityRoles), "identity id should have been removed from identity roles")
 
 	identity = newIdentity(eid.New(), identityTypeId)
-	boltztest.RequireCreate(ctx, identity)
+	storagetest.RequireCreate(ctx, identity)
 
 	policy.IdentityRoles = []string{entityRef(identity.Id)}
-	boltztest.RequireUpdate(ctx, policy)
+	storagetest.RequireUpdate(ctx, policy)
 	ctx.validateEdgeRouterPolicyIdentities([]*Identity{identity}, []*EdgeRouterPolicy{policy})
 
 	identity.Name = eid.New()
-	boltztest.RequireUpdate(ctx, identity)
-	boltztest.RequireReload(ctx, policy)
+	storagetest.RequireUpdate(ctx, identity)
+	storagetest.RequireReload(ctx, policy)
 	ctx.True(stringz.Contains(policy.IdentityRoles, entityRef(identity.Id)))
 	ctx.validateEdgeRouterPolicyIdentities([]*Identity{identity}, []*EdgeRouterPolicy{policy})
 
-	boltztest.RequireDelete(ctx, identity)
-	boltztest.RequireReload(ctx, policy)
+	storagetest.RequireDelete(ctx, identity)
+	storagetest.RequireReload(ctx, policy)
 	ctx.Equal(0, len(policy.IdentityRoles), "identity name should have been removed from identity roles")
 
 	// test edgeRouter roles
 	edgeRouter := newEdgeRouter(eid.New())
-	boltztest.RequireCreate(ctx, edgeRouter)
+	storagetest.RequireCreate(ctx, edgeRouter)
 
 	policy.EdgeRouterRoles = []string{entityRef(edgeRouter.Id)}
-	boltztest.RequireUpdate(ctx, policy)
+	storagetest.RequireUpdate(ctx, policy)
 	ctx.validateEdgeRouterPolicyEdgeRouters([]*EdgeRouter{edgeRouter}, []*EdgeRouterPolicy{policy})
-	boltztest.RequireDelete(ctx, edgeRouter)
-	boltztest.RequireReload(ctx, policy)
+	storagetest.RequireDelete(ctx, edgeRouter)
+	storagetest.RequireReload(ctx, policy)
 	ctx.Equal(0, len(policy.EdgeRouterRoles), "edgeRouter id should have been removed from edgeRouter roles")
 
 	edgeRouter = newEdgeRouter(eid.New())
-	boltztest.RequireCreate(ctx, edgeRouter)
+	storagetest.RequireCreate(ctx, edgeRouter)
 
 	policy.EdgeRouterRoles = []string{entityRef(edgeRouter.Id)}
-	boltztest.RequireUpdate(ctx, policy)
+	storagetest.RequireUpdate(ctx, policy)
 	ctx.validateEdgeRouterPolicyEdgeRouters([]*EdgeRouter{edgeRouter}, []*EdgeRouterPolicy{policy})
 
 	edgeRouter.Name = eid.New()
-	boltztest.RequireUpdate(ctx, edgeRouter)
-	boltztest.RequireReload(ctx, policy)
+	storagetest.RequireUpdate(ctx, edgeRouter)
+	storagetest.RequireReload(ctx, policy)
 	ctx.True(stringz.Contains(policy.EdgeRouterRoles, entityRef(edgeRouter.Id)))
 	ctx.validateEdgeRouterPolicyEdgeRouters([]*EdgeRouter{edgeRouter}, []*EdgeRouterPolicy{policy})
 
-	boltztest.RequireDelete(ctx, edgeRouter)
-	boltztest.RequireReload(ctx, policy)
+	storagetest.RequireDelete(ctx, edgeRouter)
+	storagetest.RequireReload(ctx, policy)
 	ctx.Equal(0, len(policy.EdgeRouterRoles), "edgeRouter name should have been removed from edgeRouter roles")
 }
 
@@ -178,22 +177,22 @@ func (ctx *TestContext) testRouterIdentityDeleteTest(t *testing.T) {
 	policy := newEdgeRouterPolicy(eid.New())
 	policy.IdentityRoles = []string{"#all"}
 	policy.EdgeRouterRoles = []string{"#all"}
-	boltztest.RequireCreate(ctx, policy)
+	storagetest.RequireCreate(ctx, policy)
 
 	edgeRouterOther := newEdgeRouter(eid.New())
-	boltztest.RequireCreate(ctx, edgeRouterOther)
+	storagetest.RequireCreate(ctx, edgeRouterOther)
 	logrus.Infof("router 1 id: %v", edgeRouterOther.Id)
 
 	edgeRouter := newEdgeRouter(eid.New())
 	edgeRouter.IsTunnelerEnabled = true
-	boltztest.RequireCreate(ctx, edgeRouter)
+	storagetest.RequireCreate(ctx, edgeRouter)
 	logrus.Infof("router 2 id: %v", edgeRouter.Id)
 
 	addErrors := func(err error, fixed bool) {
 		ctx.NoError(err)
 	}
 
-	err := ctx.GetDb().View(func(tx *bbolt.Tx) error {
+	err := ctx.GetDb().View(func(tx storage.Tx) error {
 		if err := ctx.stores.EdgeRouter.CheckIntegrity(ctx.newViewTestCtx(tx), false, addErrors); err != nil {
 			return nil
 		}
@@ -226,9 +225,9 @@ func (ctx *TestContext) testRouterIdentityDeleteTest(t *testing.T) {
 
 	edgeRouter.IsTunnelerEnabled = false
 	edgeRouter.Name = eid.New()
-	boltztest.RequireUpdate(ctx, edgeRouter)
+	storagetest.RequireUpdate(ctx, edgeRouter)
 
-	err = ctx.GetDb().View(func(tx *bbolt.Tx) error {
+	err = ctx.GetDb().View(func(tx storage.Tx) error {
 		if err := ctx.stores.EdgeRouter.CheckIntegrity(ctx.newViewTestCtx(tx), false, addErrors); err != nil {
 			return nil
 		}
@@ -250,7 +249,7 @@ func (ctx *TestContext) testRouterIdentityDeleteTest(t *testing.T) {
 	ctx.NoError(err)
 
 	edgeRouter.IsTunnelerEnabled = true
-	boltztest.RequireUpdate(ctx, edgeRouter)
+	storagetest.RequireUpdate(ctx, edgeRouter)
 }
 
 func (ctx *TestContext) testEdgeRouterPolicyRoleEvaluation(t *testing.T) {
@@ -271,14 +270,14 @@ func (ctx *TestContext) testEdgeRouterPolicyRoleEvaluation(t *testing.T) {
 	identities := make([]*Identity, 0) // goland complains of potential nil panic if we use var identities []*Identities
 	for i := 0; i < 5; i++ {
 		identity := newIdentity(eid.New(), identityTypeId)
-		boltztest.RequireCreate(ctx, identity)
+		storagetest.RequireCreate(ctx, identity)
 		identities = append(identities, identity)
 	}
 
 	edgeRouters := make([]*EdgeRouter, 0)
 	for i := 0; i < 5; i++ {
 		edgeRouter := newEdgeRouter(eid.New())
-		boltztest.RequireCreate(ctx, edgeRouter)
+		storagetest.RequireCreate(ctx, edgeRouter)
 		edgeRouters = append(edgeRouters, edgeRouter)
 	}
 
@@ -321,34 +320,34 @@ func (ctx *TestContext) testEdgeRouterPolicyRoleEvaluation(t *testing.T) {
 
 	// no roles
 	identity := newIdentity(eid.New(), identityTypeId)
-	boltztest.RequireCreate(ctx, identity)
+	storagetest.RequireCreate(ctx, identity)
 	identities = append(identities, identity)
 
 	stringz.Permutations(identityRolesAttrs, func(roles []string) {
 		identity := newIdentity(eid.New(), identityTypeId, roles...)
-		boltztest.RequireCreate(ctx, identity)
+		storagetest.RequireCreate(ctx, identity)
 		identities = append(identities, identity)
 	})
 
 	// no roles
 	edgeRouter := newEdgeRouter(eid.New())
-	boltztest.RequireCreate(ctx, edgeRouter)
+	storagetest.RequireCreate(ctx, edgeRouter)
 	edgeRouters = append(edgeRouters, edgeRouter)
 
 	stringz.Permutations(edgeRouterRoleAttrs, func(roles []string) {
 		edgeRouter := newEdgeRouter(eid.New(), roles...)
-		boltztest.RequireCreate(ctx, edgeRouter)
+		storagetest.RequireCreate(ctx, edgeRouter)
 		edgeRouters = append(edgeRouters, edgeRouter)
 	})
 
 	ctx.validateEdgeRouterPolicies(identities, edgeRouters, policies)
 
 	for _, identity := range identities {
-		boltztest.RequireDelete(ctx, identity)
+		storagetest.RequireDelete(ctx, identity)
 	}
 
 	for _, edgeRouter := range edgeRouters {
-		boltztest.RequireDelete(ctx, edgeRouter)
+		storagetest.RequireDelete(ctx, edgeRouter)
 	}
 
 	identities = nil
@@ -356,17 +355,17 @@ func (ctx *TestContext) testEdgeRouterPolicyRoleEvaluation(t *testing.T) {
 
 	stringz.Permutations(identityRolesAttrs, func(roles []string) {
 		identity := newIdentity(eid.New(), identityTypeId)
-		boltztest.RequireCreate(ctx, identity)
+		storagetest.RequireCreate(ctx, identity)
 		identity.RoleAttributes = roles
-		boltztest.RequireUpdate(ctx, identity)
+		storagetest.RequireUpdate(ctx, identity)
 		identities = append(identities, identity)
 	})
 
 	stringz.Permutations(edgeRouterRoleAttrs, func(roles []string) {
 		edgeRouter := newEdgeRouter(eid.New())
-		boltztest.RequireCreate(ctx, edgeRouter)
+		storagetest.RequireCreate(ctx, edgeRouter)
 		edgeRouter.RoleAttributes = roles
-		boltztest.RequireUpdate(ctx, edgeRouter)
+		storagetest.RequireUpdate(ctx, edgeRouter)
 		edgeRouters = append(edgeRouters, edgeRouter)
 	})
 
@@ -374,7 +373,7 @@ func (ctx *TestContext) testEdgeRouterPolicyRoleEvaluation(t *testing.T) {
 
 	// ensure policies get cleaned up
 	for _, policy := range policies {
-		boltztest.RequireDelete(ctx, policy)
+		storagetest.RequireDelete(ctx, policy)
 	}
 
 	// test with policies created after identities/edge routers
@@ -383,7 +382,7 @@ func (ctx *TestContext) testEdgeRouterPolicyRoleEvaluation(t *testing.T) {
 	ctx.validateEdgeRouterPolicies(identities, edgeRouters, policies)
 
 	for _, policy := range policies {
-		boltztest.RequireDelete(ctx, policy)
+		storagetest.RequireDelete(ctx, policy)
 	}
 
 	// test with policies created after identities/edge routers and roles added after created
@@ -394,14 +393,14 @@ func (ctx *TestContext) testEdgeRouterPolicyRoleEvaluation(t *testing.T) {
 	for _, identity := range identities {
 		if len(identity.RoleAttributes) > 0 {
 			identity.RoleAttributes = identity.RoleAttributes[1:]
-			boltztest.RequireUpdate(ctx, identity)
+			storagetest.RequireUpdate(ctx, identity)
 		}
 	}
 
 	for _, edgeRouter := range edgeRouters {
 		if len(edgeRouter.RoleAttributes) > 0 {
 			edgeRouter.RoleAttributes = edgeRouter.RoleAttributes[1:]
-			boltztest.RequireUpdate(ctx, edgeRouter)
+			storagetest.RequireUpdate(ctx, edgeRouter)
 		}
 	}
 
@@ -412,7 +411,7 @@ func (ctx *TestContext) testEdgeRouterPolicyRoleEvaluation(t *testing.T) {
 		if len(policy.EdgeRouterRoles) > 0 {
 			policy.EdgeRouterRoles = policy.EdgeRouterRoles[1:]
 		}
-		boltztest.RequireUpdate(ctx, policy)
+		storagetest.RequireUpdate(ctx, policy)
 	}
 
 	ctx.validateEdgeRouterPolicies(identities, edgeRouters, policies)
@@ -425,7 +424,7 @@ func (ctx *TestContext) createEdgeRouterPolicies(identityRoles, edgeRouterRoles 
 		policy.Semantic = SemanticAllOf
 
 		if !oncreate {
-			boltztest.RequireCreate(ctx, policy)
+			storagetest.RequireCreate(ctx, policy)
 		}
 		if i == 1 {
 			policy.IdentityRoles = []string{identityRoles[0]}
@@ -464,9 +463,9 @@ func (ctx *TestContext) createEdgeRouterPolicies(identityRoles, edgeRouterRoles 
 
 		policies = append(policies, policy)
 		if oncreate {
-			boltztest.RequireCreate(ctx, policy)
+			storagetest.RequireCreate(ctx, policy)
 		} else {
-			boltztest.RequireUpdate(ctx, policy)
+			storagetest.RequireUpdate(ctx, policy)
 		}
 	}
 	return policies
@@ -502,7 +501,7 @@ func (ctx *TestContext) validateEdgeRouterPolicyIdentities(identities []*Identit
 
 func (ctx *TestContext) validateEdgeRouterPolicyDenormalization() {
 	errorHolder := &errorz.ErrorHolderImpl{}
-	errorHolder.SetError(ctx.GetDb().View(func(tx *bbolt.Tx) error {
+	errorHolder.SetError(ctx.GetDb().View(func(tx storage.Tx) error {
 		return ctx.stores.EdgeRouterPolicy.CheckIntegrity(ctx.newViewTestCtx(tx), false, func(err error, _ bool) {
 			errorHolder.SetError(err)
 		})
@@ -531,7 +530,7 @@ func (ctx *TestContext) validateEdgeRouterPolicyEdgeRouters(edgeRouters []*EdgeR
 	}
 }
 
-func (ctx *TestContext) policyShouldMatch(semantic string, roleSet []string, entity boltz.ExtEntity, roleAttribute []string) bool {
+func (ctx *TestContext) policyShouldMatch(semantic string, roleSet []string, entity storage.ExtEntity, roleAttribute []string) bool {
 	roles, ids, err := splitRolesAndIds(roleSet)
 	ctx.NoError(err)
 	isIdMatch := stringz.Contains(ids, entity.GetId())

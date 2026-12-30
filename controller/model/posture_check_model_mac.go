@@ -17,13 +17,13 @@
 package model
 
 import (
+	"github.com/hanzozt/storage"
 	"fmt"
 	"time"
 
 	"github.com/hanzozt/zt/v2/common/pb/edge_cmd_pb"
 	"github.com/hanzozt/zt/v2/controller/db"
 	"github.com/pkg/errors"
-	"go.etcd.io/bbolt"
 )
 
 var _ PostureCheckSubType = &PostureCheckMacAddresses{}
@@ -97,7 +97,7 @@ func newPostureCheckMacAddresses() PostureCheckSubType {
 	return &PostureCheckMacAddresses{}
 }
 
-func (p *PostureCheckMacAddresses) fillFrom(_ Env, tx *bbolt.Tx, check *db.PostureCheck, subType db.PostureCheckSubType) error {
+func (p *PostureCheckMacAddresses) fillFrom(_ Env, tx storage.Tx, check *db.PostureCheck, subType db.PostureCheckSubType) error {
 	subCheck := subType.(*db.PostureCheckMacAddresses)
 
 	if subCheck == nil {
@@ -108,7 +108,7 @@ func (p *PostureCheckMacAddresses) fillFrom(_ Env, tx *bbolt.Tx, check *db.Postu
 	return nil
 }
 
-func (p *PostureCheckMacAddresses) toBoltEntityForCreate(*bbolt.Tx, Env) (db.PostureCheckSubType, error) {
+func (p *PostureCheckMacAddresses) toBoltEntityForCreate(storage.Tx, Env) (db.PostureCheckSubType, error) {
 	return &db.PostureCheckMacAddresses{
 		MacAddresses: p.MacAddresses,
 	}, nil

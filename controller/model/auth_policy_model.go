@@ -17,10 +17,9 @@
 package model
 
 import (
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/controller/db"
 	"github.com/hanzozt/zt/v2/controller/models"
-	"go.etcd.io/bbolt"
 )
 
 type AuthPolicy struct {
@@ -62,7 +61,7 @@ type AuthPolicyUpdb struct {
 	LockoutDurationMinutes int64
 }
 
-func (entity *AuthPolicy) fillFrom(_ Env, _ *bbolt.Tx, boltAuthPolicy *db.AuthPolicy) error {
+func (entity *AuthPolicy) fillFrom(_ Env, _ storage.Tx, boltAuthPolicy *db.AuthPolicy) error {
 	entity.FillCommon(boltAuthPolicy)
 	entity.Name = boltAuthPolicy.Name
 	entity.Primary = AuthPolicyPrimary{
@@ -94,9 +93,9 @@ func (entity *AuthPolicy) fillFrom(_ Env, _ *bbolt.Tx, boltAuthPolicy *db.AuthPo
 	return nil
 }
 
-func (entity *AuthPolicy) toBoltEntityForCreate(*bbolt.Tx, Env) (*db.AuthPolicy, error) {
+func (entity *AuthPolicy) toBoltEntityForCreate(storage.Tx, Env) (*db.AuthPolicy, error) {
 	boltEntity := &db.AuthPolicy{
-		BaseExtEntity: *boltz.NewExtEntity(entity.Id, entity.Tags),
+		BaseExtEntity: *storage.NewExtEntity(entity.Id, entity.Tags),
 		Name:          entity.Name,
 		Primary: db.AuthPolicyPrimary{
 			Cert: db.AuthPolicyCert{
@@ -126,6 +125,6 @@ func (entity *AuthPolicy) toBoltEntityForCreate(*bbolt.Tx, Env) (*db.AuthPolicy,
 	return boltEntity, nil
 }
 
-func (entity *AuthPolicy) toBoltEntityForUpdate(tx *bbolt.Tx, env Env, _ boltz.FieldChecker) (*db.AuthPolicy, error) {
+func (entity *AuthPolicy) toBoltEntityForUpdate(tx storage.Tx, env Env, _ storage.FieldChecker) (*db.AuthPolicy, error) {
 	return entity.toBoltEntityForCreate(tx, env)
 }

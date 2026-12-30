@@ -17,6 +17,7 @@
 package db
 
 import (
+	"github.com/hanzozt/storage"
 	"fmt"
 	"math"
 	"testing"
@@ -24,10 +25,9 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/hanzozt/foundation/v2/stringz"
-	"github.com/hanzozt/storage/boltztest"
+	"github.com/hanzozt/storage/storagetest"
 	"github.com/hanzozt/zt/v2/controller/fields"
 	"github.com/hanzozt/zt/v2/controller/xt"
-	"go.etcd.io/bbolt"
 )
 
 func Test_TerminatorStore(t *testing.T) {
@@ -55,26 +55,26 @@ func (ctx *TestContext) testCreateInvalidTerminators(t *testing.T) {
 		Service: uuid.New().String(),
 		Router:  uuid.New().String(),
 	}
-	err := boltztest.Update(ctx, terminator)
+	err := storagetest.Update(ctx, terminator)
 	ctx.EqualError(err, "cannot update terminator with blank id")
 
 	terminator.Binding = ""
-	err = boltztest.Create(ctx, terminator)
+	err = storagetest.Create(ctx, terminator)
 	ctx.EqualError(err, "the value '' for 'binding' is invalid: binding is required")
 
 	terminator.Binding = uuid.New().String()
 	terminator.Address = ""
-	err = boltztest.Create(ctx, terminator)
+	err = storagetest.Create(ctx, terminator)
 	ctx.EqualError(err, "the value '' for 'address' is invalid: address is required")
 
 	terminator.Router = ""
 	terminator.Address = uuid.New().String()
-	err = boltztest.Create(ctx, terminator)
+	err = storagetest.Create(ctx, terminator)
 	ctx.EqualError(err, "the value '' for 'router' is invalid: router is required")
 
 	terminator.Service = ""
 	terminator.Router = uuid.New().String()
-	err = boltztest.Create(ctx, terminator)
+	err = storagetest.Create(ctx, terminator)
 	ctx.EqualError(err, "the value '' for 'service' is invalid: service is required")
 
 	service := ctx.requireNewService()
@@ -82,12 +82,12 @@ func (ctx *TestContext) testCreateInvalidTerminators(t *testing.T) {
 
 	terminator.Service = uuid.New().String()
 	terminator.Router = router.Id
-	err = boltztest.Create(ctx, terminator)
+	err = storagetest.Create(ctx, terminator)
 	ctx.EqualError(err, fmt.Sprintf("service with id %v not found", terminator.Service))
 
 	terminator.Service = service.Id
 	terminator.Router = uuid.New().String()
-	err = boltztest.Create(ctx, terminator)
+	err = storagetest.Create(ctx, terminator)
 	ctx.EqualError(err, fmt.Sprintf("router with id %v not found", terminator.Router))
 }
 
@@ -115,7 +115,7 @@ func (ctx *TestContext) createTestTerminators() *terminatorTestEntities {
 	e.terminator.Binding = uuid.New().String()
 	e.terminator.Address = uuid.New().String()
 	e.terminator.Cost = 0
-	boltztest.RequireCreate(ctx, e.terminator)
+	storagetest.RequireCreate(ctx, e.terminator)
 
 	e.router2 = ctx.requireNewRouter()
 
@@ -125,7 +125,7 @@ func (ctx *TestContext) createTestTerminators() *terminatorTestEntities {
 	e.terminator2.Binding = uuid.New().String()
 	e.terminator2.Address = uuid.New().String()
 	e.terminator2.Cost = 100
-	boltztest.RequireCreate(ctx, e.terminator2)
+	storagetest.RequireCreate(ctx, e.terminator2)
 
 	e.service2 = ctx.requireNewService()
 
@@ -135,7 +135,7 @@ func (ctx *TestContext) createTestTerminators() *terminatorTestEntities {
 	e.terminator3.Binding = uuid.New().String()
 	e.terminator3.Address = uuid.New().String()
 	e.terminator3.Cost = math.MaxUint16
-	boltztest.RequireCreate(ctx, e.terminator3)
+	storagetest.RequireCreate(ctx, e.terminator3)
 
 	return e
 }
@@ -146,9 +146,9 @@ func (ctx *TestContext) testCreateTerminators(t *testing.T) {
 
 	e := ctx.createTestTerminators()
 
-	boltztest.ValidateBaseline(ctx, e.terminator)
-	boltztest.ValidateBaseline(ctx, e.terminator2)
-	boltztest.ValidateBaseline(ctx, e.terminator3)
+	storagetest.ValidateBaseline(ctx, e.terminator)
+	storagetest.ValidateBaseline(ctx, e.terminator2)
+	storagetest.ValidateBaseline(ctx, e.terminator3)
 
 	terminatorIds := ctx.GetRelatedIds(e.service, EntityTypeTerminators)
 	ctx.EqualValues(2, len(terminatorIds))
@@ -176,7 +176,7 @@ func (ctx *TestContext) testLoadQueryTerminators(t *testing.T) {
 
 	e := ctx.createTestTerminators()
 
-	err := ctx.GetDb().View(func(tx *bbolt.Tx) error {
+	err := ctx.GetDb().View(func(tx storage.Tx) error {
 		loadedTerminator, found, err := ctx.stores.Terminator.FindById(tx, e.terminator.Id)
 		ctx.NoError(err)
 		ctx.True(found)
@@ -222,7 +222,7 @@ func (ctx *TestContext) testUpdateTerminators(t *testing.T) {
 	e := ctx.createTestTerminators()
 
 	terminator := e.terminator
-	boltztest.RequireReload(ctx, terminator)
+	storagetest.RequireReload(ctx, terminator)
 
 	time.Sleep(time.Millisecond * 10) // ensure updatedAt is after createdAt
 
@@ -231,10 +231,10 @@ func (ctx *TestContext) testUpdateTerminators(t *testing.T) {
 	terminator.Binding = uuid.New().String()
 	terminator.Address = uuid.New().String()
 	terminator.Tags = ctx.CreateTags()
-	boltztest.RequireUpdate(ctx, terminator)
+	storagetest.RequireUpdate(ctx, terminator)
 
 	terminator.Service = e.service.Id // service should not be updated
-	boltztest.ValidateUpdated(ctx, terminator)
+	storagetest.ValidateUpdated(ctx, terminator)
 
 }
 
@@ -244,14 +244,14 @@ func (ctx *TestContext) testDeleteTerminators(t *testing.T) {
 
 	e := ctx.createTestTerminators()
 
-	boltztest.RequireDelete(ctx, e.terminator3)
-	boltztest.RequireDelete(ctx, e.router2)
+	storagetest.RequireDelete(ctx, e.terminator3)
+	storagetest.RequireDelete(ctx, e.router2)
 
-	boltztest.ValidateDeleted(ctx, e.terminator2.Id)
-	boltztest.ValidateDeleted(ctx, e.terminator3.Id)
+	storagetest.ValidateDeleted(ctx, e.terminator2.Id)
+	storagetest.ValidateDeleted(ctx, e.terminator3.Id)
 
-	boltztest.RequireDelete(ctx, e.service)
-	boltztest.ValidateDeleted(ctx, e.terminator.Id)
+	storagetest.RequireDelete(ctx, e.service)
+	storagetest.ValidateDeleted(ctx, e.terminator.Id)
 }
 
 func (ctx *TestContext) testPatchTerminator(*testing.T) {
@@ -268,15 +268,15 @@ func (ctx *TestContext) testPatchTerminator(*testing.T) {
 		1: {1, 2, 3},
 		2: {3, 4, 5},
 	}
-	boltztest.RequireCreate(ctx, terminator)
-	boltztest.ValidateBaseline(ctx, terminator)
+	storagetest.RequireCreate(ctx, terminator)
+	storagetest.ValidateBaseline(ctx, terminator)
 
 	terminator.Cost = 100
 	checker := fields.UpdatedFieldsMap{
 		FieldTerminatorCost: struct{}{},
 	}
-	boltztest.RequirePatch(ctx, terminator, checker)
-	boltztest.ValidateUpdated(ctx, terminator)
+	storagetest.RequirePatch(ctx, terminator, checker)
+	storagetest.ValidateUpdated(ctx, terminator)
 
 	terminator.PeerData = map[uint32][]byte{
 		1: {7, 8, 9},
@@ -285,8 +285,8 @@ func (ctx *TestContext) testPatchTerminator(*testing.T) {
 	checker = fields.UpdatedFieldsMap{
 		FieldServerPeerData: struct{}{},
 	}
-	boltztest.RequirePatch(ctx, terminator, checker)
-	boltztest.ValidateUpdated(ctx, terminator)
+	storagetest.RequirePatch(ctx, terminator, checker)
+	storagetest.ValidateUpdated(ctx, terminator)
 }
 
 func (ctx *TestContext) testFindSiblings(*testing.T) {
@@ -299,7 +299,7 @@ func (ctx *TestContext) testFindSiblings(*testing.T) {
 	terminator.Binding = uuid.NewString()
 	terminator.Address = uuid.NewString()
 	terminator.InstanceId = uuid.NewString()
-	boltztest.RequireCreate(ctx, terminator)
+	storagetest.RequireCreate(ctx, terminator)
 
 	terminator2 := &Terminator{}
 	terminator2.Service = service.Id
@@ -307,7 +307,7 @@ func (ctx *TestContext) testFindSiblings(*testing.T) {
 	terminator2.Binding = terminator.Binding
 	terminator2.Address = uuid.NewString()
 	terminator2.InstanceId = terminator.InstanceId
-	boltztest.RequireCreate(ctx, terminator2)
+	storagetest.RequireCreate(ctx, terminator2)
 
 	terminator3 := &Terminator{}
 	terminator3.Service = service.Id
@@ -315,10 +315,10 @@ func (ctx *TestContext) testFindSiblings(*testing.T) {
 	terminator3.Binding = terminator.Binding
 	terminator3.Address = uuid.NewString()
 	terminator3.InstanceId = uuid.NewString()
-	boltztest.RequireCreate(ctx, terminator3)
+	storagetest.RequireCreate(ctx, terminator3)
 
 	var siblings []*Terminator
-	err := ctx.GetDb().View(func(tx *bbolt.Tx) error {
+	err := ctx.GetDb().View(func(tx storage.Tx) error {
 		var err error
 		siblings, err = ctx.stores.Terminator.GetTerminatorsInIdentityGroup(tx, terminator.Id)
 		return err

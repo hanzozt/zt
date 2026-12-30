@@ -25,7 +25,7 @@ import (
 	edgeRestModel "github.com/hanzozt/edge-api/rest_model"
 	"github.com/hanzozt/foundation/v2/errorz"
 	"github.com/hanzozt/storage/ast"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/controller/api"
 	edgeApiError "github.com/hanzozt/zt/v2/controller/apierror"
 	"github.com/hanzozt/zt/v2/controller/change"
@@ -37,7 +37,6 @@ import (
 	fabricRestModel "github.com/hanzozt/zt/v2/controller/rest_model"
 	"github.com/michaelquigley/pfxlog"
 	"github.com/pkg/errors"
-	"go.etcd.io/bbolt"
 )
 
 const (
@@ -218,7 +217,7 @@ func respondWithCreatedIdForFabric(responder response.Responder, id string, link
 func CreateWithResponderF(rc *response.RequestContext, creator ModelCreateF, responderF func(id string)) {
 	id, err := creator()
 	if err != nil {
-		if boltz.IsErrNotFoundErr(err) {
+		if storage.IsErrNotFoundErr(err) {
 			rc.RespondWithNotFoundWithCause(err)
 			return
 		}
@@ -233,7 +232,7 @@ func CreateWithResponderF(rc *response.RequestContext, creator ModelCreateF, res
 			return
 		}
 
-		if uie, ok := err.(*boltz.UniqueIndexDuplicateError); ok {
+		if uie, ok := err.(*storage.UniqueIndexDuplicateError); ok {
 			rc.RespondWithFieldError(&errorz.FieldError{
 				Reason:     uie.Error(),
 				FieldName:  uie.Field,
@@ -278,7 +277,7 @@ func Detail(rc *response.RequestContext, f ModelDetailF) {
 	apiEntity, err := f(rc, id)
 
 	if err != nil {
-		if boltz.IsErrNotFoundErr(err) {
+		if storage.IsErrNotFoundErr(err) {
 			rc.RespondWithNotFoundWithCause(err)
 			return
 		}
@@ -316,9 +315,9 @@ func Delete(rc *response.RequestContext, deleteF ModelDeleteF) {
 	err = deleteF(rc, id)
 
 	if err != nil {
-		if boltz.IsErrNotFoundErr(err) {
+		if storage.IsErrNotFoundErr(err) {
 			rc.RespondWithNotFoundWithCause(err)
-		} else if refErr, ok := err.(*boltz.ReferenceExistsError); ok {
+		} else if refErr, ok := err.(*storage.ReferenceExistsError); ok {
 			rc.RespondWithApiError(edgeApiError.NewCanNotDeleteReferencedEntity(refErr.LocalType, refErr.RemoteType, refErr.RemoteIds, refErr.RemoteField))
 		} else {
 			rc.RespondWithError(err)
@@ -346,7 +345,7 @@ func UpdateAllowEmptyBody(rc *response.RequestContext, updateF ModelUpdateF) {
 	}
 
 	if err = updateF(id); err != nil {
-		if boltz.IsErrNotFoundErr(err) {
+		if storage.IsErrNotFoundErr(err) {
 			rc.RespondWithNotFoundWithCause(err)
 			return
 		}
@@ -388,7 +387,7 @@ func Patch(rc *response.RequestContext, patchF ModelPatchF) {
 
 	err = patchF(id, jsonFields)
 	if err != nil {
-		if boltz.IsErrNotFoundErr(err) {
+		if storage.IsErrNotFoundErr(err) {
 			rc.RespondWithNotFoundWithCause(err)
 			return
 		}
@@ -424,7 +423,7 @@ func listWithId(rc *response.RequestContext, f func(id string) ([]interface{}, e
 	results, err := f(id)
 
 	if err != nil {
-		if boltz.IsErrNotFoundErr(err) {
+		if storage.IsErrNotFoundErr(err) {
 			rc.RespondWithNotFoundWithCause(err)
 			return
 		}
@@ -457,9 +456,9 @@ func listWithId(rc *response.RequestContext, f func(id string) ([]interface{}, e
 type listAssocF func(rc *response.RequestContext, id string, queryOptions *PublicQueryOptions) (*QueryResult, error)
 
 type AssociationLister[E models.Entity] interface {
-	GetListStore() boltz.Store
+	GetListStore() storage.Store
 	BasePreparedList(query ast.Query) (*models.EntityListResult[E], error)
-	BaseLoadInTx(tx *bbolt.Tx, id string) (E, error)
+	BaseLoadInTx(tx storage.Tx, id string) (E, error)
 }
 
 func ListAssociationsWithFilter[E models.Entity](ae *env.AppEnv,
@@ -585,7 +584,7 @@ func ListAssociations(rc *response.RequestContext, listF listAssocF) {
 	result, err := listF(rc, id, queryOptions)
 
 	if err != nil {
-		if boltz.IsErrNotFoundErr(err) {
+		if storage.IsErrNotFoundErr(err) {
 			rc.RespondWithNotFoundWithCause(err)
 			return
 		}

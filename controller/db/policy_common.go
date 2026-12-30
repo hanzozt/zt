@@ -7,12 +7,11 @@ import (
 	"github.com/hanzozt/foundation/v2/errorz"
 	"github.com/hanzozt/foundation/v2/stringz"
 	"github.com/hanzozt/storage/ast"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/common/pb/edge_ctrl_pb"
 	"github.com/michaelquigley/pfxlog"
 	"github.com/pkg/errors"
 	"github.com/sirupsen/logrus"
-	"go.etcd.io/bbolt"
 )
 
 type ServicePolicyEventsKeyType string
@@ -21,7 +20,7 @@ type serviceEventHandler struct {
 	events []*ServiceEvent
 }
 
-func (self *serviceEventHandler) addServiceUpdatedEvent(stores *stores, tx *bbolt.Tx, serviceId []byte) {
+func (self *serviceEventHandler) addServiceUpdatedEvent(stores *stores, tx storage.Tx, serviceId []byte) {
 	cursor := stores.edgeService.bindIdentitiesCollection.IterateLinks(tx, serviceId, true)
 
 	for cursor != nil && cursor.IsValid() {
@@ -36,7 +35,7 @@ func (self *serviceEventHandler) addServiceUpdatedEvent(stores *stores, tx *bbol
 	}
 }
 
-func (self *serviceEventHandler) addServiceEvent(tx *bbolt.Tx, identityId, serviceId []byte, eventType ServiceEventType) {
+func (self *serviceEventHandler) addServiceEvent(tx storage.Tx, identityId, serviceId []byte, eventType ServiceEventType) {
 	if len(self.events) == 0 {
 		tx.OnCommit(func() {
 			ServiceEvents.dispatchEventsAsync(self.events)
@@ -52,17 +51,17 @@ func (self *serviceEventHandler) addServiceEvent(tx *bbolt.Tx, identityId, servi
 
 type roleAttributeChangeContext struct {
 	serviceEventHandler
-	mutateCtx             boltz.MutateContext
-	rolesSymbol           boltz.EntitySetSymbol
-	linkCollection        boltz.LinkCollection
-	relatedLinkCollection boltz.LinkCollection
-	denormLinkCollection  boltz.RefCountedLinkCollection
+	mutateCtx             storage.MutateContext
+	rolesSymbol           storage.EntitySetSymbol
+	linkCollection        storage.LinkCollection
+	relatedLinkCollection storage.LinkCollection
+	denormLinkCollection  storage.RefCountedLinkCollection
 	changeHandler         func(fromId []byte, toId []byte, add bool)
 	denormChangeHandler   func(fromId, toId []byte, add bool)
 	errorz.ErrorHolder
 }
 
-func (self *roleAttributeChangeContext) tx() *bbolt.Tx {
+func (self *roleAttributeChangeContext) tx() storage.Tx {
 	return self.mutateCtx.Tx()
 }
 
@@ -88,7 +87,7 @@ func (self *roleAttributeChangeContext) addServicePolicyEvent(identityId, servic
 }
 
 type PolicyChangeHandler interface {
-	HandleServicePolicyChange(ctx boltz.MutateContext, policyChange *edge_ctrl_pb.DataState_ServicePolicyChange)
+	HandleServicePolicyChange(ctx storage.MutateContext, policyChange *edge_ctrl_pb.DataState_ServicePolicyChange)
 }
 
 func (self *roleAttributeChangeContext) notifyOfPolicyChangeEvent(
@@ -128,7 +127,7 @@ func (store *baseStore[E]) validateRoleAttributes(attributes []string, holder er
 	}
 }
 
-func (store *baseStore[E]) updateServicePolicyRelatedRoles(ctx *roleAttributeChangeContext, entityId []byte, newRoleAttributes []boltz.FieldTypeAndValue) {
+func (store *baseStore[E]) updateServicePolicyRelatedRoles(ctx *roleAttributeChangeContext, entityId []byte, newRoleAttributes []storage.FieldTypeAndValue) {
 	cursor := ctx.rolesSymbol.GetStore().IterateIds(ctx.tx(), ast.BoolNodeTrue)
 
 	entityRoles := FieldValuesToIds(newRoleAttributes)
@@ -165,8 +164,8 @@ func (store *baseStore[E]) updateServicePolicyRelatedRoles(ctx *roleAttributeCha
 			semantic = string(semanticValue)
 		}
 		policyType := PolicyTypeDial
-		if fieldType, policyTypeValue := policyTypeSymbol.Eval(ctx.tx(), policyId); fieldType == boltz.TypeInt32 {
-			policyType = GetPolicyTypeForId(*boltz.BytesToInt32(policyTypeValue))
+		if fieldType, policyTypeValue := policyTypeSymbol.Eval(ctx.tx(), policyId); fieldType == storage.TypeInt32 {
+			policyType = GetPolicyTypeForId(*storage.BytesToInt32(policyTypeValue))
 		}
 		if policyType == PolicyTypeDial {
 			if isServices {
@@ -214,7 +213,7 @@ func (store *baseStore[E]) updateServicePolicyRelatedRoles(ctx *roleAttributeCha
 	}
 }
 
-func EvaluatePolicy(ctx *roleAttributeChangeContext, policy Policy, roleAttributesSymbol boltz.EntitySetSymbol) {
+func EvaluatePolicy(ctx *roleAttributeChangeContext, policy Policy, roleAttributesSymbol storage.EntitySetSymbol) {
 	policyId := []byte(policy.GetId())
 	_, semanticB := ctx.rolesSymbol.GetStore().GetSymbol(FieldSemantic).Eval(ctx.tx(), policyId)
 	semantic := string(semanticB)
@@ -254,7 +253,7 @@ func EvaluatePolicy(ctx *roleAttributeChangeContext, policy Policy, roleAttribut
 	}
 }
 
-func validateEntityIds(tx *bbolt.Tx, store boltz.Store, field string, ids []string) error {
+func validateEntityIds(tx storage.Tx, store storage.Store, field string, ids []string) error {
 	var invalid []string
 	for _, val := range ids {
 		if !store.IsEntityPresent(tx, val) {
@@ -267,7 +266,7 @@ func validateEntityIds(tx *bbolt.Tx, store boltz.Store, field string, ids []stri
 	return nil
 }
 
-func UpdateRelatedRoles(ctx *roleAttributeChangeContext, entityId []byte, newRoleAttributes []boltz.FieldTypeAndValue, semanticSymbol boltz.EntitySymbol) {
+func UpdateRelatedRoles(ctx *roleAttributeChangeContext, entityId []byte, newRoleAttributes []storage.FieldTypeAndValue, semanticSymbol storage.EntitySymbol) {
 	cursor := ctx.rolesSymbol.GetStore().IterateIds(ctx.tx(), ast.BoolNodeTrue)
 
 	entityRoles := FieldValuesToIds(newRoleAttributes)
@@ -371,13 +370,13 @@ func ProcessEntityPolicyUnmatched(ctx *roleAttributeChangeContext, entityId, pol
 
 type denormCheckCtx struct {
 	name                   string
-	mutateCtx              boltz.MutateContext
-	sourceStore            boltz.Store
-	targetStore            boltz.Store
-	policyStore            boltz.Store
-	sourceCollection       boltz.LinkCollection
-	targetCollection       boltz.LinkCollection
-	targetDenormCollection boltz.RefCountedLinkCollection
+	mutateCtx              storage.MutateContext
+	sourceStore            storage.Store
+	targetStore            storage.Store
+	policyStore            storage.Store
+	sourceCollection       storage.LinkCollection
+	targetCollection       storage.LinkCollection
+	targetDenormCollection storage.RefCountedLinkCollection
 	policyFilter           func(policyId []byte) bool
 	errorSink              func(err error, fixed bool)
 	repair                 bool

@@ -10,7 +10,7 @@ import (
 	"github.com/hanzozt/channel/v4"
 	"github.com/hanzozt/identity"
 	"github.com/hanzozt/sdk-golang/zt/edge"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/common"
 	"github.com/hanzozt/zt/v2/common/logcontext"
 	"github.com/hanzozt/zt/v2/common/pb/edge_ctrl_pb"
@@ -299,7 +299,7 @@ func (self *baseSessionRequestContext) loadFromBolt(sessionToken string, apiSess
 	self.apiSession, err = self.handler.getAppEnv().Managers.ApiSession.ReadByToken(apiSessionToken)
 
 	if err != nil {
-		if boltz.IsErrNotFoundErr(err) {
+		if storage.IsErrNotFoundErr(err) {
 			self.err = InvalidApiSessionError{}
 		} else {
 			self.err = internalError(err)
@@ -325,7 +325,7 @@ func (self *baseSessionRequestContext) loadFromBolt(sessionToken string, apiSess
 	self.session, err = self.handler.getAppEnv().Managers.Session.Read(serviceAccessClaims.ID)
 
 	if err != nil {
-		if boltz.IsErrNotFoundErr(err) {
+		if storage.IsErrNotFoundErr(err) {
 			self.err = InvalidSessionError{}
 		} else {
 			self.err = internalError(err)
@@ -414,7 +414,7 @@ func (self *baseSessionRequestContext) loadService() {
 		self.service, err = self.handler.getAppEnv().Managers.EdgeService.Read(self.session.ServiceId)
 
 		if err != nil {
-			if boltz.IsErrNotFoundErr(err) {
+			if storage.IsErrNotFoundErr(err) {
 				self.err = InvalidServiceError{}
 			} else {
 				self.err = internalError(err)
@@ -436,7 +436,7 @@ func (self *baseSessionRequestContext) verifyTerminator(terminatorId string, bin
 		terminator, err = self.handler.getNetwork().Terminator.Read(terminatorId)
 
 		if err != nil {
-			if boltz.IsErrNotFoundErr(err) {
+			if storage.IsErrNotFoundErr(err) {
 				self.err = invalidTerminator("invalid terminator: not found")
 			} else {
 				self.err = internalError(err)

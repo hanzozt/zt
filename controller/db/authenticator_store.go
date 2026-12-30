@@ -22,7 +22,7 @@ import (
 
 	"github.com/hanzozt/foundation/v2/errorz"
 	"github.com/hanzozt/storage/ast"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/michaelquigley/pfxlog"
 )
 
@@ -93,7 +93,7 @@ func (entity *AuthenticatorUpdb) Fingerprints() []string {
 }
 
 type Authenticator struct {
-	boltz.BaseExtEntity
+	storage.BaseExtEntity
 	Type       string               `json:"type"`
 	IdentityId string               `json:"identityId"`
 	SubType    AuthenticatorSubType `json:"subType"`
@@ -143,8 +143,8 @@ var _ ApiSessionStore = (*apiSessionStoreImpl)(nil)
 type AuthenticatorStore interface {
 	Store[*Authenticator]
 
-	GetUsernameIndex() boltz.ReadIndex
-	GetFingerprintIndex() boltz.ReadIndex
+	GetUsernameIndex() storage.ReadIndex
+	GetFingerprintIndex() storage.ReadIndex
 }
 
 func newAuthenticatorStore(stores *stores) *authenticatorStoreImpl {
@@ -156,9 +156,9 @@ func newAuthenticatorStore(stores *stores) *authenticatorStoreImpl {
 
 type authenticatorStoreImpl struct {
 	*baseStore[*Authenticator]
-	symbolIdentityId boltz.EntitySymbol
-	fingerprintIndex boltz.ReadIndex
-	usernameIndex    boltz.ReadIndex
+	symbolIdentityId storage.EntitySymbol
+	fingerprintIndex storage.ReadIndex
+	usernameIndex    storage.ReadIndex
 }
 
 func (store *authenticatorStoreImpl) initializeLocal() {
@@ -185,11 +185,11 @@ func (store *authenticatorStoreImpl) initializeLocal() {
 	store.usernameIndex = store.AddNullableUniqueIndex(usernameSymbol)
 }
 
-func (store *authenticatorStoreImpl) GetUsernameIndex() boltz.ReadIndex {
+func (store *authenticatorStoreImpl) GetUsernameIndex() storage.ReadIndex {
 	return store.usernameIndex
 }
 
-func (store *authenticatorStoreImpl) GetFingerprintIndex() boltz.ReadIndex {
+func (store *authenticatorStoreImpl) GetFingerprintIndex() storage.ReadIndex {
 	return store.fingerprintIndex
 }
 
@@ -201,7 +201,7 @@ func (store *authenticatorStoreImpl) NewEntity() *Authenticator {
 	return &Authenticator{}
 }
 
-func (store *authenticatorStoreImpl) FillEntity(entity *Authenticator, bucket *boltz.TypedBucket) {
+func (store *authenticatorStoreImpl) FillEntity(entity *Authenticator, bucket *storage.TypedBucket) {
 	entity.LoadBaseValues(bucket)
 	entity.Type = bucket.GetStringOrError(FieldAuthenticatorMethod)
 	entity.IdentityId = bucket.GetStringOrError(FieldAuthenticatorIdentity)
@@ -237,7 +237,7 @@ func (store *authenticatorStoreImpl) FillEntity(entity *Authenticator, bucket *b
 	}
 }
 
-func (store *authenticatorStoreImpl) PersistEntity(entity *Authenticator, ctx *boltz.PersistContext) {
+func (store *authenticatorStoreImpl) PersistEntity(entity *Authenticator, ctx *storage.PersistContext) {
 	ctx.WithFieldOverrides(authenticatorFieldMappings)
 
 	entity.SetBaseValues(ctx)
@@ -273,7 +273,7 @@ func (store *authenticatorStoreImpl) PersistEntity(entity *Authenticator, ctx *b
 
 	_, identityId := store.symbolIdentityId.Eval(ctx.Tx(), []byte(entity.Id))
 	if identityId != nil {
-		identityType := boltz.FieldToString(store.stores.identity.symbolIdentityTypeId.Eval(ctx.Tx(), identityId))
+		identityType := storage.FieldToString(store.stores.identity.symbolIdentityTypeId.Eval(ctx.Tx(), identityId))
 		if identityType != nil && *identityType == RouterIdentityType {
 			err := errorz.NewFieldError("may not create authenticators for router identities", "identityId", string(identityId))
 			ctx.Bucket.SetError(errorz.NewFieldApiError(err))
@@ -281,7 +281,7 @@ func (store *authenticatorStoreImpl) PersistEntity(entity *Authenticator, ctx *b
 	}
 }
 
-func (store *authenticatorStoreImpl) DeleteById(ctx boltz.MutateContext, id string) error {
+func (store *authenticatorStoreImpl) DeleteById(ctx storage.MutateContext, id string) error {
 	err := store.baseStore.DeleteById(ctx, id)
 
 	if err == nil {

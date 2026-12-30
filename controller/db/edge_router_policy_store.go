@@ -7,20 +7,20 @@ import (
 	"github.com/hanzozt/foundation/v2/errorz"
 	"github.com/hanzozt/foundation/v2/stringz"
 	"github.com/hanzozt/storage/ast"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/common/eid"
 )
 
 func newEdgeRouterPolicy(name string) *EdgeRouterPolicy {
 	return &EdgeRouterPolicy{
-		BaseExtEntity: boltz.BaseExtEntity{Id: eid.New()},
+		BaseExtEntity: storage.BaseExtEntity{Id: eid.New()},
 		Name:          name,
 		Semantic:      SemanticAllOf,
 	}
 }
 
 type EdgeRouterPolicy struct {
-	boltz.BaseExtEntity
+	storage.BaseExtEntity
 	Name            string   `json:"name"`
 	Semantic        string   `json:"semantic"`
 	IdentityRoles   []string `json:"identityRoles"`
@@ -56,18 +56,18 @@ func newEdgeRouterPolicyStore(stores *stores) *edgeRouterPolicyStoreImpl {
 type edgeRouterPolicyStoreImpl struct {
 	*baseStore[*EdgeRouterPolicy]
 
-	indexName             boltz.ReadIndex
-	symbolSemantic        boltz.EntitySymbol
-	symbolIdentityRoles   boltz.EntitySetSymbol
-	symbolEdgeRouterRoles boltz.EntitySetSymbol
-	symbolIdentities      boltz.EntitySetSymbol
-	symbolEdgeRouters     boltz.EntitySetSymbol
+	indexName             storage.ReadIndex
+	symbolSemantic        storage.EntitySymbol
+	symbolIdentityRoles   storage.EntitySetSymbol
+	symbolEdgeRouterRoles storage.EntitySetSymbol
+	symbolIdentities      storage.EntitySetSymbol
+	symbolEdgeRouters     storage.EntitySetSymbol
 
-	identityCollection   boltz.LinkCollection
-	edgeRouterCollection boltz.LinkCollection
+	identityCollection   storage.LinkCollection
+	edgeRouterCollection storage.LinkCollection
 }
 
-func (store *edgeRouterPolicyStoreImpl) GetNameIndex() boltz.ReadIndex {
+func (store *edgeRouterPolicyStoreImpl) GetNameIndex() storage.ReadIndex {
 	return store.indexName
 }
 
@@ -81,7 +81,7 @@ func (store *edgeRouterPolicyStoreImpl) initializeLocal() {
 	store.symbolIdentities = store.AddFkSetSymbol(EntityTypeIdentities, store.stores.identity)
 	store.symbolEdgeRouters = store.AddFkSetSymbol(EntityTypeRouters, store.stores.edgeRouter)
 
-	store.AddConstraint(boltz.NewSystemEntityEnforcementConstraint(store))
+	store.AddConstraint(storage.NewSystemEntityEnforcementConstraint(store))
 }
 
 func (store *edgeRouterPolicyStoreImpl) initializeLinked() {
@@ -93,7 +93,7 @@ func (store *edgeRouterPolicyStoreImpl) NewEntity() *EdgeRouterPolicy {
 	return &EdgeRouterPolicy{}
 }
 
-func (store *edgeRouterPolicyStoreImpl) FillEntity(entity *EdgeRouterPolicy, bucket *boltz.TypedBucket) {
+func (store *edgeRouterPolicyStoreImpl) FillEntity(entity *EdgeRouterPolicy, bucket *storage.TypedBucket) {
 	entity.LoadBaseValues(bucket)
 	entity.Name = bucket.GetStringOrError(FieldName)
 	entity.Semantic = bucket.GetStringWithDefault(FieldSemantic, SemanticAllOf)
@@ -101,7 +101,7 @@ func (store *edgeRouterPolicyStoreImpl) FillEntity(entity *EdgeRouterPolicy, buc
 	entity.EdgeRouterRoles = bucket.GetStringList(FieldEdgeRouterRoles)
 }
 
-func (store *edgeRouterPolicyStoreImpl) PersistEntity(entity *EdgeRouterPolicy, ctx *boltz.PersistContext) {
+func (store *edgeRouterPolicyStoreImpl) PersistEntity(entity *EdgeRouterPolicy, ctx *storage.PersistContext) {
 	if err := validateRolesAndIds(FieldIdentityRoles, entity.IdentityRoles); err != nil {
 		ctx.Bucket.SetError(err)
 	}
@@ -140,7 +140,7 @@ Optimizations
     and just add/remove/ignore
  3. Related entity deletes should be handled automatically by FK Indexes on those entities (need to verify the reverse as well/deleting policy)
 */
-func (store *edgeRouterPolicyStoreImpl) edgeRouterRolesUpdated(persistCtx *boltz.PersistContext, policy *EdgeRouterPolicy) {
+func (store *edgeRouterPolicyStoreImpl) edgeRouterRolesUpdated(persistCtx *storage.PersistContext, policy *EdgeRouterPolicy) {
 	ctx := &roleAttributeChangeContext{
 		mutateCtx:             persistCtx.MutateContext,
 		rolesSymbol:           store.symbolEdgeRouterRoles,
@@ -152,7 +152,7 @@ func (store *edgeRouterPolicyStoreImpl) edgeRouterRolesUpdated(persistCtx *boltz
 	EvaluatePolicy(ctx, policy, store.stores.edgeRouter.symbolRoleAttributes)
 }
 
-func (store *edgeRouterPolicyStoreImpl) identityRolesUpdated(persistCtx *boltz.PersistContext, policy *EdgeRouterPolicy) {
+func (store *edgeRouterPolicyStoreImpl) identityRolesUpdated(persistCtx *storage.PersistContext, policy *EdgeRouterPolicy) {
 	ctx := &roleAttributeChangeContext{
 		mutateCtx:             persistCtx.MutateContext,
 		rolesSymbol:           store.symbolIdentityRoles,
@@ -164,7 +164,7 @@ func (store *edgeRouterPolicyStoreImpl) identityRolesUpdated(persistCtx *boltz.P
 	EvaluatePolicy(ctx, policy, store.stores.identity.symbolRoleAttributes)
 }
 
-func (store *edgeRouterPolicyStoreImpl) DeleteById(ctx boltz.MutateContext, id string) error {
+func (store *edgeRouterPolicyStoreImpl) DeleteById(ctx storage.MutateContext, id string) error {
 	policy, err := store.LoadById(ctx.Tx(), id)
 	if err != nil {
 		return err
@@ -180,7 +180,7 @@ func (store *edgeRouterPolicyStoreImpl) DeleteById(ctx boltz.MutateContext, id s
 	return store.BaseStore.DeleteById(ctx, id)
 }
 
-func (store *edgeRouterPolicyStoreImpl) CheckIntegrity(ctx boltz.MutateContext, fix bool, errorSink func(error, bool)) error {
+func (store *edgeRouterPolicyStoreImpl) CheckIntegrity(ctx storage.MutateContext, fix bool, errorSink func(error, bool)) error {
 	checkCtx := &denormCheckCtx{
 		name:                   "edge-router-policies",
 		mutateCtx:              ctx,

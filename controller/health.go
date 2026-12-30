@@ -8,9 +8,8 @@ import (
 	gosundheit "github.com/AppsFlyer/go-sundheit"
 	"github.com/AppsFlyer/go-sundheit/checks"
 	"github.com/hanzozt/metrics"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/pkg/errors"
-	"go.etcd.io/bbolt"
 )
 
 func (c *Controller) initializeHealthChecks() (gosundheit.Health, error) {
@@ -38,7 +37,7 @@ func (c *Controller) initializeHealthChecks() (gosundheit.Health, error) {
 }
 
 type boltPinger struct {
-	dbProvider  func() boltz.Db
+	dbProvider  func() storage.Db
 	openReadTxs metrics.Gauge
 	running     atomic.Bool
 }
@@ -50,8 +49,8 @@ func (self *boltPinger) PingContext(ctx context.Context) error {
 
 	deadline, hasDeadline := ctx.Deadline()
 
-	checkFunc := func(tx *bbolt.Tx) error {
-		self.openReadTxs.Update(int64(tx.DB().Stats().OpenTxN))
+	checkFunc := func(tx storage.Tx) error {
+		self.openReadTxs.Update(int64(tx.DB().Reads()))
 		return nil
 	}
 

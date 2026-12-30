@@ -20,7 +20,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/common/cert"
 	"github.com/hanzozt/zt/v2/common/eid"
 	"github.com/hanzozt/zt/v2/common/pb/cmd_pb"
@@ -33,7 +33,6 @@ import (
 	"github.com/hanzozt/zt/v2/controller/models"
 	"github.com/michaelquigley/pfxlog"
 	"github.com/pkg/errors"
-	"go.etcd.io/bbolt"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -44,7 +43,7 @@ func NewEdgeRouterManager(env Env) *EdgeRouterManager {
 			db.FieldName:                        struct{}{},
 			db.FieldEdgeRouterIsTunnelerEnabled: struct{}{},
 			db.FieldRoleAttributes:              struct{}{},
-			boltz.FieldTags:                     struct{}{},
+			storage.FieldTags:                     struct{}{},
 			db.FieldRouterCost:                  struct{}{},
 			db.FieldRouterNoTraversal:           struct{}{},
 			db.FieldRouterDisabled:              struct{}{},
@@ -54,22 +53,22 @@ func NewEdgeRouterManager(env Env) *EdgeRouterManager {
 
 	manager.impl = manager
 
-	isConnectedSymbol := boltz.NewBoolFuncSymbol(env.GetStores().EdgeRouter, "connected", func(id string) bool {
+	isConnectedSymbol := storage.NewBoolFuncSymbol(env.GetStores().EdgeRouter, "connected", func(id string) bool {
 		return env.GetManagers().Router.IsConnected(id)
 	})
 
-	isOnlineSymbol := boltz.NewBoolFuncSymbol(env.GetStores().EdgeRouter, "online", func(id string) bool {
+	isOnlineSymbol := storage.NewBoolFuncSymbol(env.GetStores().EdgeRouter, "online", func(id string) bool {
 		return env.IsEdgeRouterOnline(id)
 	})
 
-	if store, ok := env.GetStores().EdgeRouter.(boltz.ConfigurableStore); ok {
+	if store, ok := env.GetStores().EdgeRouter.(storage.ConfigurableStore); ok {
 		store.AddEntitySymbol(isConnectedSymbol)
 		store.MakeSymbolPublic(isConnectedSymbol.GetName())
 
 		store.AddEntitySymbol(isOnlineSymbol)
 		store.MakeSymbolPublic(isOnlineSymbol.GetName())
 	} else {
-		panic("edge-router store is not boltz.ConfigurableStore")
+		panic("edge-router store is not storage.ConfigurableStore")
 	}
 
 	RegisterCommand(env, &CreateEdgeRouterCmd{}, &edge_cmd_pb.CreateEdgeRouterCmd{})
@@ -113,11 +112,11 @@ func (self *EdgeRouterManager) Create(edgeRouter *EdgeRouter, ctx *change.Contex
 	return self.Dispatch(cmd)
 }
 
-func (self *EdgeRouterManager) ApplyCreate(cmd *CreateEdgeRouterCmd, ctx boltz.MutateContext) error {
+func (self *EdgeRouterManager) ApplyCreate(cmd *CreateEdgeRouterCmd, ctx storage.MutateContext) error {
 	edgeRouter := cmd.edgeRouter
 	enrollment := cmd.enrollment
 
-	return self.GetDb().Update(ctx, func(ctx boltz.MutateContext) error {
+	return self.GetDb().Update(ctx, func(ctx storage.MutateContext) error {
 		boltEdgeRouter, err := edgeRouter.toBoltEntityForCreate(ctx.Tx(), self.env)
 		if err != nil {
 			return err
@@ -154,8 +153,8 @@ func (self *EdgeRouterManager) Update(entity *EdgeRouter, unrestricted bool, che
 	return self.Dispatch(cmd)
 }
 
-func (self *EdgeRouterManager) ApplyUpdate(cmd *command.UpdateEntityCommand[*EdgeRouter], ctx boltz.MutateContext) error {
-	var checker boltz.FieldChecker = cmd.UpdatedFields
+func (self *EdgeRouterManager) ApplyUpdate(cmd *command.UpdateEntityCommand[*EdgeRouter], ctx storage.MutateContext) error {
+	var checker storage.FieldChecker = cmd.UpdatedFields
 	if cmd.Flags != updateUnrestricted {
 		if checker == nil {
 			checker = self.allowedFieldsChecker
@@ -174,7 +173,7 @@ func (self *EdgeRouterManager) Read(id string) (*EdgeRouter, error) {
 	return modelEntity, nil
 }
 
-func (self *EdgeRouterManager) readInTx(tx *bbolt.Tx, id string) (*EdgeRouter, error) {
+func (self *EdgeRouterManager) readInTx(tx storage.Tx, id string) (*EdgeRouter, error) {
 	modelEntity := &EdgeRouter{}
 	if err := self.readEntityInTx(tx, id, modelEntity); err != nil {
 		return nil, err
@@ -209,7 +208,7 @@ func (self *EdgeRouterManager) Query(query string) (*EdgeRouterListResult, error
 func (self *EdgeRouterManager) ListForIdentityAndService(identityId, serviceId string) (*EdgeRouterListResult, error) {
 	var list *EdgeRouterListResult
 	var err error
-	if txErr := self.env.GetDb().View(func(tx *bbolt.Tx) error {
+	if txErr := self.env.GetDb().View(func(tx storage.Tx) error {
 		list, err = self.ListForIdentityAndServiceWithTx(tx, identityId, serviceId)
 		return nil
 	}); txErr != nil {
@@ -221,7 +220,7 @@ func (self *EdgeRouterManager) ListForIdentityAndService(identityId, serviceId s
 
 func (self *EdgeRouterManager) IsAccessToEdgeRouterAllowed(identityId, serviceId, edgeRouterId string) (bool, error) {
 	var result bool
-	err := self.GetDb().View(func(tx *bbolt.Tx) error {
+	err := self.GetDb().View(func(tx storage.Tx) error {
 		identityEdgeRouters := self.env.GetStores().Identity.GetRefCountedLinkCollection(db.EntityTypeRouters)
 		serviceEdgeRouters := self.env.GetStores().EdgeService.GetRefCountedLinkCollection(db.FieldEdgeRouters)
 
@@ -236,7 +235,7 @@ func (self *EdgeRouterManager) IsAccessToEdgeRouterAllowed(identityId, serviceId
 	return result, nil
 }
 
-func (self *EdgeRouterManager) ListForIdentityAndServiceWithTx(tx *bbolt.Tx, identityId, serviceId string) (*EdgeRouterListResult, error) {
+func (self *EdgeRouterManager) ListForIdentityAndServiceWithTx(tx storage.Tx, identityId, serviceId string) (*EdgeRouterListResult, error) {
 	query := fmt.Sprintf(`anyOf(identities) = "%v" and anyOf(services) = "%v" SORT BY connected DESC LIMIT 25`, identityId, serviceId)
 
 	result := &EdgeRouterListResult{manager: self}
@@ -248,7 +247,7 @@ func (self *EdgeRouterManager) ListForIdentityAndServiceWithTx(tx *bbolt.Tx, ide
 
 func (self *EdgeRouterManager) IsSharedEdgeRouterPresent(identityId, serviceId string) (bool, error) {
 	var result bool
-	err := self.GetDb().View(func(tx *bbolt.Tx) error {
+	err := self.GetDb().View(func(tx storage.Tx) error {
 		identityEdgeRouters := self.env.GetStores().Identity.GetRefCountedLinkCollection(db.EntityTypeRouters)
 		serviceEdgeRouters := self.env.GetStores().EdgeService.GetRefCountedLinkCollection(db.FieldEdgeRouters)
 
@@ -274,12 +273,12 @@ func (self *EdgeRouterManager) QueryRoleAttributes(queryString string) ([]string
 }
 
 func (self *EdgeRouterManager) CollectEnrollments(id string, collector func(entity *Enrollment) error) error {
-	return self.GetDb().View(func(tx *bbolt.Tx) error {
+	return self.GetDb().View(func(tx storage.Tx) error {
 		return self.collectEnrollmentsInTx(tx, id, collector)
 	})
 }
 
-func (self *EdgeRouterManager) collectEnrollmentsInTx(tx *bbolt.Tx, id string, collector func(entity *Enrollment) error) error {
+func (self *EdgeRouterManager) collectEnrollmentsInTx(tx storage.Tx, id string, collector func(entity *Enrollment) error) error {
 	_, err := self.readInTx(tx, id)
 	if err != nil {
 		return err
@@ -535,7 +534,7 @@ type EdgeRouterListResult struct {
 	models.QueryMetaData
 }
 
-func (result *EdgeRouterListResult) collect(tx *bbolt.Tx, ids []string, queryMetaData *models.QueryMetaData) error {
+func (result *EdgeRouterListResult) collect(tx storage.Tx, ids []string, queryMetaData *models.QueryMetaData) error {
 	result.QueryMetaData = *queryMetaData
 	for _, key := range ids {
 		entity, err := result.manager.readInTx(tx, key)
@@ -554,7 +553,7 @@ type CreateEdgeRouterCmd struct {
 	ctx        *change.Context
 }
 
-func (self *CreateEdgeRouterCmd) Apply(ctx boltz.MutateContext) error {
+func (self *CreateEdgeRouterCmd) Apply(ctx storage.MutateContext) error {
 	return self.manager.ApplyCreate(self, ctx)
 }
 

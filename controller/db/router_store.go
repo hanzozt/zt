@@ -20,8 +20,7 @@ import (
 	"time"
 
 	"github.com/hanzozt/storage/ast"
-	"github.com/hanzozt/storage/boltz"
-	"go.etcd.io/bbolt"
+	"github.com/hanzozt/storage"
 )
 
 const (
@@ -33,7 +32,7 @@ const (
 )
 
 type Router struct {
-	boltz.BaseExtEntity
+	storage.BaseExtEntity
 	Name        string       `json:"name"`
 	Fingerprint *string      `json:"fingerprint"`
 	Cost        uint16       `json:"cost"`
@@ -47,17 +46,17 @@ func (entity *Router) GetEntityType() string {
 }
 
 type RouterStore interface {
-	boltz.EntityStore[*Router]
-	boltz.EntityStrategy[*Router]
-	GetNameIndex() boltz.ReadIndex
-	FindByName(tx *bbolt.Tx, id string) (*Router, error)
+	storage.EntityStore[*Router]
+	storage.EntityStrategy[*Router]
+	GetNameIndex() storage.ReadIndex
+	FindByName(tx storage.Tx, id string) (*Router, error)
 }
 
 func newRouterStore(stores *stores) *routerStoreImpl {
 	store := &routerStoreImpl{}
 	store.baseStore = baseStore[*Router]{
 		stores:    stores,
-		BaseStore: boltz.NewBaseStore(NewStoreDefinition[*Router](store)),
+		BaseStore: storage.NewBaseStore(NewStoreDefinition[*Router](store)),
 	}
 	store.InitImpl(store)
 	return store
@@ -65,8 +64,8 @@ func newRouterStore(stores *stores) *routerStoreImpl {
 
 type routerStoreImpl struct {
 	baseStore[*Router]
-	indexName         boltz.ReadIndex
-	terminatorsSymbol boltz.EntitySetSymbol
+	indexName         storage.ReadIndex
+	terminatorsSymbol storage.EntitySetSymbol
 }
 
 func (store *routerStoreImpl) initializeLocal() {
@@ -89,7 +88,7 @@ func (self *routerStoreImpl) NewEntity() *Router {
 	return &Router{}
 }
 
-func (self *routerStoreImpl) FillEntity(entity *Router, bucket *boltz.TypedBucket) {
+func (self *routerStoreImpl) FillEntity(entity *Router, bucket *storage.TypedBucket) {
 	entity.LoadBaseValues(bucket)
 	entity.Name = bucket.GetStringOrError(FieldName)
 	entity.Fingerprint = bucket.GetString(FieldRouterFingerprint)
@@ -99,7 +98,7 @@ func (self *routerStoreImpl) FillEntity(entity *Router, bucket *boltz.TypedBucke
 	entity.Interfaces = loadInterfaces(bucket)
 }
 
-func (self *routerStoreImpl) PersistEntity(entity *Router, ctx *boltz.PersistContext) {
+func (self *routerStoreImpl) PersistEntity(entity *Router, ctx *storage.PersistContext) {
 	entity.SetBaseValues(ctx)
 	ctx.SetString(FieldName, entity.Name)
 	ctx.SetStringP(FieldRouterFingerprint, entity.Fingerprint)
@@ -109,17 +108,17 @@ func (self *routerStoreImpl) PersistEntity(entity *Router, ctx *boltz.PersistCon
 	storeInterfaces(entity.Interfaces, ctx)
 }
 
-func (self *routerStoreImpl) UpdateInterfaces(entity *Router, interfaces map[string]*Interface, ctx *boltz.PersistContext) {
+func (self *routerStoreImpl) UpdateInterfaces(entity *Router, interfaces map[string]*Interface, ctx *storage.PersistContext) {
 	now := time.Now()
-	ctx.Bucket.SetTimeP(boltz.FieldUpdatedAt, &now, nil)
+	ctx.Bucket.SetTimeP(storage.FieldUpdatedAt, &now, nil)
 
 }
 
-func (store *routerStoreImpl) GetNameIndex() boltz.ReadIndex {
+func (store *routerStoreImpl) GetNameIndex() storage.ReadIndex {
 	return store.indexName
 }
 
-func (store *routerStoreImpl) FindByName(tx *bbolt.Tx, name string) (*Router, error) {
+func (store *routerStoreImpl) FindByName(tx storage.Tx, name string) (*Router, error) {
 	id := store.indexName.Read(tx, []byte(name))
 	if id != nil {
 		entity, _, err := store.FindById(tx, string(id))
@@ -128,7 +127,7 @@ func (store *routerStoreImpl) FindByName(tx *bbolt.Tx, name string) (*Router, er
 	return nil, nil
 }
 
-func (store *routerStoreImpl) DeleteById(ctx boltz.MutateContext, id string) error {
+func (store *routerStoreImpl) DeleteById(ctx storage.MutateContext, id string) error {
 	terminatorIds := store.GetRelatedEntitiesIdList(ctx.Tx(), id, EntityTypeTerminators)
 	for _, terminatorId := range terminatorIds {
 		if err := store.stores.terminator.DeleteById(ctx, terminatorId); err != nil {

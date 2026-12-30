@@ -17,7 +17,7 @@
 package db
 
 import (
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 )
 
 const (
@@ -26,7 +26,7 @@ const (
 )
 
 type IdentityType struct {
-	boltz.BaseExtEntity
+	storage.BaseExtEntity
 	Name string `json:"name"`
 }
 
@@ -54,7 +54,7 @@ func newIdentityTypeStore(stores *stores) *IdentityTypeStoreImpl {
 
 type IdentityTypeStoreImpl struct {
 	*baseStore[*IdentityType]
-	indexName boltz.ReadIndex
+	indexName storage.ReadIndex
 }
 
 func (store *IdentityTypeStoreImpl) initializeLocal() {
@@ -66,7 +66,7 @@ func (store *IdentityTypeStoreImpl) initializeLinked() {
 	// no links
 }
 
-func (store *IdentityTypeStoreImpl) GetNameIndex() boltz.ReadIndex {
+func (store *IdentityTypeStoreImpl) GetNameIndex() storage.ReadIndex {
 	return store.indexName
 }
 
@@ -74,12 +74,12 @@ func (store *IdentityTypeStoreImpl) NewEntity() *IdentityType {
 	return &IdentityType{}
 }
 
-func (store *IdentityTypeStoreImpl) FillEntity(entity *IdentityType, bucket *boltz.TypedBucket) {
+func (store *IdentityTypeStoreImpl) FillEntity(entity *IdentityType, bucket *storage.TypedBucket) {
 	entity.LoadBaseValues(bucket)
 	entity.Name = bucket.GetStringOrError(FieldName)
 }
 
-func (store *IdentityTypeStoreImpl) PersistEntity(entity *IdentityType, ctx *boltz.PersistContext) {
+func (store *IdentityTypeStoreImpl) PersistEntity(entity *IdentityType, ctx *storage.PersistContext) {
 	entity.SetBaseValues(ctx)
 	ctx.SetString(FieldName, entity.Name)
 }

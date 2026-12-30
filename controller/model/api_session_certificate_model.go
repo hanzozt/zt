@@ -22,10 +22,9 @@ import (
 
 	"github.com/hanzozt/foundation/v2/errorz"
 	nfpem "github.com/hanzozt/foundation/v2/pem"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/controller/db"
 	"github.com/hanzozt/zt/v2/controller/models"
-	"go.etcd.io/bbolt"
 )
 
 type ApiSessionCertificate struct {
@@ -52,13 +51,13 @@ func NewApiSessionCertificate(cert *x509.Certificate) *ApiSessionCertificate {
 	return ret
 }
 
-func (entity *ApiSessionCertificate) toBoltEntity(tx *bbolt.Tx, env Env) (*db.ApiSessionCertificate, error) {
+func (entity *ApiSessionCertificate) toBoltEntity(tx storage.Tx, env Env) (*db.ApiSessionCertificate, error) {
 	if !env.GetStores().ApiSession.IsEntityPresent(tx, entity.ApiSessionId) {
 		return nil, errorz.NewFieldError("api session not found", "ApiSessionId", entity.ApiSessionId)
 	}
 
 	boltEntity := &db.ApiSessionCertificate{
-		BaseExtEntity: *boltz.NewExtEntity(entity.Id, entity.Tags),
+		BaseExtEntity: *storage.NewExtEntity(entity.Id, entity.Tags),
 		ApiSessionId:  entity.ApiSessionId,
 		Subject:       entity.Subject,
 		Fingerprint:   entity.Fingerprint,
@@ -70,15 +69,15 @@ func (entity *ApiSessionCertificate) toBoltEntity(tx *bbolt.Tx, env Env) (*db.Ap
 	return boltEntity, nil
 }
 
-func (entity *ApiSessionCertificate) toBoltEntityForCreate(tx *bbolt.Tx, env Env) (*db.ApiSessionCertificate, error) {
+func (entity *ApiSessionCertificate) toBoltEntityForCreate(tx storage.Tx, env Env) (*db.ApiSessionCertificate, error) {
 	return entity.toBoltEntity(tx, env)
 }
 
-func (entity *ApiSessionCertificate) toBoltEntityForUpdate(tx *bbolt.Tx, env Env, _ boltz.FieldChecker) (*db.ApiSessionCertificate, error) {
+func (entity *ApiSessionCertificate) toBoltEntityForUpdate(tx storage.Tx, env Env, _ storage.FieldChecker) (*db.ApiSessionCertificate, error) {
 	return entity.toBoltEntity(tx, env)
 }
 
-func (entity *ApiSessionCertificate) fillFrom(env Env, tx *bbolt.Tx, boltApiSessionCertificate *db.ApiSessionCertificate) error {
+func (entity *ApiSessionCertificate) fillFrom(env Env, tx storage.Tx, boltApiSessionCertificate *db.ApiSessionCertificate) error {
 	entity.FillCommon(boltApiSessionCertificate)
 	entity.Subject = boltApiSessionCertificate.Subject
 	entity.Fingerprint = boltApiSessionCertificate.Fingerprint

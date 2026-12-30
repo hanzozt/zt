@@ -18,7 +18,7 @@ package handler_ctrl
 
 import (
 	"github.com/hanzozt/channel/v4"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/common/handler_common"
 	"github.com/hanzozt/zt/v2/common/pb/ctrl_pb"
 	"github.com/hanzozt/zt/v2/controller/command"
@@ -65,7 +65,7 @@ func (self *removeTerminatorsHandler) handleRemoveTerminators(msg *channel.Messa
 	var terminatorIds []string
 	for _, id := range request.TerminatorIds {
 		terminator, err := self.network.Terminator.Read(id)
-		if boltz.IsErrNotFoundErr(err) {
+		if storage.IsErrNotFoundErr(err) {
 			log.
 				WithField("routerId", ch.Id()).
 				WithField("terminatorId", id).

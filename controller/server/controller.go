@@ -23,7 +23,7 @@ import (
 	"time"
 
 	"github.com/hanzozt/channel/v4"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/common/ctrlchan"
 	"github.com/hanzozt/zt/v2/common/pb/edge_ctrl_pb"
 	runner2 "github.com/hanzozt/zt/v2/common/runner"
@@ -327,6 +327,6 @@ func (c *subctrl) BindChannel(binding channel.Binding) error {
 	return nil
 }
 
-func (c *subctrl) Run(channel.Channel, boltz.Db, chan struct{}) error {
+func (c *subctrl) Run(channel.Channel, storage.Db, chan struct{}) error {
 	return nil
 }

@@ -24,10 +24,9 @@ import (
 	"github.com/google/uuid"
 	"github.com/hanzozt/foundation/v2/errorz"
 	"github.com/hanzozt/sdk-golang/zt"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/controller/db"
 	"github.com/hanzozt/zt/v2/controller/models"
-	"go.etcd.io/bbolt"
 )
 
 type Enrollment struct {
@@ -121,7 +120,7 @@ func (entity *Enrollment) FillJwtInfoWithExpiresAt(env Env, subject string, expi
 	return nil
 }
 
-func (entity *Enrollment) fillFrom(_ Env, _ *bbolt.Tx, boltEnrollment *db.Enrollment) error {
+func (entity *Enrollment) fillFrom(_ Env, _ storage.Tx, boltEnrollment *db.Enrollment) error {
 	entity.FillCommon(boltEnrollment)
 	entity.Method = boltEnrollment.Method
 	entity.IdentityId = boltEnrollment.IdentityId
@@ -157,7 +156,7 @@ func (entity *Enrollment) toBoltEntity(env Env) (*db.Enrollment, error) {
 	}
 
 	boltEntity := &db.Enrollment{
-		BaseExtEntity:   *boltz.NewExtEntity(entity.Id, entity.Tags),
+		BaseExtEntity:   *storage.NewExtEntity(entity.Id, entity.Tags),
 		Method:          entity.Method,
 		IdentityId:      entity.IdentityId,
 		EdgeRouterId:    entity.EdgeRouterId,
@@ -173,10 +172,10 @@ func (entity *Enrollment) toBoltEntity(env Env) (*db.Enrollment, error) {
 	return boltEntity, nil
 }
 
-func (entity *Enrollment) toBoltEntityForCreate(_ *bbolt.Tx, env Env) (*db.Enrollment, error) {
+func (entity *Enrollment) toBoltEntityForCreate(_ storage.Tx, env Env) (*db.Enrollment, error) {
 	return entity.toBoltEntity(env)
 }
 
-func (entity *Enrollment) toBoltEntityForUpdate(_ *bbolt.Tx, env Env, _ boltz.FieldChecker) (*db.Enrollment, error) {
+func (entity *Enrollment) toBoltEntityForUpdate(_ storage.Tx, env Env, _ storage.FieldChecker) (*db.Enrollment, error) {
 	return entity.toBoltEntity(env)
 }

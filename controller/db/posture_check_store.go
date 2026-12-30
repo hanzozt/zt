@@ -21,9 +21,8 @@ import (
 
 	"github.com/hanzozt/foundation/v2/errorz"
 	"github.com/hanzozt/storage/ast"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/michaelquigley/pfxlog"
-	"go.etcd.io/bbolt"
 )
 
 const (
@@ -55,8 +54,8 @@ var postureCheckSubTypeMap = map[string]newPostureCheckSubType{
 type newPostureCheckSubType func() PostureCheckSubType
 
 type PostureCheckSubType interface {
-	LoadValues(bucket *boltz.TypedBucket)
-	SetValues(ctx *boltz.PersistContext, bucket *boltz.TypedBucket)
+	LoadValues(bucket *storage.TypedBucket)
+	SetValues(ctx *storage.PersistContext, bucket *storage.TypedBucket)
 	GetTypeId() string
 }
 
@@ -68,7 +67,7 @@ func newPostureCheck(typeId string) PostureCheckSubType {
 }
 
 type PostureCheck struct {
-	boltz.BaseExtEntity
+	storage.BaseExtEntity
 	Name           string              `json:"name"`
 	TypeId         string              `json:"typeId"`
 	Version        int64               `json:"version"`
@@ -86,7 +85,7 @@ func (entity *PostureCheck) GetEntityType() string {
 
 type PostureCheckStore interface {
 	Store[*PostureCheck]
-	GetRoleAttributesIndex() boltz.SetReadIndex
+	GetRoleAttributesIndex() storage.SetReadIndex
 	GetRoleAttributesCursorProvider(filters []string, semantic string) (ast.SetCursorProvider, error)
 }
 
@@ -99,23 +98,23 @@ func newPostureCheckStore(stores *stores) *postureCheckStoreImpl {
 
 type postureCheckStoreImpl struct {
 	*baseStore[*PostureCheck]
-	indexName           boltz.ReadIndex
-	indexRoleAttributes boltz.SetReadIndex
+	indexName           storage.ReadIndex
+	indexRoleAttributes storage.SetReadIndex
 
-	symbolServicePolicies boltz.EntitySetSymbol
-	symbolRoleAttributes  boltz.EntitySetSymbol
-	symbolBindServices    boltz.EntitySetSymbol
-	symbolDialServices    boltz.EntitySetSymbol
+	symbolServicePolicies storage.EntitySetSymbol
+	symbolRoleAttributes  storage.EntitySetSymbol
+	symbolBindServices    storage.EntitySetSymbol
+	symbolDialServices    storage.EntitySetSymbol
 
-	bindServicesCollection boltz.RefCountedLinkCollection
-	dialServicesCollection boltz.RefCountedLinkCollection
+	bindServicesCollection storage.RefCountedLinkCollection
+	dialServicesCollection storage.RefCountedLinkCollection
 }
 
 func (store *postureCheckStoreImpl) NewEntity() *PostureCheck {
 	return &PostureCheck{}
 }
 
-func (store *postureCheckStoreImpl) FillEntity(entity *PostureCheck, bucket *boltz.TypedBucket) {
+func (store *postureCheckStoreImpl) FillEntity(entity *PostureCheck, bucket *storage.TypedBucket) {
 	entity.LoadBaseValues(bucket)
 	entity.Name = bucket.GetStringOrError(FieldName)
 	entity.TypeId = bucket.GetStringOrError(FieldPostureCheckTypeId)
@@ -132,7 +131,7 @@ func (store *postureCheckStoreImpl) FillEntity(entity *PostureCheck, bucket *bol
 	entity.SubType.LoadValues(childBucket)
 }
 
-func (store *postureCheckStoreImpl) PersistEntity(entity *PostureCheck, ctx *boltz.PersistContext) {
+func (store *postureCheckStoreImpl) PersistEntity(entity *PostureCheck, ctx *storage.PersistContext) {
 	entity.SetBaseValues(ctx)
 
 	if entity.TypeId == "" && entity.SubType != nil {
@@ -154,7 +153,7 @@ func (store *postureCheckStoreImpl) PersistEntity(entity *PostureCheck, ctx *bol
 	}
 }
 
-func (store *postureCheckStoreImpl) GetRoleAttributesIndex() boltz.SetReadIndex {
+func (store *postureCheckStoreImpl) GetRoleAttributesIndex() storage.SetReadIndex {
 	return store.indexRoleAttributes
 }
 
@@ -183,11 +182,11 @@ func (store *postureCheckStoreImpl) initializeLinked() {
 	store.dialServicesCollection = store.AddRefCountedLinkCollection(store.symbolDialServices, store.stores.edgeService.symbolDialIdentities)
 }
 
-func (store *postureCheckStoreImpl) GetNameIndex() boltz.ReadIndex {
+func (store *postureCheckStoreImpl) GetNameIndex() storage.ReadIndex {
 	return store.indexName
 }
 
-func (store *postureCheckStoreImpl) DeleteById(ctx boltz.MutateContext, id string) error {
+func (store *postureCheckStoreImpl) DeleteById(ctx storage.MutateContext, id string) error {
 	if entity, _ := store.LoadById(ctx.Tx(), id); entity != nil {
 		// Remove entity from PostureCheckRoles in service policies
 		if err := store.deleteEntityReferences(ctx.Tx(), entity, store.stores.servicePolicy.symbolPostureCheckRoles); err != nil {
@@ -206,12 +205,12 @@ func (store *postureCheckStoreImpl) DeleteById(ctx boltz.MutateContext, id strin
 	return store.baseStore.DeleteById(ctx, id)
 }
 
-func (store *postureCheckStoreImpl) Update(ctx boltz.MutateContext, entity *PostureCheck, checker boltz.FieldChecker) error {
+func (store *postureCheckStoreImpl) Update(ctx storage.MutateContext, entity *PostureCheck, checker storage.FieldChecker) error {
 	store.createServiceChangeEvents(ctx.Tx(), entity.GetId())
 	return store.baseStore.Update(ctx, entity, checker)
 }
 
-func (store *postureCheckStoreImpl) createServiceChangeEvents(tx *bbolt.Tx, id string) {
+func (store *postureCheckStoreImpl) createServiceChangeEvents(tx storage.Tx, id string) {
 	eh := &serviceEventHandler{}
 
 	cursor := store.bindServicesCollection.IterateLinks(tx, []byte(id), true)
@@ -227,7 +226,7 @@ func (store *postureCheckStoreImpl) createServiceChangeEvents(tx *bbolt.Tx, id s
 	}
 }
 
-func (store *postureCheckStoreImpl) rolesChanged(mutateCtx boltz.MutateContext, rowId []byte, _ []boltz.FieldTypeAndValue, new []boltz.FieldTypeAndValue, holder errorz.ErrorHolder) {
+func (store *postureCheckStoreImpl) rolesChanged(mutateCtx storage.MutateContext, rowId []byte, _ []storage.FieldTypeAndValue, new []storage.FieldTypeAndValue, holder errorz.ErrorHolder) {
 	ctx := &roleAttributeChangeContext{
 		mutateCtx:             mutateCtx,
 		rolesSymbol:           store.stores.servicePolicy.symbolPostureCheckRoles,

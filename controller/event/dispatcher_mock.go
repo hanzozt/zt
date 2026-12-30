@@ -21,7 +21,7 @@ import (
 	"time"
 
 	"github.com/hanzozt/metrics/metrics_pb"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 )
 
 var _ Dispatcher = DispatcherMock{}
@@ -61,7 +61,7 @@ func (d DispatcherMock) AddEntityCountEventHandler(handler EntityCountEventHandl
 
 func (d DispatcherMock) RemoveEntityCountEventHandler(handler EntityCountEventHandler) {}
 
-func (d DispatcherMock) AddEntityChangeSource(store boltz.Store) {}
+func (d DispatcherMock) AddEntityChangeSource(store storage.Store) {}
 
 func (d DispatcherMock) AddGlobalEntityChangeMetadata(k string, v any) {}
 

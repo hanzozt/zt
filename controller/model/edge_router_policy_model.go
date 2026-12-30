@@ -17,10 +17,9 @@
 package model
 
 import (
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/controller/db"
 	"github.com/hanzozt/zt/v2/controller/models"
-	"go.etcd.io/bbolt"
 )
 
 type EdgeRouterPolicy struct {
@@ -33,7 +32,7 @@ type EdgeRouterPolicy struct {
 
 func (entity *EdgeRouterPolicy) toBoltEntity() (*db.EdgeRouterPolicy, error) {
 	return &db.EdgeRouterPolicy{
-		BaseExtEntity:   *boltz.NewExtEntity(entity.Id, entity.Tags),
+		BaseExtEntity:   *storage.NewExtEntity(entity.Id, entity.Tags),
 		Name:            entity.Name,
 		Semantic:        entity.Semantic,
 		IdentityRoles:   entity.IdentityRoles,
@@ -41,15 +40,15 @@ func (entity *EdgeRouterPolicy) toBoltEntity() (*db.EdgeRouterPolicy, error) {
 	}, nil
 }
 
-func (entity *EdgeRouterPolicy) toBoltEntityForCreate(*bbolt.Tx, Env) (*db.EdgeRouterPolicy, error) {
+func (entity *EdgeRouterPolicy) toBoltEntityForCreate(storage.Tx, Env) (*db.EdgeRouterPolicy, error) {
 	return entity.toBoltEntity()
 }
 
-func (entity *EdgeRouterPolicy) toBoltEntityForUpdate(*bbolt.Tx, Env, boltz.FieldChecker) (*db.EdgeRouterPolicy, error) {
+func (entity *EdgeRouterPolicy) toBoltEntityForUpdate(storage.Tx, Env, storage.FieldChecker) (*db.EdgeRouterPolicy, error) {
 	return entity.toBoltEntity()
 }
 
-func (entity *EdgeRouterPolicy) fillFrom(_ Env, _ *bbolt.Tx, boltEdgeRouterPolicy *db.EdgeRouterPolicy) error {
+func (entity *EdgeRouterPolicy) fillFrom(_ Env, _ storage.Tx, boltEdgeRouterPolicy *db.EdgeRouterPolicy) error {
 	entity.FillCommon(boltEdgeRouterPolicy)
 	entity.Name = boltEdgeRouterPolicy.Name
 	entity.Semantic = boltEdgeRouterPolicy.Semantic

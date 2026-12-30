@@ -39,7 +39,7 @@ import (
 	"github.com/hanzozt/identity"
 	"github.com/hanzozt/metrics"
 	"github.com/hanzozt/metrics/metrics_pb"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/storage/objectz"
 	"github.com/hanzozt/zt/v2/common/ctrl_msg"
 	"github.com/hanzozt/zt/v2/common/inspect"
@@ -59,7 +59,6 @@ import (
 	"github.com/michaelquigley/pfxlog"
 	"github.com/sirupsen/logrus"
 	"github.com/teris-io/shortid"
-	"go.etcd.io/bbolt"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -71,7 +70,7 @@ type Config interface {
 	GetMetricsRegistry() metrics.Registry
 	GetOptions() *config.NetworkConfig
 	GetCommandDispatcher() command.Dispatcher
-	GetDb() boltz.Db
+	GetDb() storage.Db
 	GetVersionProvider() versions.VersionProvider
 	GetEventDispatcher() event.Dispatcher
 	GetCloseNotify() <-chan struct{}
@@ -161,7 +160,7 @@ func NewNetwork(config Config, env model.Env) (*Network, error) {
 	network.Inspections = NewInspectionsManager(network)
 	network.RouterMessaging = NewRouterMessaging(env, routerCommPool)
 
-	env.GetManagers().Router.Store.AddEntityIdListener(network.HandleRouterDelete, boltz.EntityDeletedAsync)
+	env.GetManagers().Router.Store.AddEntityIdListener(network.HandleRouterDelete, storage.EntityDeletedAsync)
 
 	network.AddCapability("zt.fabric")
 	network.showOptions()
@@ -248,7 +247,7 @@ func (network *Network) GetOptions() *config.NetworkConfig {
 	return network.options
 }
 
-func (network *Network) GetDb() boltz.Db {
+func (network *Network) GetDb() storage.Db {
 	return network.config.GetDb()
 }
 
@@ -1285,7 +1284,7 @@ func (network *Network) SnapshotDatabaseToFile(path string) (string, error) {
 		actualPath = "__DB_DIR__/__DB_FILE__-__DATE__-__TIME__"
 	}
 
-	err := network.GetDb().View(func(tx *bbolt.Tx) error {
+	err := network.GetDb().View(func(tx storage.Tx) error {
 		currentIndex := db.LoadCurrentRaftIndex(tx)
 		actualPath = strings.ReplaceAll(actualPath, "__RAFT_INDEX__", fmt.Sprintf("%v", currentIndex))
 		actualPath = strings.ReplaceAll(actualPath, "RAFT_INDEX", fmt.Sprintf("%v", currentIndex))
@@ -1304,7 +1303,7 @@ func (network *Network) SnapshotDatabaseToFile(path string) (string, error) {
 
 func (network *Network) RestoreSnapshot(cmd *command.SyncSnapshotCommand, index uint64) error {
 	log := pfxlog.Logger()
-	currentTimelineId, err := network.GetDb().GetTimelineId(boltz.TimelineModeDefault, shortid.Generate)
+	currentTimelineId, err := network.GetDb().GetTimelineId(storage.TimelineModeDefault, shortid.Generate)
 	if err != nil {
 		log.WithError(err).Error("unable to get current timeline id")
 	}
@@ -1324,8 +1323,8 @@ func (network *Network) RestoreSnapshot(cmd *command.SyncSnapshotCommand, index 
 	}
 
 	network.GetDb().RestoreFromReader(reader)
-	err = network.GetDb().Update(nil, func(ctx boltz.MutateContext) error {
-		raftBucket := boltz.GetOrCreatePath(ctx.Tx(), db.RootBucket, db.MetadataBucket)
+	err = network.GetDb().Update(nil, func(ctx storage.MutateContext) error {
+		raftBucket := storage.GetOrCreatePath(ctx.Tx(), db.RootBucket, db.MetadataBucket)
 		raftBucket.SetInt64(db.FieldRaftIndex, int64(index), nil)
 		return nil
 	})

@@ -22,7 +22,7 @@ import (
 	"github.com/hanzozt/channel/v4"
 	"github.com/hanzozt/foundation/v2/debugz"
 	"github.com/hanzozt/foundation/v2/rate"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/controller/change"
 	"github.com/michaelquigley/pfxlog"
 	"github.com/sirupsen/logrus"
@@ -32,7 +32,7 @@ import (
 // so they can be shipped from one controller for RAFT coordination
 type Command interface {
 	// Apply runs the commands
-	Apply(ctx boltz.MutateContext) error
+	Apply(ctx storage.MutateContext) error
 
 	// GetChangeContext returns the change context associated with the command
 	GetChangeContext() *change.Context

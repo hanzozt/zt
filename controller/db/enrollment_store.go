@@ -20,8 +20,7 @@ import (
 	"time"
 
 	"github.com/hanzozt/storage/ast"
-	"github.com/hanzozt/storage/boltz"
-	"go.etcd.io/bbolt"
+	"github.com/hanzozt/storage"
 )
 
 const (
@@ -44,7 +43,7 @@ const (
 )
 
 type Enrollment struct {
-	boltz.BaseExtEntity
+	storage.BaseExtEntity
 	Token           string     `json:"token"`
 	Method          string     `json:"method"`
 	IdentityId      *string    `json:"identityId"`
@@ -71,7 +70,7 @@ var _ EnrollmentStore = (*enrollmentStoreImpl)(nil)
 
 type EnrollmentStore interface {
 	Store[*Enrollment]
-	LoadOneByToken(tx *bbolt.Tx, token string) (*Enrollment, error)
+	LoadOneByToken(tx storage.Tx, token string) (*Enrollment, error)
 }
 
 func newEnrollmentStore(stores *stores) *enrollmentStoreImpl {
@@ -84,11 +83,11 @@ func newEnrollmentStore(stores *stores) *enrollmentStoreImpl {
 
 type enrollmentStoreImpl struct {
 	*baseStore[*Enrollment]
-	tokenIndex          boltz.ReadIndex
-	symbolIdentity      boltz.EntitySymbol
-	symbolEdgeRouter    boltz.EntitySymbol
-	symbolTransitRouter boltz.EntitySymbol
-	symbolCa            boltz.EntitySymbol
+	tokenIndex          storage.ReadIndex
+	symbolIdentity      storage.EntitySymbol
+	symbolEdgeRouter    storage.EntitySymbol
+	symbolTransitRouter storage.EntitySymbol
+	symbolCa            storage.EntitySymbol
 }
 
 func (store *enrollmentStoreImpl) initializeLocal() {
@@ -113,7 +112,7 @@ func (store *enrollmentStoreImpl) NewEntity() *Enrollment {
 	return &Enrollment{}
 }
 
-func (store *enrollmentStoreImpl) FillEntity(entity *Enrollment, bucket *boltz.TypedBucket) {
+func (store *enrollmentStoreImpl) FillEntity(entity *Enrollment, bucket *storage.TypedBucket) {
 	entity.Token = bucket.GetStringWithDefault(FieldEnrollmentToken, "")
 	entity.Method = bucket.GetStringWithDefault(FieldEnrollmentMethod, "")
 	entity.IdentityId = bucket.GetString(FieldEnrollIdentity)
@@ -126,7 +125,7 @@ func (store *enrollmentStoreImpl) FillEntity(entity *Enrollment, bucket *boltz.T
 	entity.Jwt = bucket.GetStringOrError(FieldEnrollmentJwt)
 }
 
-func (store *enrollmentStoreImpl) PersistEntity(entity *Enrollment, ctx *boltz.PersistContext) {
+func (store *enrollmentStoreImpl) PersistEntity(entity *Enrollment, ctx *storage.PersistContext) {
 	ctx.WithFieldOverrides(enrollmentFieldMappings)
 
 	ctx.SetString(FieldEnrollmentToken, entity.Token)
@@ -141,7 +140,7 @@ func (store *enrollmentStoreImpl) PersistEntity(entity *Enrollment, ctx *boltz.P
 	ctx.SetString(FieldEnrollmentJwt, entity.Jwt)
 }
 
-func (store *enrollmentStoreImpl) LoadOneByToken(tx *bbolt.Tx, token string) (*Enrollment, error) {
+func (store *enrollmentStoreImpl) LoadOneByToken(tx storage.Tx, token string) (*Enrollment, error) {
 	id := store.tokenIndex.Read(tx, []byte(token))
 	if id != nil {
 		return store.LoadById(tx, string(id))

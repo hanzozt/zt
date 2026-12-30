@@ -21,14 +21,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzozt/storage/boltztest"
+	"github.com/hanzozt/storage/storagetest"
 	"github.com/hanzozt/zt/v2/common/eid"
 	"github.com/hanzozt/zt/v2/controller/change"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/hanzozt/foundation/v2/stringz"
-	"github.com/hanzozt/storage/boltz"
-	"go.etcd.io/bbolt"
+	"github.com/hanzozt/storage"
 )
 
 func Test_EdgeServiceStore(t *testing.T) {
@@ -46,12 +45,12 @@ func Test_EdgeServiceStore(t *testing.T) {
 
 func (ctx *TestContext) testEdgeServiceParentChild(_ *testing.T) {
 	fabricService := &Service{
-		BaseExtEntity: boltz.BaseExtEntity{Id: eid.New()},
+		BaseExtEntity: storage.BaseExtEntity{Id: eid.New()},
 		Name:          eid.New(),
 	}
 
-	boltztest.RequireCreate(ctx, fabricService)
-	err := ctx.GetDb().View(func(tx *bbolt.Tx) error {
+	storagetest.RequireCreate(ctx, fabricService)
+	err := ctx.GetDb().View(func(tx storage.Tx) error {
 		ctx.False(ctx.stores.EdgeService.IsEntityPresent(tx, fabricService.GetId()))
 
 		_, count, err := ctx.stores.EdgeService.QueryIds(tx, "true")
@@ -67,9 +66,9 @@ func (ctx *TestContext) testEdgeServiceParentChild(_ *testing.T) {
 
 	// Supporting extending a base type gets complicated with lower level indexes, since you're mixing an update
 	// in the parent with a create in the child. Not worth fixing right now
-	ctx.Error(boltztest.Update(ctx, edgeService))
+	ctx.Error(storagetest.Update(ctx, edgeService))
 	//
-	//err = ctx.GetDb().View(func(tx *bbolt.Tx) error {
+	//err = ctx.GetDb().View(func(tx storage.Tx) error {
 	//	query := fmt.Sprintf(`id = "%v" and name = "%v"`, fabricService.Id, edgeService.Name)
 	//	ids, _, err := ctx.stores.EdgeService.QueryEntities(tx, query)
 	//	if err != nil {
@@ -87,27 +86,27 @@ func (ctx *TestContext) testCreateInvalidEdgeServices(_ *testing.T) {
 
 	identity := ctx.RequireNewIdentity("test-user", false)
 	apiSession := NewApiSession(identity.Id)
-	boltztest.RequireCreate(ctx, apiSession)
+	storagetest.RequireCreate(ctx, apiSession)
 
 	edgeService := &EdgeService{
 		Service: Service{
-			BaseExtEntity: boltz.BaseExtEntity{Id: eid.New()},
+			BaseExtEntity: storage.BaseExtEntity{Id: eid.New()},
 			Name:          eid.New(),
 		},
 	}
 
-	boltztest.RequireCreate(ctx, edgeService)
-	err := boltztest.Create(ctx, edgeService)
+	storagetest.RequireCreate(ctx, edgeService)
+	err := storagetest.Create(ctx, edgeService)
 	ctx.EqualError(err, fmt.Sprintf("an entity of type service already exists with id %v", edgeService.Id))
 
 	edgeService.Id = eid.New()
-	err = boltztest.Create(ctx, edgeService)
+	err = storagetest.Create(ctx, edgeService)
 	ctx.EqualError(err, fmt.Sprintf("duplicate value '%v' in unique index on services store", edgeService.Name))
 
 	edgeService.Id = eid.New()
 	edgeService.Name = eid.New()
 	edgeService.TerminatorStrategy = eid.New()
-	err = boltztest.Create(ctx, edgeService)
+	err = storagetest.Create(ctx, edgeService)
 	ctx.EqualError(err, fmt.Sprintf("terminatorStrategy with name %v not found", edgeService.TerminatorStrategy))
 }
 
@@ -116,12 +115,12 @@ func (ctx *TestContext) testCreateEdgeServices(_ *testing.T) {
 
 	edgeService := &EdgeService{
 		Service: Service{
-			BaseExtEntity: boltz.BaseExtEntity{Id: eid.New()},
+			BaseExtEntity: storage.BaseExtEntity{Id: eid.New()},
 			Name:          eid.New(),
 		},
 	}
-	boltztest.RequireCreate(ctx, edgeService)
-	boltztest.ValidateBaseline(ctx, edgeService)
+	storagetest.RequireCreate(ctx, edgeService)
+	storagetest.ValidateBaseline(ctx, edgeService)
 }
 
 type edgeServiceTestEntities struct {
@@ -141,29 +140,29 @@ func (ctx *TestContext) createEdgeServiceTestEntities() *edgeServiceTestEntities
 
 	role := eid.New()
 
-	boltztest.RequireCreate(ctx, apiSession1)
+	storagetest.RequireCreate(ctx, apiSession1)
 	servicePolicy := ctx.requireNewServicePolicy(PolicyTypeDial, ss(), ss(roleRef(role)))
 
 	service1 := &EdgeService{
 		Service: Service{
-			BaseExtEntity: boltz.BaseExtEntity{Id: eid.New()},
+			BaseExtEntity: storage.BaseExtEntity{Id: eid.New()},
 			Name:          eid.New(),
 		},
 		RoleAttributes: []string{role},
 	}
 
-	boltztest.RequireCreate(ctx, service1)
+	storagetest.RequireCreate(ctx, service1)
 	service2 := ctx.RequireNewService(eid.New())
 	service2.Tags = map[string]interface{}{
 		"location": "NY",
 	}
-	boltztest.RequireUpdate(ctx, service2)
+	storagetest.RequireUpdate(ctx, service2)
 
 	session1 := NewSession(apiSession1.Id, service1.Id)
-	boltztest.RequireCreate(ctx, session1)
+	storagetest.RequireCreate(ctx, session1)
 
 	session2 := NewSession(apiSession1.Id, service2.Id)
-	boltztest.RequireCreate(ctx, session2)
+	storagetest.RequireCreate(ctx, session2)
 
 	return &edgeServiceTestEntities{
 		servicePolicy: servicePolicy,
@@ -181,7 +180,7 @@ func (ctx *TestContext) testLoadQueryEdgeServices(_ *testing.T) {
 
 	entities := ctx.createEdgeServiceTestEntities()
 
-	err := ctx.GetDb().View(func(tx *bbolt.Tx) error {
+	err := ctx.GetDb().View(func(tx storage.Tx) error {
 		service, err := ctx.stores.EdgeService.LoadById(tx, entities.service1.Id)
 		ctx.NoError(err)
 		ctx.NotNil(service)
@@ -216,7 +215,7 @@ func (ctx *TestContext) testUpdateEdgeServices(_ *testing.T) {
 	time.Sleep(time.Millisecond * 50)
 
 	mutateCtx := change.New().NewMutateContext()
-	err := ctx.GetDb().Update(mutateCtx, func(mutateCtx boltz.MutateContext) error {
+	err := ctx.GetDb().Update(mutateCtx, func(mutateCtx storage.MutateContext) error {
 		tx := mutateCtx.Tx()
 		original, err := ctx.stores.EdgeService.LoadById(tx, entities.service1.Id)
 		ctx.NoError(err)
@@ -251,6 +250,6 @@ func (ctx *TestContext) testUpdateEdgeServices(_ *testing.T) {
 func (ctx *TestContext) testDeleteEdgeServices(_ *testing.T) {
 	ctx.CleanupAll()
 	entities := ctx.createEdgeServiceTestEntities()
-	boltztest.RequireDelete(ctx, entities.service1, apiSessionsSessionsIdxPath)
-	boltztest.RequireDelete(ctx, entities.service2, apiSessionsSessionsIdxPath)
+	storagetest.RequireDelete(ctx, entities.service1, apiSessionsSessionsIdxPath)
+	storagetest.RequireDelete(ctx, entities.service2, apiSessionsSessionsIdxPath)
 }

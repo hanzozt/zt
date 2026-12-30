@@ -19,12 +19,12 @@ package db
 import (
 	"time"
 
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 )
 
-func (m *Migrations) addSystemAuthPolicies(step *boltz.MigrationStep) {
+func (m *Migrations) addSystemAuthPolicies(step *storage.MigrationStep) {
 	defaultPolicy := &AuthPolicy{
-		BaseExtEntity: boltz.BaseExtEntity{
+		BaseExtEntity: storage.BaseExtEntity{
 			Id:        DefaultAuthPolicyId,
 			CreatedAt: time.Now(),
 			UpdatedAt: time.Now(),

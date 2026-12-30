@@ -22,11 +22,10 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/hanzozt/storage/boltztest"
+	"github.com/hanzozt/storage/storagetest"
 
 	"github.com/google/go-cmp/cmp"
-	"github.com/hanzozt/storage/boltz"
-	"go.etcd.io/bbolt"
+	"github.com/hanzozt/storage"
 )
 
 func Test_ServiceStore(t *testing.T) {
@@ -46,22 +45,22 @@ func (ctx *TestContext) testCreateInvalidServices(t *testing.T) {
 	defer ctx.cleanupAll()
 
 	service := &Service{
-		BaseExtEntity: boltz.BaseExtEntity{Id: uuid.New().String()},
+		BaseExtEntity: storage.BaseExtEntity{Id: uuid.New().String()},
 		Name:          uuid.New().String(),
 	}
 
-	boltztest.RequireCreate(ctx, service)
-	err := boltztest.Create(ctx, service)
+	storagetest.RequireCreate(ctx, service)
+	err := storagetest.Create(ctx, service)
 	ctx.EqualError(err, fmt.Sprintf("an entity of type service already exists with id %v", service.Id))
 
 	service.Id = uuid.New().String()
-	err = boltztest.Create(ctx, service)
+	err = storagetest.Create(ctx, service)
 	ctx.EqualError(err, fmt.Sprintf("duplicate value '%v' in unique index on services store", service.Name))
 
 	service.Id = uuid.New().String()
 	service.Name = uuid.New().String()
 	service.TerminatorStrategy = uuid.New().String()
-	err = boltztest.Create(ctx, service)
+	err = storagetest.Create(ctx, service)
 	ctx.EqualError(err, fmt.Sprintf("terminatorStrategy with name %v not found", service.TerminatorStrategy))
 }
 
@@ -70,11 +69,11 @@ func (ctx *TestContext) testCreateServices(t *testing.T) {
 	defer ctx.cleanupAll()
 
 	service := &Service{
-		BaseExtEntity: boltz.BaseExtEntity{Id: uuid.New().String()},
+		BaseExtEntity: storage.BaseExtEntity{Id: uuid.New().String()},
 		Name:          uuid.New().String(),
 	}
-	boltztest.RequireCreate(ctx, service)
-	boltztest.ValidateBaseline(ctx, service)
+	storagetest.RequireCreate(ctx, service)
+	storagetest.ValidateBaseline(ctx, service)
 }
 
 type serviceTestEntities struct {
@@ -90,11 +89,11 @@ func (ctx *TestContext) createServiceTestEntities() *serviceTestEntities {
 	service2.Tags = map[string]interface{}{
 		"location": "NY",
 	}
-	boltztest.RequireUpdate(ctx, service2)
+	storagetest.RequireUpdate(ctx, service2)
 	router := ctx.requireNewRouter()
 
 	terminator := &Terminator{
-		BaseExtEntity: boltz.BaseExtEntity{
+		BaseExtEntity: storage.BaseExtEntity{
 			Id: uuid.New().String(),
 		},
 		Service: service1.Id,
@@ -103,7 +102,7 @@ func (ctx *TestContext) createServiceTestEntities() *serviceTestEntities {
 		Address: "tcp:localhost:22",
 	}
 
-	boltztest.RequireCreate(ctx, terminator)
+	storagetest.RequireCreate(ctx, terminator)
 
 	return &serviceTestEntities{
 		service1:   service1,
@@ -119,7 +118,7 @@ func (ctx *TestContext) testLoadQueryServices(t *testing.T) {
 
 	entities := ctx.createServiceTestEntities()
 
-	err := ctx.GetDb().View(func(tx *bbolt.Tx) error {
+	err := ctx.GetDb().View(func(tx storage.Tx) error {
 		service, _, err := ctx.stores.Service.FindById(tx, entities.service1.Id)
 		ctx.NoError(err)
 		ctx.NotNil(service)
@@ -160,7 +159,7 @@ func (ctx *TestContext) testUpdateServices(t *testing.T) {
 	earlier := time.Now()
 	time.Sleep(time.Millisecond * 50)
 
-	err := ctx.GetDb().Update(nil, func(changeCtx boltz.MutateContext) error {
+	err := ctx.GetDb().Update(nil, func(changeCtx storage.MutateContext) error {
 		original, _, err := ctx.stores.Service.FindById(changeCtx.Tx(), entities.service1.Id)
 		ctx.NoError(err)
 		ctx.NotNil(original)
@@ -196,6 +195,6 @@ func (ctx *TestContext) testDeleteServices(t *testing.T) {
 
 	ctx.cleanupAll()
 	entities := ctx.createServiceTestEntities()
-	boltztest.RequireDelete(ctx, entities.service1)
-	boltztest.RequireDelete(ctx, entities.service2)
+	storagetest.RequireDelete(ctx, entities.service1)
+	storagetest.RequireDelete(ctx, entities.service2)
 }

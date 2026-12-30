@@ -4,7 +4,7 @@ import (
 	"errors"
 
 	"github.com/hanzozt/foundation/v2/errorz"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/controller/apierror"
 )
 
@@ -18,7 +18,7 @@ func ToApiErrorWithDefault(err error, f func(err error) *errorz.ApiError) *error
 		return apiErr
 	}
 
-	if boltz.IsErrNotFoundErr(err) {
+	if storage.IsErrNotFoundErr(err) {
 		result := errorz.NewNotFound()
 		result.Cause = err
 		return result

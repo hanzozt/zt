@@ -20,10 +20,9 @@ import (
 	"github.com/hanzozt/foundation/v2/errorz"
 	"github.com/hanzozt/foundation/v2/stringz"
 	"github.com/hanzozt/storage/ast"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/common/redact"
 	"github.com/pkg/errors"
-	"go.etcd.io/bbolt"
 )
 
 const (
@@ -41,7 +40,7 @@ const (
 var validSessionTypes = []string{SessionTypeDial, SessionTypeBind}
 
 type Session struct {
-	boltz.BaseExtEntity
+	storage.BaseExtEntity
 	Token           string      `json:"-"`
 	IdentityId      string      `json:"identityId"`
 	ApiSessionId    string      `json:"apiSessionId"`
@@ -59,8 +58,8 @@ var _ SessionStore = (*sessionStoreImpl)(nil)
 
 type SessionStore interface {
 	Store[*Session]
-	LoadOneByToken(tx *bbolt.Tx, token string) (*Session, error)
-	GetTokenIndex() boltz.ReadIndex
+	LoadOneByToken(tx storage.Tx, token string) (*Session, error)
+	GetTokenIndex() storage.ReadIndex
 }
 
 func newSessionStore(stores *stores) *sessionStoreImpl {
@@ -73,17 +72,17 @@ func newSessionStore(stores *stores) *sessionStoreImpl {
 type sessionStoreImpl struct {
 	*baseStore[*Session]
 
-	indexToken            boltz.ReadIndex
-	symbolApiSession      boltz.EntitySymbol
-	symbolService         boltz.EntitySymbol
-	symbolServicePolicies boltz.EntitySetSymbol
+	indexToken            storage.ReadIndex
+	symbolApiSession      storage.EntitySymbol
+	symbolService         storage.EntitySymbol
+	symbolServicePolicies storage.EntitySetSymbol
 }
 
 func (store *sessionStoreImpl) NewEntity() *Session {
 	return &Session{}
 }
 
-func (store *sessionStoreImpl) GetTokenIndex() boltz.ReadIndex {
+func (store *sessionStoreImpl) GetTokenIndex() storage.ReadIndex {
 	return store.indexToken
 }
 
@@ -98,8 +97,8 @@ func (store *sessionStoreImpl) initializeLocal() {
 	store.symbolServicePolicies = store.AddFkSetSymbol(FieldSessionServicePolicies, store.stores.servicePolicy)
 	sessionTypeSymbol := store.AddSymbol(FieldSessionType, ast.NodeTypeString)
 
-	store.AddFkConstraint(store.symbolApiSession, false, boltz.CascadeCreateUpdate)
-	store.AddFkConstraint(store.symbolService, false, boltz.CascadeDelete)
+	store.AddFkConstraint(store.symbolApiSession, false, storage.CascadeCreateUpdate)
+	store.AddFkConstraint(store.symbolService, false, storage.CascadeDelete)
 	store.AddConstraint(&sessionApiSessionIndex{
 		apiSessionSymbol:  store.symbolApiSession,
 		sessionTypeSymbol: sessionTypeSymbol,
@@ -110,7 +109,7 @@ func (store *sessionStoreImpl) initializeLocal() {
 
 func (store *sessionStoreImpl) initializeLinked() {}
 
-func (*sessionStoreImpl) FillEntity(entity *Session, bucket *boltz.TypedBucket) {
+func (*sessionStoreImpl) FillEntity(entity *Session, bucket *storage.TypedBucket) {
 	entity.LoadBaseValues(bucket)
 	entity.Token = bucket.GetStringOrError(FieldSessionToken)
 	entity.ApiSessionId = bucket.GetStringOrError(FieldSessionApiSession)
@@ -120,7 +119,7 @@ func (*sessionStoreImpl) FillEntity(entity *Session, bucket *boltz.TypedBucket) 
 	entity.ServicePolicies = bucket.GetStringList(FieldSessionServicePolicies)
 }
 
-func (*sessionStoreImpl) PersistEntity(entity *Session, ctx *boltz.PersistContext) {
+func (*sessionStoreImpl) PersistEntity(entity *Session, ctx *storage.PersistContext) {
 	if entity.Type == "" {
 		entity.Type = SessionTypeDial
 	}
@@ -150,28 +149,28 @@ func (*sessionStoreImpl) PersistEntity(entity *Session, ctx *boltz.PersistContex
 	}
 }
 
-func (store *sessionStoreImpl) LoadOneByToken(tx *bbolt.Tx, token string) (*Session, error) {
+func (store *sessionStoreImpl) LoadOneByToken(tx storage.Tx, token string) (*Session, error) {
 	id := store.indexToken.Read(tx, []byte(token))
 	if id != nil {
 		return store.LoadById(tx, string(id))
 	}
-	return nil, boltz.NewNotFoundError(store.GetSingularEntityType(), "token", redact.Token(token))
+	return nil, storage.NewNotFoundError(store.GetSingularEntityType(), "token", redact.Token(token))
 }
 
 type sessionApiSessionIndex struct {
-	apiSessionSymbol  boltz.EntitySymbol
-	serviceSymbol     boltz.EntitySymbol
-	sessionTypeSymbol boltz.EntitySymbol
-	apiSessionStore   boltz.Store
+	apiSessionSymbol  storage.EntitySymbol
+	serviceSymbol     storage.EntitySymbol
+	sessionTypeSymbol storage.EntitySymbol
+	apiSessionStore   storage.Store
 }
 
 func (index *sessionApiSessionIndex) Label() string {
 	return "session -> api session index"
 }
 
-func (self *sessionApiSessionIndex) ProcessBeforeUpdate(*boltz.IndexingContext) {}
+func (self *sessionApiSessionIndex) ProcessBeforeUpdate(*storage.IndexingContext) {}
 
-func (self *sessionApiSessionIndex) ProcessAfterUpdate(ctx *boltz.IndexingContext) {
+func (self *sessionApiSessionIndex) ProcessAfterUpdate(ctx *storage.IndexingContext) {
 	if ctx.IsCreate && !ctx.ErrHolder.HasError() {
 		_, sessionType := self.sessionTypeSymbol.Eval(ctx.Tx(), ctx.RowId)
 		_, apiSessionId := self.apiSessionSymbol.Eval(ctx.Tx(), ctx.RowId)
@@ -183,9 +182,9 @@ func (self *sessionApiSessionIndex) ProcessAfterUpdate(ctx *boltz.IndexingContex
 			return
 		}
 
-		bucket := boltz.GetOrCreatePath(ctx.Tx(),
+		bucket := storage.GetOrCreatePath(ctx.Tx(),
 			RootBucket,
-			boltz.IndexesBucket,
+			storage.IndexesBucket,
 			EntityTypeApiSessions,
 			EntityTypeSessions,
 			string(apiSessionId),
@@ -204,10 +203,10 @@ func (self *sessionApiSessionIndex) ProcessAfterUpdate(ctx *boltz.IndexingContex
 	}
 }
 
-func (self *sessionApiSessionIndex) ProcessBeforeDelete(*boltz.IndexingContext) {}
+func (self *sessionApiSessionIndex) ProcessBeforeDelete(*storage.IndexingContext) {}
 
-func (self *sessionApiSessionIndex) Initialize(*bbolt.Tx, errorz.ErrorHolder) {}
+func (self *sessionApiSessionIndex) Initialize(storage.Tx, errorz.ErrorHolder) {}
 
-func (self *sessionApiSessionIndex) CheckIntegrity(boltz.MutateContext, bool, func(err error, fixed bool)) error {
+func (self *sessionApiSessionIndex) CheckIntegrity(storage.MutateContext, bool, func(err error, fixed bool)) error {
 	return nil
 }

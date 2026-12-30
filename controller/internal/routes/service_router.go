@@ -27,7 +27,7 @@ import (
 	"github.com/hanzozt/edge-api/rest_model"
 	"github.com/hanzozt/foundation/v2/errorz"
 	"github.com/hanzozt/metrics"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/controller/db"
 	"github.com/hanzozt/zt/v2/controller/fields"
 	"github.com/hanzozt/zt/v2/controller/model"
@@ -154,7 +154,7 @@ func (r *ServiceRouter) ListManagementServices(ae *env.AppEnv, rc *response.Requ
 				identity, _ = ae.Managers.Identity.ReadByName(asId)
 			}
 			if identity == nil {
-				return nil, boltz.NewNotFoundError("identity", "id or name", asId)
+				return nil, storage.NewNotFoundError("identity", "id or name", asId)
 			}
 			rc.Identity = identity
 		}
@@ -313,7 +313,7 @@ func (r *ServiceRouter) listClientTerminators(ae *env.AppEnv, rc *response.Reque
 	svc, err := ae.Managers.EdgeService.ReadForIdentity(serviceId, rc.Identity.Id, nil, false)
 
 	if err != nil {
-		if boltz.IsErrNotFoundErr(err) {
+		if storage.IsErrNotFoundErr(err) {
 			rc.RespondWithNotFound()
 		} else {
 			rc.RespondWithError(err)
@@ -371,7 +371,7 @@ func (r *ServiceRouter) listClientEdgeRouters(ae *env.AppEnv, rc *response.Reque
 	svc, err := ae.Managers.EdgeService.ReadForIdentity(serviceId, rc.Identity.Id, nil, false)
 
 	if err != nil {
-		if boltz.IsErrNotFoundErr(err) {
+		if storage.IsErrNotFoundErr(err) {
 			rc.RespondWithNotFound()
 		} else {
 			rc.RespondWithError(err)

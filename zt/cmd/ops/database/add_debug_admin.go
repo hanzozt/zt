@@ -20,7 +20,7 @@ import (
 	"fmt"
 
 	"github.com/google/uuid"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/common/eid"
 	"github.com/hanzozt/zt/v2/controller/change"
 	"github.com/hanzozt/zt/v2/controller/command"
@@ -42,11 +42,11 @@ func NewAddDebugAdminAction() *cobra.Command {
 }
 
 type addDebugAdminAction struct {
-	db     boltz.Db
+	db     storage.Db
 	stores *db.Stores
 }
 
-func (action *addDebugAdminAction) GetDb() boltz.Db {
+func (action *addDebugAdminAction) GetDb() storage.Db {
 	return action.db
 }
 
@@ -75,7 +75,7 @@ func (action *addDebugAdminAction) run(dbFile, username, password string) {
 	id := "debug-admin"
 	name := fmt.Sprintf("debug admin (%v)", uuid.NewString())
 	ctx := change.New().SetChangeAuthorType("cli.debug-db").NewMutateContext()
-	err = dbProvider.GetDb().Update(ctx, func(ctx boltz.MutateContext) error {
+	err = dbProvider.GetDb().Update(ctx, func(ctx storage.MutateContext) error {
 		tx := ctx.Tx()
 		identity, _ := stores.Identity.LoadById(tx, id)
 		if identity != nil {
@@ -86,7 +86,7 @@ func (action *addDebugAdminAction) run(dbFile, username, password string) {
 		}
 
 		identity = &db.Identity{
-			BaseExtEntity:  boltz.BaseExtEntity{Id: id},
+			BaseExtEntity:  storage.BaseExtEntity{Id: id},
 			Name:           name,
 			IdentityTypeId: db.DefaultIdentityType,
 			IsDefaultAdmin: false,
@@ -100,7 +100,7 @@ func (action *addDebugAdminAction) run(dbFile, username, password string) {
 		result := authHandler.HashPassword(password)
 		authenticator := &db.AuthenticatorUpdb{
 			Authenticator: db.Authenticator{
-				BaseExtEntity: boltz.BaseExtEntity{
+				BaseExtEntity: storage.BaseExtEntity{
 					Id: eid.New(),
 				},
 				Type:       "updb",

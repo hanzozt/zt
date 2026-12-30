@@ -20,7 +20,7 @@ import (
 	"time"
 
 	"github.com/hanzozt/storage/ast"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 )
 
 const (
@@ -28,7 +28,7 @@ const (
 )
 
 type Revocation struct {
-	boltz.BaseExtEntity
+	storage.BaseExtEntity
 	ExpiresAt time.Time `json:"expiresAt"`
 }
 
@@ -64,12 +64,12 @@ func (store *revocationStoreImpl) NewEntity() *Revocation {
 	return &Revocation{}
 }
 
-func (store *revocationStoreImpl) FillEntity(entity *Revocation, bucket *boltz.TypedBucket) {
+func (store *revocationStoreImpl) FillEntity(entity *Revocation, bucket *storage.TypedBucket) {
 	entity.LoadBaseValues(bucket)
 	entity.ExpiresAt = bucket.GetTimeOrError(FieldRevocationExpiresAt)
 }
 
-func (store *revocationStoreImpl) PersistEntity(entity *Revocation, ctx *boltz.PersistContext) {
+func (store *revocationStoreImpl) PersistEntity(entity *Revocation, ctx *storage.PersistContext) {
 	entity.SetBaseValues(ctx)
 	ctx.SetTimeP(FieldRevocationExpiresAt, &entity.ExpiresAt)
 }

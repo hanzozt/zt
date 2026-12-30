@@ -21,10 +21,10 @@ import (
 
 	nfpem "github.com/hanzozt/foundation/v2/pem"
 	"github.com/hanzozt/storage/ast"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 )
 
-func (m *Migrations) setAuthenticatorIsIssuedByNetwork(step *boltz.MigrationStep) {
+func (m *Migrations) setAuthenticatorIsIssuedByNetwork(step *storage.MigrationStep) {
 	cursor := m.stores.Authenticator.IterateIds(step.Ctx.Tx(), ast.BoolNodeTrue)
 
 	if m.signingCert == nil {
@@ -78,7 +78,7 @@ func (m *Migrations) setAuthenticatorIsIssuedByNetwork(step *boltz.MigrationStep
 		cert := authenticator.ToCert()
 		cert.IsIssuedByNetwork = true
 
-		err = m.stores.Authenticator.Update(step.Ctx, authenticator, boltz.MapFieldChecker{
+		err = m.stores.Authenticator.Update(step.Ctx, authenticator, storage.MapFieldChecker{
 			FieldAuthenticatorCertIsIssuedByNetwork: struct{}{},
 		})
 

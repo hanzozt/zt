@@ -21,9 +21,8 @@ import (
 
 	"github.com/hanzozt/foundation/v2/errorz"
 	"github.com/hanzozt/storage/ast"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/common/eid"
-	"go.etcd.io/bbolt"
 )
 
 const (
@@ -43,7 +42,7 @@ type EdgeService struct {
 func newEdgeService(name string, roleAttributes ...string) *EdgeService {
 	return &EdgeService{
 		Service: Service{
-			BaseExtEntity: boltz.BaseExtEntity{Id: eid.New()},
+			BaseExtEntity: storage.BaseExtEntity{Id: eid.New()},
 			Name:          name,
 		},
 		RoleAttributes: roleAttributes,
@@ -56,14 +55,14 @@ type EdgeServiceStore interface {
 	NameIndexed
 	Store[*EdgeService]
 
-	IsBindableByIdentity(tx *bbolt.Tx, id string, identityId string) bool
-	IsDialableByIdentity(tx *bbolt.Tx, id string, identityId string) bool
-	GetRoleAttributesIndex() boltz.SetReadIndex
+	IsBindableByIdentity(tx storage.Tx, id string, identityId string) bool
+	IsDialableByIdentity(tx storage.Tx, id string, identityId string) bool
+	GetRoleAttributesIndex() storage.SetReadIndex
 	GetRoleAttributesCursorProvider(values []string, semantic string) (ast.SetCursorProvider, error)
 }
 
 func newEdgeServiceStore(stores *stores) *edgeServiceStoreImpl {
-	parentMapper := func(entity boltz.Entity) boltz.Entity {
+	parentMapper := func(entity storage.Entity) storage.Entity {
 		if edgeService, ok := entity.(*EdgeService); ok {
 			return &edgeService.Service
 		}
@@ -82,28 +81,28 @@ func newEdgeServiceStore(stores *stores) *edgeServiceStoreImpl {
 type edgeServiceStoreImpl struct {
 	*baseStore[*EdgeService]
 
-	indexName           boltz.ReadIndex
-	indexRoleAttributes boltz.SetReadIndex
+	indexName           storage.ReadIndex
+	indexRoleAttributes storage.SetReadIndex
 
-	symbolRoleAttributes boltz.EntitySetSymbol
-	symbolConfigs        boltz.EntitySetSymbol
+	symbolRoleAttributes storage.EntitySetSymbol
+	symbolConfigs        storage.EntitySetSymbol
 
-	symbolServicePolicies           boltz.EntitySetSymbol
-	symbolServiceEdgeRouterPolicies boltz.EntitySetSymbol
+	symbolServicePolicies           storage.EntitySetSymbol
+	symbolServiceEdgeRouterPolicies storage.EntitySetSymbol
 
-	symbolDialIdentities boltz.EntitySetSymbol
-	symbolBindIdentities boltz.EntitySetSymbol
-	symbolEdgeRouters    boltz.EntitySetSymbol
+	symbolDialIdentities storage.EntitySetSymbol
+	symbolBindIdentities storage.EntitySetSymbol
+	symbolEdgeRouters    storage.EntitySetSymbol
 
-	bindIdentitiesCollection boltz.RefCountedLinkCollection
-	dialIdentitiesCollection boltz.RefCountedLinkCollection
-	edgeRoutersCollection    boltz.RefCountedLinkCollection
+	bindIdentitiesCollection storage.RefCountedLinkCollection
+	dialIdentitiesCollection storage.RefCountedLinkCollection
+	edgeRoutersCollection    storage.RefCountedLinkCollection
 
-	symbolIdentityServices boltz.EntitySetSymbol
-	identityServicesLinks  *boltz.LinkedSetSymbol
+	symbolIdentityServices storage.EntitySetSymbol
+	identityServicesLinks  *storage.LinkedSetSymbol
 }
 
-func (store *edgeServiceStoreImpl) HandleUpdate(ctx boltz.MutateContext, entity *Service, checker boltz.FieldChecker) (bool, error) {
+func (store *edgeServiceStoreImpl) HandleUpdate(ctx storage.MutateContext, entity *Service, checker storage.FieldChecker) (bool, error) {
 	edgeService, found, err := store.FindById(ctx.Tx(), entity.Id)
 	if err != nil {
 		return false, err
@@ -116,15 +115,15 @@ func (store *edgeServiceStoreImpl) HandleUpdate(ctx boltz.MutateContext, entity 
 	return true, store.Update(ctx, edgeService, checker)
 }
 
-func (store *edgeServiceStoreImpl) HandleDelete(ctx boltz.MutateContext, entity *Service) error {
+func (store *edgeServiceStoreImpl) HandleDelete(ctx storage.MutateContext, entity *Service) error {
 	return store.cleanupEdgeService(ctx, entity.Id)
 }
 
-func (store *edgeServiceStoreImpl) GetStore() boltz.Store {
+func (store *edgeServiceStoreImpl) GetStore() storage.Store {
 	return store
 }
 
-func (store *edgeServiceStoreImpl) GetRoleAttributesIndex() boltz.SetReadIndex {
+func (store *edgeServiceStoreImpl) GetRoleAttributesIndex() storage.SetReadIndex {
 	return store.indexRoleAttributes
 }
 
@@ -150,7 +149,7 @@ func (store *edgeServiceStoreImpl) initializeLocal() {
 	store.indexRoleAttributes.AddListener(store.rolesChanged)
 
 	store.symbolIdentityServices = store.AddSetSymbol(FieldServiceIdentityService, ast.NodeTypeOther)
-	store.identityServicesLinks = &boltz.LinkedSetSymbol{EntitySymbol: store.symbolIdentityServices}
+	store.identityServicesLinks = &storage.LinkedSetSymbol{EntitySymbol: store.symbolIdentityServices}
 }
 
 func (store *edgeServiceStoreImpl) initializeLinked() {
@@ -167,7 +166,7 @@ func (self *edgeServiceStoreImpl) NewEntity() *EdgeService {
 	return &EdgeService{}
 }
 
-func (store *edgeServiceStoreImpl) FillEntity(entity *EdgeService, bucket *boltz.TypedBucket) {
+func (store *edgeServiceStoreImpl) FillEntity(entity *EdgeService, bucket *storage.TypedBucket) {
 	store.stores.service.FillEntity(&entity.Service, store.getParentBucket(entity, bucket))
 
 	entity.RoleAttributes = bucket.GetStringList(FieldRoleAttributes)
@@ -177,7 +176,7 @@ func (store *edgeServiceStoreImpl) FillEntity(entity *EdgeService, bucket *boltz
 	entity.EncryptionRequired = bucket.GetBoolWithDefault(FieldServiceEncryptionRequired, true)
 }
 
-func (store *edgeServiceStoreImpl) PersistEntity(entity *EdgeService, ctx *boltz.PersistContext) {
+func (store *edgeServiceStoreImpl) PersistEntity(entity *EdgeService, ctx *storage.PersistContext) {
 	store.stores.service.PersistEntity(&entity.Service, ctx.GetParentContext())
 
 	ctx.SetString(FieldName, entity.Name)
@@ -192,7 +191,7 @@ func (store *edgeServiceStoreImpl) PersistEntity(entity *EdgeService, ctx *boltz
 	}
 }
 
-func (store *edgeServiceStoreImpl) rolesChanged(mutateCtx boltz.MutateContext, rowId []byte, _ []boltz.FieldTypeAndValue, new []boltz.FieldTypeAndValue, holder errorz.ErrorHolder) {
+func (store *edgeServiceStoreImpl) rolesChanged(mutateCtx storage.MutateContext, rowId []byte, _ []storage.FieldTypeAndValue, new []storage.FieldTypeAndValue, holder errorz.ErrorHolder) {
 	// Recalculate service policy links
 	ctx := &roleAttributeChangeContext{
 		mutateCtx:             mutateCtx,
@@ -215,11 +214,11 @@ func (store *edgeServiceStoreImpl) rolesChanged(mutateCtx boltz.MutateContext, r
 	UpdateRelatedRoles(ctx, rowId, new, store.stores.serviceEdgeRouterPolicy.symbolSemantic)
 }
 
-func (store *edgeServiceStoreImpl) GetNameIndex() boltz.ReadIndex {
+func (store *edgeServiceStoreImpl) GetNameIndex() storage.ReadIndex {
 	return store.indexName
 }
 
-func (store *edgeServiceStoreImpl) Update(ctx boltz.MutateContext, entity *EdgeService, checker boltz.FieldChecker) error {
+func (store *edgeServiceStoreImpl) Update(ctx storage.MutateContext, entity *EdgeService, checker storage.FieldChecker) error {
 	if result := store.baseStore.Update(ctx, entity, checker); result != nil {
 		return result
 	}
@@ -259,7 +258,7 @@ func (store *edgeServiceStoreImpl) Update(ctx boltz.MutateContext, entity *EdgeS
 	return nil
 }
 
-func (store *edgeServiceStoreImpl) cleanupEdgeService(ctx boltz.MutateContext, id string) error {
+func (store *edgeServiceStoreImpl) cleanupEdgeService(ctx storage.MutateContext, id string) error {
 	if entity, _ := store.LoadById(ctx.Tx(), id); entity != nil {
 		// Remove entity from ServiceRoles in service policies
 		if err := store.deleteEntityReferences(ctx.Tx(), entity, store.stores.servicePolicy.symbolServiceRoles); err != nil {
@@ -306,7 +305,7 @@ func (store *edgeServiceStoreImpl) cleanupEdgeService(ctx boltz.MutateContext, i
 			})
 		}
 
-		err := store.symbolIdentityServices.Map(ctx.Tx(), []byte(id), func(mapCtx *boltz.MapContext) {
+		err := store.symbolIdentityServices.Map(ctx.Tx(), []byte(id), func(mapCtx *storage.MapContext) {
 			identityId := mapCtx.ValueS()
 			err := store.stores.identity.removeServiceConfigs(ctx.Tx(), identityId, false, func(serviceId, _, _ string) bool {
 				return serviceId == id
@@ -325,12 +324,12 @@ func (store *edgeServiceStoreImpl) GetRoleAttributesCursorProvider(values []stri
 	return store.getRoleAttributesCursorProvider(store.indexRoleAttributes, values, semantic)
 }
 
-func (store *edgeServiceStoreImpl) IsBindableByIdentity(tx *bbolt.Tx, id string, identityId string) bool {
+func (store *edgeServiceStoreImpl) IsBindableByIdentity(tx storage.Tx, id string, identityId string) bool {
 	linkCount := store.bindIdentitiesCollection.GetLinkCount(tx, []byte(id), []byte(identityId))
 	return linkCount != nil && *linkCount > 0
 }
 
-func (store *edgeServiceStoreImpl) IsDialableByIdentity(tx *bbolt.Tx, id string, identityId string) bool {
+func (store *edgeServiceStoreImpl) IsDialableByIdentity(tx storage.Tx, id string, identityId string) bool {
 	linkCount := store.dialIdentitiesCollection.GetLinkCount(tx, []byte(id), []byte(identityId))
 	return linkCount != nil && *linkCount > 0
 }

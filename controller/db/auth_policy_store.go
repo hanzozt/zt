@@ -18,7 +18,7 @@ package db
 
 import (
 	"github.com/hanzozt/storage/ast"
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 )
 
 const (
@@ -48,7 +48,7 @@ const (
 )
 
 type AuthPolicy struct {
-	boltz.BaseExtEntity
+	storage.BaseExtEntity
 	Name string `json:"name"`
 
 	Primary   AuthPolicyPrimary   `json:"primary"`
@@ -110,9 +110,9 @@ func newAuthPolicyStore(stores *stores) *AuthPolicyStoreImpl {
 
 type AuthPolicyStoreImpl struct {
 	*baseStore[*AuthPolicy]
-	indexName                             boltz.ReadIndex
-	symbolPrimaryAllowedExtJwtSigners     boltz.EntitySetSymbol
-	symbolSecondaryRequiredExtJwtSignerId boltz.EntitySymbol
+	indexName                             storage.ReadIndex
+	symbolPrimaryAllowedExtJwtSigners     storage.EntitySetSymbol
+	symbolSecondaryRequiredExtJwtSignerId storage.EntitySymbol
 }
 
 func (store *AuthPolicyStoreImpl) initializeLocal() {
@@ -137,14 +137,14 @@ func (store *AuthPolicyStoreImpl) initializeLocal() {
 	store.symbolPrimaryAllowedExtJwtSigners = store.AddFkSetSymbol(FieldAuthPolicyPrimaryExtJwtAllowedSigners, store.stores.externalJwtSigner)
 
 	store.symbolSecondaryRequiredExtJwtSignerId = store.AddFkSymbol(FieldAuthSecondaryPolicyRequiredExtJwtSigner, store.stores.externalJwtSigner)
-	store.AddFkConstraint(store.symbolSecondaryRequiredExtJwtSignerId, true, boltz.CascadeNone)
+	store.AddFkConstraint(store.symbolSecondaryRequiredExtJwtSignerId, true, storage.CascadeNone)
 }
 
 func (store *AuthPolicyStoreImpl) initializeLinked() {
 	store.AddNullableFkIndex(store.symbolPrimaryAllowedExtJwtSigners, store.stores.externalJwtSigner.symbolAuthPolicies)
 }
 
-func (store *AuthPolicyStoreImpl) GetNameIndex() boltz.ReadIndex {
+func (store *AuthPolicyStoreImpl) GetNameIndex() storage.ReadIndex {
 	return store.indexName
 }
 
@@ -152,7 +152,7 @@ func (store *AuthPolicyStoreImpl) NewEntity() *AuthPolicy {
 	return &AuthPolicy{}
 }
 
-func (store *AuthPolicyStoreImpl) FillEntity(entity *AuthPolicy, bucket *boltz.TypedBucket) {
+func (store *AuthPolicyStoreImpl) FillEntity(entity *AuthPolicy, bucket *storage.TypedBucket) {
 	entity.LoadBaseValues(bucket)
 
 	entity.Name = bucket.GetStringOrError(FieldName)
@@ -174,7 +174,7 @@ func (store *AuthPolicyStoreImpl) FillEntity(entity *AuthPolicy, bucket *boltz.T
 	entity.Secondary.RequiredExtJwtSigner = bucket.GetString(FieldAuthSecondaryPolicyRequiredExtJwtSigner)
 }
 
-func (store *AuthPolicyStoreImpl) PersistEntity(entity *AuthPolicy, ctx *boltz.PersistContext) {
+func (store *AuthPolicyStoreImpl) PersistEntity(entity *AuthPolicy, ctx *storage.PersistContext) {
 	entity.SetBaseValues(ctx)
 
 	if entity.Primary.Updb.LockoutDurationMinutes < 0 {

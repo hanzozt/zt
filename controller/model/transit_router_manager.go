@@ -19,7 +19,7 @@ package model
 import (
 	"fmt"
 
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/common/eid"
 	"github.com/hanzozt/zt/v2/common/pb/cmd_pb"
 	"github.com/hanzozt/zt/v2/common/pb/edge_cmd_pb"
@@ -31,16 +31,15 @@ import (
 	"github.com/hanzozt/zt/v2/controller/models"
 	"github.com/michaelquigley/pfxlog"
 	"github.com/pkg/errors"
-	"go.etcd.io/bbolt"
 	"google.golang.org/protobuf/proto"
 )
 
 func NewTransitRouterManager(env Env) *TransitRouterManager {
 	manager := &TransitRouterManager{
 		baseEntityManager: newBaseEntityManager[*TransitRouter, *db.TransitRouter](env, env.GetStores().TransitRouter),
-		allowedFields: boltz.MapFieldChecker{
+		allowedFields: storage.MapFieldChecker{
 			db.FieldName:    struct{}{},
-			boltz.FieldTags: struct{}{},
+			storage.FieldTags: struct{}{},
 		},
 	}
 	manager.impl = manager
@@ -54,7 +53,7 @@ func NewTransitRouterManager(env Env) *TransitRouterManager {
 
 type TransitRouterManager struct {
 	baseEntityManager[*TransitRouter, *db.TransitRouter]
-	allowedFields boltz.FieldChecker
+	allowedFields storage.FieldChecker
 }
 
 func (self *TransitRouterManager) GetEntityTypeId() string {
@@ -86,11 +85,11 @@ func (self *TransitRouterManager) Create(txRouter *TransitRouter, ctx *change.Co
 	return self.Dispatch(cmd)
 }
 
-func (self *TransitRouterManager) ApplyCreate(cmd *CreateTransitRouterCmd, ctx boltz.MutateContext) error {
+func (self *TransitRouterManager) ApplyCreate(cmd *CreateTransitRouterCmd, ctx storage.MutateContext) error {
 	txRouter := cmd.router
 	enrollment := cmd.enrollment
 
-	return self.GetDb().Update(ctx, func(ctx boltz.MutateContext) error {
+	return self.GetDb().Update(ctx, func(ctx storage.MutateContext) error {
 		boltEntity, err := txRouter.toBoltEntityForCreate(ctx.Tx(), self.env)
 		if err != nil {
 			return err
@@ -132,8 +131,8 @@ func (self *TransitRouterManager) Update(entity *TransitRouter, unrestricted boo
 	return self.Dispatch(cmd)
 }
 
-func (self *TransitRouterManager) ApplyUpdate(cmd *command.UpdateEntityCommand[*TransitRouter], ctx boltz.MutateContext) error {
-	var checker boltz.FieldChecker = cmd.UpdatedFields
+func (self *TransitRouterManager) ApplyUpdate(cmd *command.UpdateEntityCommand[*TransitRouter], ctx storage.MutateContext) error {
+	var checker storage.FieldChecker = cmd.UpdatedFields
 	if cmd.Flags != updateUnrestricted {
 		if checker == nil {
 			checker = self.allowedFields
@@ -160,12 +159,12 @@ func (self *TransitRouterManager) ReadOneByQuery(query string) (*TransitRouter, 
 }
 
 func (self *TransitRouterManager) CollectEnrollments(id string, collector func(entity *Enrollment) error) error {
-	return self.GetDb().View(func(tx *bbolt.Tx) error {
+	return self.GetDb().View(func(tx storage.Tx) error {
 		return self.collectEnrollmentsInTx(tx, id, collector)
 	})
 }
 
-func (self *TransitRouterManager) collectEnrollmentsInTx(tx *bbolt.Tx, id string, collector func(entity *Enrollment) error) error {
+func (self *TransitRouterManager) collectEnrollmentsInTx(tx storage.Tx, id string, collector func(entity *Enrollment) error) error {
 	_, err := self.readInTx(tx, id)
 	if err != nil {
 		return err
@@ -351,7 +350,7 @@ type CreateTransitRouterCmd struct {
 	ctx        *change.Context
 }
 
-func (self *CreateTransitRouterCmd) Apply(ctx boltz.MutateContext) error {
+func (self *CreateTransitRouterCmd) Apply(ctx storage.MutateContext) error {
 	return self.manager.ApplyCreate(self, ctx)
 }
 

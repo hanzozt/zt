@@ -21,13 +21,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hanzozt/storage/boltztest"
+	"github.com/hanzozt/storage/storagetest"
 
 	"github.com/google/uuid"
 
 	"github.com/google/go-cmp/cmp"
-	"github.com/hanzozt/storage/boltz"
-	"go.etcd.io/bbolt"
+	"github.com/hanzozt/storage"
 )
 
 func Test_RouterStore(t *testing.T) {
@@ -47,17 +46,17 @@ func (ctx *TestContext) testCreateInvalidRouters(t *testing.T) {
 	defer ctx.cleanupAll()
 
 	router := &Router{
-		BaseExtEntity: boltz.BaseExtEntity{Id: uuid.New().String()},
+		BaseExtEntity: storage.BaseExtEntity{Id: uuid.New().String()},
 		Name:          uuid.New().String(),
 		NoTraversal:   true,
 	}
 
-	boltztest.RequireCreate(ctx, router)
-	err := boltztest.Create(ctx, router)
+	storagetest.RequireCreate(ctx, router)
+	err := storagetest.Create(ctx, router)
 	ctx.EqualError(err, fmt.Sprintf("an entity of type router already exists with id %v", router.Id))
 
 	router.Id = uuid.New().String()
-	err = boltztest.Create(ctx, router)
+	err = storagetest.Create(ctx, router)
 	ctx.EqualError(err, fmt.Sprintf("duplicate value '%v' in unique index on routers store", router.Name))
 }
 
@@ -66,12 +65,12 @@ func (ctx *TestContext) testCreateRouters(t *testing.T) {
 	defer ctx.cleanupAll()
 
 	router := &Router{
-		BaseExtEntity: boltz.BaseExtEntity{Id: uuid.New().String()},
+		BaseExtEntity: storage.BaseExtEntity{Id: uuid.New().String()},
 		Name:          uuid.New().String(),
 		Cost:          2,
 	}
-	boltztest.RequireCreate(ctx, router)
-	boltztest.ValidateBaseline(ctx, router)
+	storagetest.RequireCreate(ctx, router)
+	storagetest.ValidateBaseline(ctx, router)
 }
 
 type routerTestEntities struct {
@@ -87,7 +86,7 @@ func (ctx *TestContext) createRouterTestEntities() *routerTestEntities {
 	service := ctx.requireNewService()
 
 	terminator := &Terminator{
-		BaseExtEntity: boltz.BaseExtEntity{
+		BaseExtEntity: storage.BaseExtEntity{
 			Id: uuid.New().String(),
 		},
 		Service: service.Id,
@@ -96,7 +95,7 @@ func (ctx *TestContext) createRouterTestEntities() *routerTestEntities {
 		Address: "tcp:localhost:22",
 	}
 
-	boltztest.RequireCreate(ctx, terminator)
+	storagetest.RequireCreate(ctx, terminator)
 
 	return &routerTestEntities{
 		router1:    router1,
@@ -112,7 +111,7 @@ func (ctx *TestContext) testLoadQueryRouters(t *testing.T) {
 
 	entities := ctx.createRouterTestEntities()
 
-	err := ctx.GetDb().View(func(tx *bbolt.Tx) error {
+	err := ctx.GetDb().View(func(tx storage.Tx) error {
 		router, _, err := ctx.stores.Router.FindById(tx, entities.router1.Id)
 		ctx.NoError(err)
 		ctx.NotNil(router)
@@ -142,7 +141,7 @@ func (ctx *TestContext) testUpdateRouters(t *testing.T) {
 	earlier := time.Now()
 	time.Sleep(time.Millisecond * 50)
 
-	err := ctx.GetDb().Update(nil, func(change boltz.MutateContext) error {
+	err := ctx.GetDb().Update(nil, func(change storage.MutateContext) error {
 		original, _, err := ctx.stores.Router.FindById(change.Tx(), entities.router1.Id)
 		ctx.NoError(err)
 		ctx.NotNil(original)
@@ -177,6 +176,6 @@ func (ctx *TestContext) testDeleteRouters(t *testing.T) {
 	ctx.NextTest(t)
 	ctx.cleanupAll()
 	entities := ctx.createRouterTestEntities()
-	boltztest.RequireDelete(ctx, entities.router1)
-	boltztest.RequireDelete(ctx, entities.router2)
+	storagetest.RequireDelete(ctx, entities.router1)
+	storagetest.RequireDelete(ctx, entities.router2)
 }

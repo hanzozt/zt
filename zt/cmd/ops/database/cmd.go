@@ -17,22 +17,32 @@
 package database
 
 import (
+	"fmt"
 	"io"
 
-	"github.com/hanzozt/zt-db-explorer/cmd/zt-db-explorer/zdecli"
+	"github.com/hanzozt/storage"
 	"github.com/hanzozt/zt/v2/zt/util"
 	"github.com/spf13/cobra"
+	"lux.network/zapdb/bucket"
 )
 
 func NewCmdDb(out io.Writer, errOut io.Writer) *cobra.Command {
-	cmd := util.NewEmptyParentCmd("db", "Interact with Hanzo ZT database files")
+	cmd := util.NewEmptyParentCmd("db", "Interact with Hanzo ZT ZapDB database stores")
 
 	exploreCmd := &cobra.Command{
-		Use:   "explore <ctrl.db>|help|version",
-		Short: "Interactive CLI to explore Hanzo ZT database files",
+		Use:   "explore <ctrl.db>",
+		Short: "Dump keys and buckets of a Hanzo ZT ZapDB store",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return zdecli.Run("zt db explore", args[0])
+			db, err := bucket.Open(args[0], &bucket.Options{ReadOnly: true})
+			if err != nil {
+				return err
+			}
+			defer func() { _ = db.Close() }()
+			return db.View(func(tx storage.Tx) error {
+				storage.Traverse(tx, "", dumpVisitor{w: out})
+				return nil
+			})
 		},
 	}
 
@@ -46,4 +56,18 @@ func NewCmdDb(out io.Writer, errOut io.Writer) *cobra.Command {
 	cmd.AddCommand(NewSetDbVersionAction())
 
 	return cmd
+}
+
+type dumpVisitor struct {
+	w io.Writer
+}
+
+func (v dumpVisitor) VisitBucket(path string, key []byte, _ storage.Bucket) bool {
+	_, _ = fmt.Fprintf(v.w, "[B] %s/%s\n", path, string(key))
+	return true
+}
+
+func (v dumpVisitor) VisitKeyValue(path string, key, value []byte) bool {
+	_, _ = fmt.Fprintf(v.w, "    %s/%s = (%d bytes)\n", path, string(key), len(value))
+	return true
 }

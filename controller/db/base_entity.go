@@ -19,7 +19,7 @@ package db
 import (
 	"strings"
 
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 )
 
 const (
@@ -72,5 +72,5 @@ func isSemanticValid(semantic string) bool {
 }
 
 type Policy interface {
-	boltz.NamedExtEntity
+	storage.NamedExtEntity
 }

@@ -20,7 +20,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/hanzozt/storage/boltz"
+	"github.com/hanzozt/storage"
 )
 
 const (
@@ -41,14 +41,14 @@ func (entity *PostureCheckMacAddresses) GetTypeId() string {
 	return PostureCheckTypeMAC
 }
 
-func (entity *PostureCheckMacAddresses) LoadValues(bucket *boltz.TypedBucket) {
+func (entity *PostureCheckMacAddresses) LoadValues(bucket *storage.TypedBucket) {
 	for _, macAddress := range bucket.GetStringList(FieldPostureCheckMacAddresses) {
 		macAddress = cleanMacAddress(macAddress)
 		entity.MacAddresses = append(entity.MacAddresses, macAddress)
 	}
 }
 
-func (entity *PostureCheckMacAddresses) SetValues(ctx *boltz.PersistContext, bucket *boltz.TypedBucket) {
+func (entity *PostureCheckMacAddresses) SetValues(ctx *storage.PersistContext, bucket *storage.TypedBucket) {
 	var macAddresses []string
 	for _, macAddress := range entity.MacAddresses {
 		macAddress = cleanMacAddress(macAddress)
