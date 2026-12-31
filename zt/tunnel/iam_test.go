@@ -153,13 +153,17 @@ func TestLoginByExtJwt(t *testing.T) {
 func TestRefreshBeforeExpiry(t *testing.T) {
 	ctrl := newController(t)
 	// Seventy seconds out: due a minute early, so ten seconds from now.
-	command, jwts, runs := tokens(t, 70*time.Second, time.Hour)
+	command, jwts, _ := tokens(t, 70*time.Second, time.Hour)
 
 	creds, err := newIAM(command)
 	require.NoError(t, err)
 	t.Cleanup(creds.Close)
 	creds.CaPool = ctrl.ca()
-	require.Eventually(t, func() bool { return runs() == 2 }, 15*time.Second, 100*time.Millisecond)
+	require.Eventually(t, func() bool {
+		creds.mu.Lock()
+		defer creds.mu.Unlock()
+		return creds.token == jwts[1]
+	}, 15*time.Second, 100*time.Millisecond)
 	require.NoError(t, ctrl.login(creds))
 
 	require.Equal(t, []string{"ext-jwt " + jwts[1]}, ctrl.seen())

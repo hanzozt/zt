@@ -397,17 +397,7 @@ func (ctx *TestContext) StartServerFor(testDb string, clean bool) {
 	log := pfxlog.Logger()
 	_ = os.Mkdir("testdata", os.FileMode(0755))
 	if clean {
-		err := os.Remove(testDb)
-		if !os.IsNotExist(err) {
-
-			//try again after a small wait
-			time.Sleep(100 * time.Millisecond)
-
-			err := os.Remove(testDb)
-			if !os.IsNotExist(err) {
-				ctx.Req.NoError(err)
-			}
-		}
+		ctx.Req.NoError(os.RemoveAll(testDb))
 	}
 
 	err := os.Setenv("ZT_TEST_DB", testDb)
@@ -630,6 +620,8 @@ func (ctx *TestContext) Teardown() {
 	if ctx.fabricController != nil {
 		ctx.fabricController.Shutdown()
 		ctx.fabricController = nil
+		// The API listener closes in the background; the next server needs its port.
+		ctx.Req.NoError(ctx.waitForPortClose(ctx.ApiHost, 5*time.Second))
 	}
 }
 
