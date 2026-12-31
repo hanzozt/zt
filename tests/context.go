@@ -61,6 +61,7 @@ import (
 	"github.com/hanzozt/transport/v2/tcp"
 	"github.com/hanzozt/transport/v2/tls"
 	"github.com/hanzozt/zt/v2/common/eid"
+	"github.com/hanzozt/zt/v2/common/pqtls"
 	"github.com/hanzozt/zt/v2/controller"
 	"github.com/hanzozt/zt/v2/controller/config"
 	"github.com/hanzozt/zt/v2/controller/env"
@@ -239,15 +240,15 @@ func (ctx *TestContext) NewTransportWithIdentity(i idlib.Identity) *http.Transpo
 		IdleConnTimeout:       90 * time.Second,
 		TLSHandshakeTimeout:   10 * time.Second,
 		ExpectContinueTimeout: 1 * time.Second,
-		TLSClientConfig:       i.ClientTLSConfig(),
+		TLSClientConfig:       pqtls.EnforceStrictPQ(i.ClientTLSConfig()),
 	}
 }
 
 func (ctx *TestContext) NewTransportWithClientCert(certs []*x509.Certificate, privateKey crypto.PrivateKey) *http.Transport {
 	// #nosec
-	tlsClientConfig := &cryptoTls.Config{
+	tlsClientConfig := pqtls.EnforceStrictPQ(&cryptoTls.Config{
 		InsecureSkipVerify: true,
-	}
+	})
 
 	if certs != nil && privateKey != nil {
 		rawCerts := make([][]byte, len(certs))

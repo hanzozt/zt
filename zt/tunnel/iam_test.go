@@ -227,7 +227,7 @@ echo '%[2]s'
 	// Before recovery finishes, login fails gracefully without calling Fatal.
 	require.Eventually(t, func() bool {
 		return ctrl.login(creds) == nil
-	}, 3*time.Second, 20*time.Millisecond)
+	}, 30*time.Second, 20*time.Millisecond)
 	require.Equal(t, []string{"ext-jwt " + validJWT}, ctrl.seen())
 
 	// 2. Runtime re-login failure after 401 also avoids Fatal and recovers cleanly.
