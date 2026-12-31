@@ -8,12 +8,13 @@ jobs:
   test:
     runs-on: [linux-arm64]
     timeout-minutes: 90
+    env:
+      # Our modules come from the Factory.
+      GIT_CONFIG_COUNT: 1
+      GIT_CONFIG_KEY_0: url.https://factory.hanzo.ai/hanzozt/.insteadOf
+      GIT_CONFIG_VALUE_0: https://github.com/hanzozt/
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-          cache: false
       - run: go test -count=1 ./controller/quasarha
       - run: go vet ./...
       - run: go test -count=1 ./...
