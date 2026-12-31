@@ -557,7 +557,7 @@ func LoadConfig(path string) (*Config, error) {
 			}
 
 			controllerConfig.Ctrl.Options = &CtrlOptions{
-				Options:                channel.DefaultOptions(),
+				Options:                applyCtrlChannelDefaults(channel.DefaultOptions()),
 				PeerHeartbeatOptions:   channel.DefaultHeartbeatOptions(),
 				RouterHeartbeatOptions: channel.DefaultHeartbeatOptions(),
 			}
@@ -569,7 +569,7 @@ func LoadConfig(path string) (*Config, error) {
 						return nil, err
 					}
 
-					controllerConfig.Ctrl.Options.Options = options
+					controllerConfig.Ctrl.Options.Options = applyCtrlChannelDefaults(options)
 
 					if val, found := submap["newListener"]; found {
 						if newListener, ok := val.(string); ok {

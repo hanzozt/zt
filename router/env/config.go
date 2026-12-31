@@ -473,7 +473,7 @@ func LoadConfigWithOptions(path string, loadIdentity bool) (*Config, error) {
 	}
 
 	cfg.Ctrl.DefaultRequestTimeout = 5 * time.Second
-	cfg.Ctrl.Options = channel.DefaultOptions()
+	cfg.Ctrl.Options = applyCtrlChannelDefaults(channel.DefaultOptions())
 	cfg.Ctrl.Heartbeats = *NewDefaultHeartbeatOptions()
 	cfg.Ctrl.StartupTimeout = 30 * time.Second
 
@@ -517,7 +517,7 @@ func LoadConfigWithOptions(path string, loadIdentity bool) (*Config, error) {
 					if err != nil {
 						return nil, errors.Wrap(err, "unable to load control channel options")
 					}
-					cfg.Ctrl.Options = options
+					cfg.Ctrl.Options = applyCtrlChannelDefaults(options)
 					if err := cfg.Ctrl.Options.Validate(); err != nil {
 						return nil, fmt.Errorf("error loading channel options for [ctrl/options] (%v)", err)
 					}
