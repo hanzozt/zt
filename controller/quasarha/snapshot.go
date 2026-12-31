@@ -295,57 +295,85 @@ func LocalDBSHA256(dbPath string) ([32]byte, bool, error) {
 	return sum, true, nil
 }
 
-// RestoreSnapshot reads the pure-binary HZQ2 manifest at snapshotPath, skips if
-// the local ZapDB already matches its deterministic SHA-256, otherwise fetches
-// all binary chunks, verifies zstd + SHA-256 + ZapDB structural integrity via
-// bucket.Restore & ReadOnly bucket.Open, and atomically installs dbPath.
+// RestoreSnapshot installs the newest snapshot kept for snapshotPath at dbPath and
+// reports what it holds. The newest is the one written under the higher lease epoch:
+// the HZQ2 snapshot, or a BoltDB one while controllers that write those still run. A
+// local ZapDB that already matches is left alone. Nothing at dbPath changes unless
+// the snapshot verifies.
 func RestoreSnapshot(ctx context.Context, store SnapshotStore, snapshotPath, dbPath string) (SnapshotManifest, bool, error) {
-	rawManifest, err := store.Get(ctx, snapshotPath)
-	if err != nil {
+	manifest, err := readManifest(ctx, store, snapshotPath)
+	missing := errors.Is(err, ErrSnapshotNotFound)
+	if err != nil && !missing {
 		return SnapshotManifest{}, false, err
 	}
-	if len(rawManifest) == 0 {
-		return SnapshotManifest{}, false, ErrSnapshotNotFound
+	bolt, boltErr := readBoltSnapshot(ctx, store, snapshotPath)
+	switch {
+	case boltErr == nil && (missing || bolt.Epoch > manifest.Epoch):
+		return bolt.install(dbPath)
+	case missing:
+		// Not found, or a snapshot that cannot be read: never take that for a new fabric.
+		return SnapshotManifest{}, false, boltErr
 	}
-	manifest, err := DecodeManifest(rawManifest)
-	if err != nil {
-		return SnapshotManifest{}, false, err
-	}
+	// An HZQ2 snapshot stands on its own, so a tree store that cannot be read does not
+	// stop a controller from leading.
 
 	// Skip rewrite if local ZapDB already matches the exact deterministic dump SHA-256.
 	if localSum, ok, err := LocalDBSHA256(dbPath); err == nil && ok && localSum == manifest.SHA256 {
 		return manifest, false, nil
 	}
-
-	// Assemble raw binary chunks from Quasar.
-	payload := make([]byte, 0, manifest.PayloadBytes)
-	for i := 0; i < int(manifest.ChunkCount); i++ {
-		if ctx.Err() != nil {
-			return manifest, false, ctx.Err()
-		}
-		chunkKey := fmt.Sprintf("%s/%d", manifest.ChunkPrefix, i)
-		chunk, err := store.Get(ctx, chunkKey)
-		if err != nil {
-			return manifest, false, fmt.Errorf("quasarha: get chunk %d/%d (%s): %w", i+1, manifest.ChunkCount, chunkKey, err)
-		}
-		payload = append(payload, chunk...)
-		if uint64(len(payload)) > manifest.PayloadBytes {
-			return manifest, false, fmt.Errorf("quasarha: assembled chunk bytes %d exceed manifest payload_bytes %d", len(payload), manifest.PayloadBytes)
-		}
+	payload, err := readChunks(ctx, store, manifest)
+	if err != nil {
+		return manifest, false, err
 	}
-	if uint64(len(payload)) != manifest.PayloadBytes {
-		return manifest, false, fmt.Errorf("quasarha: assembled chunk bytes %d != manifest payload_bytes %d", len(payload), manifest.PayloadBytes)
-	}
-
 	zr, err := zstd.NewReader(bytes.NewReader(payload), zstd.WithDecoderConcurrency(1))
 	if err != nil {
 		return manifest, false, fmt.Errorf("quasarha: open snapshot zstd: %w", err)
 	}
 	defer zr.Close()
+	_, err = installStore(zr, manifest.SHA256, dbPath)
+	return manifest, err == nil, err
+}
 
+func readManifest(ctx context.Context, store SnapshotStore, snapshotPath string) (SnapshotManifest, error) {
+	raw, err := store.Get(ctx, snapshotPath)
+	if err != nil {
+		return SnapshotManifest{}, err
+	}
+	if len(raw) == 0 {
+		return SnapshotManifest{}, ErrSnapshotNotFound
+	}
+	return DecodeManifest(raw)
+}
+
+// readChunks assembles the compressed snapshot m describes.
+func readChunks(ctx context.Context, store SnapshotStore, m SnapshotManifest) ([]byte, error) {
+	payload := make([]byte, 0, m.PayloadBytes)
+	for i := 0; i < int(m.ChunkCount); i++ {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		chunkKey := fmt.Sprintf("%s/%d", m.ChunkPrefix, i)
+		chunk, err := store.Get(ctx, chunkKey)
+		if err != nil {
+			return nil, fmt.Errorf("quasarha: get chunk %d/%d (%s): %w", i+1, m.ChunkCount, chunkKey, err)
+		}
+		payload = append(payload, chunk...)
+		if uint64(len(payload)) > m.PayloadBytes {
+			return nil, fmt.Errorf("quasarha: assembled chunk bytes %d exceed manifest payload_bytes %d", len(payload), m.PayloadBytes)
+		}
+	}
+	if uint64(len(payload)) != m.PayloadBytes {
+		return nil, fmt.Errorf("quasarha: assembled chunk bytes %d != manifest payload_bytes %d", len(payload), m.PayloadBytes)
+	}
+	return payload, nil
+}
+
+// installStore builds a ZapDB store from r, a dump or the bytes of a BoltDB file
+// hashing to want, and swaps it into dbPath. It returns the bytes read from r.
+func installStore(r io.Reader, want [32]byte, dbPath string) (int64, error) {
 	dir := filepath.Dir(dbPath)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return manifest, false, fmt.Errorf("quasarha: ensure db dir %s: %w", dir, err)
+		return 0, fmt.Errorf("quasarha: ensure db dir %s: %w", dir, err)
 	}
 	tmpPath := fmt.Sprintf("%s.quasar.%d.tmp", dbPath, time.Now().UnixNano())
 	cleanup := true
@@ -356,59 +384,59 @@ func RestoreSnapshot(ctx context.Context, store SnapshotStore, snapshotPath, dbP
 	}()
 
 	h := sha256.New()
-	limited := &countingReader{r: io.LimitReader(zr, maxUncompressedDBSize+1)}
+	limited := &countingReader{r: io.LimitReader(r, maxUncompressedDBSize+1)}
 	tee := io.TeeReader(limited, h)
 
 	if err := bucket.Restore(tmpPath, tee); err != nil {
-		return manifest, false, fmt.Errorf("quasarha: restore ZapDB snapshot: %w", err)
+		return limited.n, fmt.Errorf("quasarha: restore ZapDB snapshot: %w", err)
 	}
-	// Drain any trailing EOF bytes from zstd stream so SHA-256 covers the full stream.
+	// Drain any trailing bytes so SHA-256 covers the full stream.
 	if _, err := io.Copy(io.Discard, tee); err != nil {
-		return manifest, false, fmt.Errorf("quasarha: drain snapshot stream: %w", err)
+		return limited.n, fmt.Errorf("quasarha: drain snapshot stream: %w", err)
 	}
 	if limited.n > maxUncompressedDBSize {
-		return manifest, false, fmt.Errorf("quasarha: uncompressed snapshot exceeds safety limit")
+		return limited.n, fmt.Errorf("quasarha: uncompressed snapshot exceeds safety limit")
 	}
 
-	var gotSum [32]byte
-	copy(gotSum[:], h.Sum(nil))
-	if gotSum != manifest.SHA256 {
-		return manifest, false, fmt.Errorf("quasarha: snapshot sha256 mismatch (want %s, got %s)", manifest.SHA256Hex(), hex.EncodeToString(gotSum[:]))
+	var got [32]byte
+	copy(got[:], h.Sum(nil))
+	if got != want {
+		return limited.n, fmt.Errorf("quasarha: snapshot sha256 mismatch (want %x, got %x)", want, got)
 	}
 
 	// Structural verification: open restored ZapDB store ReadOnly before touching live dbPath.
 	vdb, err := bucket.Open(tmpPath, &bucket.Options{ReadOnly: true})
 	if err != nil {
-		return manifest, false, fmt.Errorf("quasarha: verify restored ZapDB: %w", err)
+		return limited.n, fmt.Errorf("quasarha: verify restored ZapDB: %w", err)
 	}
 	if err := vdb.Close(); err != nil {
-		return manifest, false, fmt.Errorf("quasarha: close verified ZapDB: %w", err)
+		return limited.n, fmt.Errorf("quasarha: close verified ZapDB: %w", err)
 	}
 
-	// Atomic directory swap (handles both existing ZapDB dirs and legacy files).
+	// Atomic directory swap; what was at dbPath may be a store or a BoltDB file.
 	backupPath := dbPath + ".previous"
 	if err := os.RemoveAll(backupPath); err != nil {
-		return manifest, false, fmt.Errorf("quasarha: remove old backup %s: %w", backupPath, err)
+		return limited.n, fmt.Errorf("quasarha: remove old backup %s: %w", backupPath, err)
 	}
 	hadExisting := false
 	if _, err := os.Lstat(dbPath); err == nil {
 		if err := os.Rename(dbPath, backupPath); err != nil {
-			return manifest, false, fmt.Errorf("quasarha: stage existing db %s: %w", dbPath, err)
+			return limited.n, fmt.Errorf("quasarha: stage existing db %s: %w", dbPath, err)
 		}
 		hadExisting = true
 	} else if !errors.Is(err, os.ErrNotExist) {
-		return manifest, false, fmt.Errorf("quasarha: stat existing db %s: %w", dbPath, err)
+		return limited.n, fmt.Errorf("quasarha: stat existing db %s: %w", dbPath, err)
 	}
 
 	if err := os.Rename(tmpPath, dbPath); err != nil {
 		if hadExisting {
 			_ = os.Rename(backupPath, dbPath)
 		}
-		return manifest, false, fmt.Errorf("quasarha: atomic install ZapDB %s: %w", dbPath, err)
+		return limited.n, fmt.Errorf("quasarha: atomic install ZapDB %s: %w", dbPath, err)
 	}
 	cleanup = false
 	_ = os.RemoveAll(backupPath)
-	return manifest, true, nil
+	return limited.n, nil
 }
 
 type countingWriter struct {

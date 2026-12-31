@@ -211,7 +211,11 @@ func (c *QuasarZAPLeaseClient) doRPC(ctx context.Context, reqOp, expectedRespOp 
 		if ctx.Err() != nil {
 			return zapLeaseWireResp{}, ctx.Err()
 		}
-		resp, err := c.doSingle(ctx, addr, reqOp, expectedRespOp, payload)
+		raw, err := c.doSingle(ctx, addr, reqOp, expectedRespOp, payload)
+		resp, ok := decodeZAPLeaseResp(raw)
+		if err == nil && !ok {
+			err = errors.New("malformed binary ZAP response")
+		}
 		if err != nil {
 			lastErr = fmt.Errorf("%s: %w", addr, err)
 			c.advanceEndpoint()
@@ -277,7 +281,7 @@ func (c *QuasarZAPLeaseClient) dialConnLocked(ctx context.Context, addr string) 
 	return conn, nil
 }
 
-func (c *QuasarZAPLeaseClient) exchangeLocked(ctx context.Context, conn net.Conn, reqOp, expectedRespOp uint16, payload []byte) (zapLeaseWireResp, error) {
+func (c *QuasarZAPLeaseClient) exchangeLocked(ctx context.Context, conn net.Conn, reqOp, expectedRespOp uint16, payload []byte) ([]byte, error) {
 	deadline := time.Now().Add(c.timeout)
 	if dl, ok := ctx.Deadline(); ok && dl.Before(deadline) {
 		deadline = dl
@@ -288,12 +292,12 @@ func (c *QuasarZAPLeaseClient) exchangeLocked(ctx context.Context, conn net.Conn
 	corrID := c.corrID.Add(1)
 	frame := wrapZAPCorrelated(corrID, zapReqFlagReq, encodeZAPRaw(reqOp, payload))
 	if err := writeLEFrame(conn, frame); err != nil {
-		return zapLeaseWireResp{}, fmt.Errorf("write ZAP req 0x%x: %w", reqOp, err)
+		return nil, fmt.Errorf("write ZAP req 0x%x: %w", reqOp, err)
 	}
 	for {
 		raw, err := readLEFrame(conn)
 		if err != nil {
-			return zapLeaseWireResp{}, fmt.Errorf("read ZAP resp: %w", err)
+			return nil, fmt.Errorf("read ZAP resp: %w", err)
 		}
 		gotCorr, flag, inner, ok := unwrapZAPCorrelated(raw)
 		if !ok || flag != zapReqFlagResp || gotCorr != corrID {
@@ -301,20 +305,16 @@ func (c *QuasarZAPLeaseClient) exchangeLocked(ctx context.Context, conn net.Conn
 		}
 		op, rpay, ok := decodeZAPRaw(inner)
 		if !ok {
-			return zapLeaseWireResp{}, errors.New("malformed ZAP frame")
+			return nil, errors.New("malformed ZAP frame")
 		}
 		if op != expectedRespOp {
-			return zapLeaseWireResp{}, fmt.Errorf("unexpected ZAP resp op 0x%x (want 0x%x)", op, expectedRespOp)
+			return nil, fmt.Errorf("unexpected ZAP resp op 0x%x (want 0x%x)", op, expectedRespOp)
 		}
-		parsed, ok := decodeZAPLeaseResp(rpay)
-		if !ok {
-			return zapLeaseWireResp{}, errors.New("malformed binary ZAP response")
-		}
-		return parsed, nil
+		return rpay, nil
 	}
 }
 
-func (c *QuasarZAPLeaseClient) doSingle(ctx context.Context, addr string, reqOp, expectedRespOp uint16, payload []byte) (zapLeaseWireResp, error) {
+func (c *QuasarZAPLeaseClient) doSingle(ctx context.Context, addr string, reqOp, expectedRespOp uint16, payload []byte) ([]byte, error) {
 	c.connMu.Lock()
 	defer c.connMu.Unlock()
 
@@ -324,7 +324,7 @@ func (c *QuasarZAPLeaseClient) doSingle(ctx context.Context, addr string, reqOp,
 			c.closeConnLocked()
 			conn, err := c.dialConnLocked(ctx, addr)
 			if err != nil {
-				return zapLeaseWireResp{}, err
+				return nil, err
 			}
 			c.conn = conn
 			c.connAddr = addr
@@ -337,10 +337,10 @@ func (c *QuasarZAPLeaseClient) doSingle(ctx context.Context, addr string, reqOp,
 		}
 		c.closeConnLocked()
 		if !reused || ctx.Err() != nil {
-			return zapLeaseWireResp{}, err
+			return nil, err
 		}
 	}
-	return zapLeaseWireResp{}, errors.New("zap rpc failed after reconnect")
+	return nil, errors.New("zap rpc failed after reconnect")
 }
 
 // GetRaw reads raw binary bytes at key via pure binary ZAP 0x40 (zero JSON/base64).

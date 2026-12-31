@@ -32,7 +32,7 @@ func encodeTestZAPLeaseResp(ok, exists bool, errCode uint8, modRev int64, val []
 	return out
 }
 
-func startTestPurePQZAPLeaseServer(t *testing.T, srvTLS *tls.Config) (string, func()) {
+func startTestPurePQZAPLeaseServer(t *testing.T, srvTLS *tls.Config, tree map[string][]byte) (string, func()) {
 	t.Helper()
 	ln, err := tls.Listen("tcp", "127.0.0.1:0", srvTLS)
 	if err != nil {
@@ -87,6 +87,9 @@ func startTestPurePQZAPLeaseServer(t *testing.T, srvTLS *tls.Config) (string, fu
 				} else {
 					rpay = encodeTestZAPLeaseResp(true, true, zapLeaseErrOK, rec.modRev, rec.val, "")
 				}
+			case zapOpTreeRead:
+				respOp = zapOpTreeRead
+				rpay = encodeTestTreeRead(pay, tree)
 			case zapOpLeaseCreate:
 				respOp = zapOpLeaseCreateResp
 				pos := 0
@@ -163,18 +166,18 @@ func startTestPurePQZAPLeaseServer(t *testing.T, srvTLS *tls.Config) (string, fu
 }
 
 func TestQuasarZAPLeaseClientPurePQ(t *testing.T) {
-	if !IsZAPLeaseEndpoints([]string{"zap+pq://10.0.0.19:9182"}) {
+	if !IsZAPLeaseEndpoints([]string{"zap+pq://192.0.2.1:9182"}) {
 		t.Fatal("expected zap+pq:// to be detected as ZAP lease endpoint")
 	}
-	if !IsZAPLeaseEndpoints([]string{"10.0.0.19:9182"}) {
+	if !IsZAPLeaseEndpoints([]string{"192.0.2.1:9182"}) {
 		t.Fatal("expected :9182 to be detected as ZAP lease endpoint")
 	}
-	if IsZAPLeaseEndpoints([]string{"https://10.0.0.19:9183"}) {
+	if IsZAPLeaseEndpoints([]string{"https://192.0.2.1:9183"}) {
 		t.Fatal("expected https://:9183 not to be treated as ZAP endpoint")
 	}
 
 	tlsDir, srvTLS := writePurePQTestCertDir(t)
-	addr, stop := startTestPurePQZAPLeaseServer(t, srvTLS)
+	addr, stop := startTestPurePQZAPLeaseServer(t, srvTLS, nil)
 	defer stop()
 
 	cliTLS, err := LoadPurePQTLSConfig(tlsDir, "hanzo-pq-zap.internal")
@@ -184,7 +187,7 @@ func TestQuasarZAPLeaseClientPurePQ(t *testing.T) {
 	client, err := NewQuasarZAPLeaseClient(Config{
 		Endpoints:  []string{"zap+pq://127.0.0.1:1", "zap+pq://" + addr},
 		Service:    "zt",
-		NodeID:     "dgx",
+		NodeID:     "node-a",
 		RPCTimeout: 3 * time.Second,
 	}, cliTLS)
 	if err != nil {
@@ -192,7 +195,7 @@ func TestQuasarZAPLeaseClientPurePQ(t *testing.T) {
 	}
 
 	now := time.Now().UTC()
-	rec, won, err := TryAcquire(context.Background(), client, DefaultLeaseKey, "dgx", "10.42.2.10:1280", 30*time.Second, now)
+	rec, won, err := TryAcquire(context.Background(), client, DefaultLeaseKey, "node-a", "192.0.2.1:1280", 30*time.Second, now)
 	if err != nil || !won || rec.Lease.Epoch != 1 || rec.ModRev != 1 {
 		t.Fatalf("TryAcquire failed: rec=%+v won=%v err=%v", rec, won, err)
 	}
@@ -203,8 +206,8 @@ func TestQuasarZAPLeaseClientPurePQ(t *testing.T) {
 	if err := Release(context.Background(), client, rec2, now.Add(6*time.Second)); err != nil {
 		t.Fatalf("Release failed: %v", err)
 	}
-	rec3, won3, err := TryAcquire(context.Background(), client, DefaultLeaseKey, "evo", "10.42.1.10:1280", 30*time.Second, now.Add(7*time.Second))
-	if err != nil || !won3 || rec3.Lease.Epoch != 2 || rec3.Lease.Node != "evo" {
+	rec3, won3, err := TryAcquire(context.Background(), client, DefaultLeaseKey, "node-b", "192.0.2.2:1280", 30*time.Second, now.Add(7*time.Second))
+	if err != nil || !won3 || rec3.Lease.Epoch != 2 || rec3.Lease.Node != "node-b" {
 		t.Fatalf("Takeover failed: rec3=%+v won3=%v err=%v", rec3, won3, err)
 	}
 }

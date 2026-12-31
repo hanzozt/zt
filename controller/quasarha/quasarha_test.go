@@ -95,6 +95,9 @@ type memSnapshotStore struct {
 	data    map[string][]byte
 	maxPut  int
 	putKeys []string
+
+	tree    map[string][]byte // what a BoltDB controller left behind
+	treeErr error
 }
 
 func newMemSnapshotStore() *memSnapshotStore {
@@ -111,6 +114,19 @@ func (m *memSnapshotStore) Get(_ context.Context, path string) ([]byte, error) {
 	out := make([]byte, len(v))
 	copy(out, v)
 	return out, nil
+}
+
+func (m *memSnapshotStore) GetTree(_ context.Context, path string) ([]byte, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.treeErr != nil {
+		return nil, m.treeErr
+	}
+	v, ok := m.tree[path]
+	if !ok {
+		return nil, ErrSnapshotNotFound
+	}
+	return v, nil
 }
 
 func (m *memSnapshotStore) Put(_ context.Context, path string, data []byte) error {
@@ -191,13 +207,13 @@ func TestHanzodLeaseClient_LifecycleAndFencing(t *testing.T) {
 	now := time.Now().UTC()
 
 	// Node A acquires epoch 1.
-	recA, won, err := TryAcquire(ctx, client, DefaultLeaseKey, "node-a", "zt-api.hanzo.ai", 15*time.Second, now)
+	recA, won, err := TryAcquire(ctx, client, DefaultLeaseKey, "node-a", "ctrl.example.com", 15*time.Second, now)
 	require.NoError(t, err)
 	require.True(t, won)
 	require.Equal(t, uint64(1), recA.Lease.Epoch)
 
 	// Node B cannot steal unexpired lease.
-	_, wonB, err := TryAcquire(ctx, client, DefaultLeaseKey, "node-b", "zt-api.hanzo.ai", 15*time.Second, now.Add(5*time.Second))
+	_, wonB, err := TryAcquire(ctx, client, DefaultLeaseKey, "node-b", "ctrl.example.com", 15*time.Second, now.Add(5*time.Second))
 	require.NoError(t, err)
 	require.False(t, wonB)
 
@@ -208,7 +224,7 @@ func TestHanzodLeaseClient_LifecycleAndFencing(t *testing.T) {
 	require.Greater(t, recA2.ModRev, recA.ModRev)
 
 	// After lease expiry, Node B takes over monotonically at epoch 2.
-	recB, wonB, err := TryAcquire(ctx, client, DefaultLeaseKey, "node-b", "zt-api.hanzo.ai", 15*time.Second, now.Add(25*time.Second))
+	recB, wonB, err := TryAcquire(ctx, client, DefaultLeaseKey, "node-b", "ctrl.example.com", 15*time.Second, now.Add(25*time.Second))
 	require.NoError(t, err)
 	require.True(t, wonB)
 	require.Equal(t, uint64(2), recB.Lease.Epoch)
@@ -219,7 +235,7 @@ func TestHanzodLeaseClient_LifecycleAndFencing(t *testing.T) {
 
 	// Node B releases cleanly; Node A can take over immediately at epoch 3.
 	require.NoError(t, Release(ctx, client, recB, now.Add(27*time.Second)))
-	recA3, wonA3, err := TryAcquire(ctx, client, DefaultLeaseKey, "node-a", "zt-api.hanzo.ai", 15*time.Second, now.Add(27*time.Second))
+	recA3, wonA3, err := TryAcquire(ctx, client, DefaultLeaseKey, "node-a", "ctrl.example.com", 15*time.Second, now.Add(27*time.Second))
 	require.NoError(t, err)
 	require.True(t, wonA3)
 	require.Equal(t, uint64(3), recA3.Lease.Epoch)
@@ -296,7 +312,7 @@ func generateTestPurePQPKI(t *testing.T) (serverTLS, clientTLS *tls.Config) {
 
 func TestQuasarBinaryZAP_PurePQRoundTripAndFailover(t *testing.T) {
 	srvTLS, cliTLS := generateTestPurePQPKI(t)
-	addr, stop := startTestPurePQZAPLeaseServer(t, srvTLS)
+	addr, stop := startTestPurePQZAPLeaseServer(t, srvTLS, nil)
 	defer stop()
 
 	cli, err := NewQuasarZAPLeaseClient(Config{
@@ -431,7 +447,7 @@ func TestSupervisor_GracefulHandoffAndFailClosedDemotion(t *testing.T) {
 
 	cfgA := Config{
 		NodeID:                "node-a",
-		NodeAddr:              "zt-api.hanzo.ai",
+		NodeAddr:              "ctrl.example.com",
 		LeaseKey:              DefaultLeaseKey,
 		SnapshotPath:          DefaultSnapshotPath,
 		LeaseTTL:              2 * time.Second,

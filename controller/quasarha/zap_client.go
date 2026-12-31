@@ -24,7 +24,7 @@ const (
 	zapCorrelatedHdrSize        = 8
 	zapReqFlagReq        uint32 = 1
 	zapReqFlagResp       uint32 = 2
-	zapMaxFrameSize             = 16 * 1024 * 1024
+	zapMaxFrameSize             = 64 * 1024 * 1024
 )
 
 var (
@@ -37,6 +37,8 @@ var (
 type SnapshotStore interface {
 	Get(ctx context.Context, path string) ([]byte, error)
 	Put(ctx context.Context, path string, data []byte) error
+	// GetTree reads the tree store, where a BoltDB snapshot may still be.
+	GetTree(ctx context.Context, path string) ([]byte, error)
 }
 
 // LoadPurePQTLSConfig loads a fail-closed Pure-PQ mTLS 1.3 (ML-KEM-1024 + ML-DSA-65)

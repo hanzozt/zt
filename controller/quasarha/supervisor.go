@@ -472,12 +472,13 @@ func (s *Supervisor) restoreBeforeBoot(ctx context.Context) error {
 	cancel()
 	if err != nil {
 		if errors.Is(err, ErrSnapshotNotFound) {
-			s.log.Info("no prior pure-binary Quasar snapshot found; bootstrapping from local ZapDB")
+			s.log.Info("no Quasar snapshot found; bootstrapping from local ZapDB")
 			return nil
 		}
 		return fmt.Errorf("read Quasar snapshot %s: %w", s.cfg.SnapshotPath, err)
 	}
 	s.log.WithFields(logrus.Fields{
+		"version":    manifest.Version,
 		"epoch":      manifest.Epoch,
 		"owner":      manifest.Owner,
 		"sha256":     manifest.SHA256Hex()[:12],
@@ -485,7 +486,7 @@ func (s *Supervisor) restoreBeforeBoot(ctx context.Context) error {
 		"raw_bytes":  manifest.RawBytes,
 		"zstd_bytes": manifest.PayloadBytes,
 		"restored":   restored,
-	}).Info("verified hanzod Quasar pure-binary ZapDB snapshot before controller boot")
+	}).Info("verified Quasar snapshot before controller boot")
 	return nil
 }
 

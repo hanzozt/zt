@@ -120,8 +120,8 @@ func TestHanzodLeaseClientPurePQMTLS(t *testing.T) {
 			"key":     DefaultLeaseKey,
 			"value": WriterLease{
 				Key:   DefaultLeaseKey,
-				Node:  "dgx",
-				Addr:  "10.42.2.10:1280",
+				Node:  "node-a",
+				Addr:  "192.0.2.1:1280",
 				Epoch: 4,
 			},
 		})
@@ -146,7 +146,7 @@ func TestHanzodLeaseClientPurePQMTLS(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Get over Pure-PQ mTLS: %v", err)
 	}
-	if !rec.Exists || rec.ModRev != 7 || rec.Lease.Addr != "10.42.2.10:1280" {
+	if !rec.Exists || rec.ModRev != 7 || rec.Lease.Addr != "192.0.2.1:1280" {
 		t.Fatalf("unexpected record: %+v", rec)
 	}
 }
