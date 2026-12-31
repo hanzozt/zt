@@ -91,7 +91,7 @@ func TestSupervisor_StuckControllerEndsTheProcess(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	stuck, done := make(chan struct{}), make(chan error, 1)
 	go func() {
-		done <- sup.Run(ctx, func(context.Context, func(boltz.Db)) error { <-stuck; return nil })
+		done <- sup.Run(ctx, func(context.Context, func(storage.Db)) error { <-stuck; return nil })
 	}()
 	select {
 	case node := <-heldAtExit:
