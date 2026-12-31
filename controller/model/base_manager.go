@@ -173,7 +173,7 @@ func (self *baseEntityManager[ME, PE]) createEntityInTx(ctx storage.MutateContex
 
 //nolint:unused
 func (self *baseEntityManager[ME, PE]) updateEntityBatch(modelEntity edgeEntity[PE], checker storage.FieldChecker, changeCtx *change.Context) error {
-	return self.GetDb().Batch(changeCtx.NewMutateContext(), func(ctx storage.MutateContext) error {
+	return self.GetDb().Update(changeCtx.NewMutateContext(), func(ctx storage.MutateContext) error {
 		existing, found, err := self.GetStore().FindById(ctx.Tx(), modelEntity.GetId())
 		if err != nil {
 			return err
