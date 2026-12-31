@@ -171,33 +171,6 @@ func (self *baseEntityManager[ME, PE]) createEntityInTx(ctx storage.MutateContex
 	return modelEntity.GetId(), nil
 }
 
-//nolint:unused
-func (self *baseEntityManager[ME, PE]) updateEntityBatch(modelEntity edgeEntity[PE], checker storage.FieldChecker, changeCtx *change.Context) error {
-	return self.GetDb().Batch(changeCtx.NewMutateContext(), func(ctx storage.MutateContext) error {
-		existing, found, err := self.GetStore().FindById(ctx.Tx(), modelEntity.GetId())
-		if err != nil {
-			return err
-		}
-		if !found {
-			return storage.NewNotFoundError(self.GetStore().GetSingularEntityType(), "id", modelEntity.GetId())
-		}
-		boltEntity, err := modelEntity.toBoltEntityForUpdate(ctx.Tx(), self.env, checker)
-		if err != nil {
-			return err
-		}
-
-		if err = self.ValidateNameOnUpdate(ctx, boltEntity, existing, checker); err != nil {
-			return nil
-		}
-
-		if err := self.GetStore().Update(ctx, boltEntity, checker); err != nil {
-			pfxlog.Logger().WithError(err).Errorf("batch: could not update %v entity", self.GetStore().GetEntityType())
-			return err
-		}
-		return nil
-	})
-}
-
 func (self *baseEntityManager[ME, PE]) updateEntity(modelEntity ME, checker storage.FieldChecker, ctx storage.MutateContext) error {
 	return self.GetDb().Update(ctx, func(ctx storage.MutateContext) error {
 		existing, found, err := self.GetStore().FindById(ctx.Tx(), modelEntity.GetId())

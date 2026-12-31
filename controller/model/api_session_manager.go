@@ -187,7 +187,7 @@ func (self *ApiSessionManager) MarkLastActivityByTokens(tokens ...string) ([]str
 
 func (self *ApiSessionManager) heartbeatFlush(beats []*Heartbeat) {
 	changeCtx := change.New().SetSourceType("heartbeat.flush").SetChangeAuthorType(change.AuthorTypeController)
-	err := self.GetDb().Batch(changeCtx.NewMutateContext(), func(ctx storage.MutateContext) error {
+	err := self.GetDb().Update(changeCtx.NewMutateContext(), func(ctx storage.MutateContext) error {
 		store := self.env.GetStores().ApiSession
 
 		for _, beat := range beats {
