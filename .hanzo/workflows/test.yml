@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 jobs:
   test:
-    runs-on: [linux-arm64]
+    runs-on: [linux-amd64]
     timeout-minutes: 90
     env:
       # Our modules come from the Factory.
