@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io/fs"
 	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -496,13 +497,19 @@ func seed(cfg, issuer, jwks, audience string, admins []string, router, home stri
 }
 
 // followJwks points the IAM signer at jwks if it fetches its keys elsewhere. A
-// signer given a certificate in place of an address is left alone.
+// signer given a certificate in place of an address is left alone, and so is
+// the address when jwks is not an https URL with a host.
 func followJwks(signers *model.ExternalJwtSignerManager, jwks string, ctx *change.Context) error {
 	signer, err := signers.Read(iam)
 	if err != nil {
 		return err
 	}
 	if signer.JwksEndpoint == nil || *signer.JwksEndpoint == jwks {
+		return nil
+	}
+	if u, err := url.Parse(jwks); err != nil || u.Scheme != "https" || u.Hostname() == "" {
+		pfxlog.Logger().Errorf("%s is not an https URL with a host: %q; the %s signer still fetches its keys from %s",
+			iamJwks, jwks, iam, *signer.JwksEndpoint)
 		return nil
 	}
 	pfxlog.Logger().Infof("the %s signer now fetches its keys from %s, not %s", iam, jwks, *signer.JwksEndpoint)

@@ -197,7 +197,7 @@ func TestJwksSavedKeysOutliveARestart(t *testing.T) {
 		return ok
 	}
 	saved := func() bool {
-		set, err := (&savedJwks{db: ctx.GetDb()}).load(jwksSigner(srv.URL))
+		set, _, err := (&savedJwks{db: ctx.GetDb()}).load(jwksSigner(srv.URL))
 		require.NoError(t, err)
 		return set != nil
 	}
@@ -224,7 +224,7 @@ func TestJwksSavedKeysOutliveARestart(t *testing.T) {
 		answer.Store(&newer)
 		require.False(t, has(boot(jwksSigner(srv.URL))), "a fresh set replaces the saved one before the first token")
 		require.Eventually(t, func() bool {
-			set, err := (&savedJwks{db: ctx.GetDb()}).load(jwksSigner(srv.URL))
+			set, _, err := (&savedJwks{db: ctx.GetDb()}).load(jwksSigner(srv.URL))
 			return err == nil && set != nil && set.Keys[0].KeyId != key.KeyId
 		}, 5*time.Second, 10*time.Millisecond)
 		answer.Store(nil)
@@ -280,6 +280,208 @@ func TestJwksSavedKeysAreNotRewritten(t *testing.T) {
 	require.NotEqual(t, first, at())
 }
 
+// gatedResolver holds each fetch until the test answers it.
+type gatedResolver struct {
+	entered chan struct{}
+	answer  chan []byte // nil fails the fetch
+}
+
+func newGatedResolver() *gatedResolver {
+	return &gatedResolver{entered: make(chan struct{}, 8), answer: make(chan []byte)}
+}
+
+func (g *gatedResolver) Get(string) (*jwks.Response, []byte, error) {
+	g.entered <- struct{}{}
+	raw := <-g.answer
+	if raw == nil {
+		return nil, nil, errors.New("down")
+	}
+	set := &jwks.Response{}
+	if err := json.Unmarshal(raw, set); err != nil {
+		return nil, nil, err
+	}
+	return set, raw, nil
+}
+
+// onSavedKeys is a signer just restarted on a saved set.
+func onSavedKeys(t *testing.T, ctx *TestContext, raw []byte, resolver jwks.Resolver) *TokenIssuerExtJwt {
+	issuer := &TokenIssuerExtJwt{
+		externalJwtSigner: jwksSigner("https://hanzo.id/keys"),
+		kidToPubKey:       map[string]IssuerPublicKey{},
+		jwksResolver:      resolver,
+		saved:             &savedJwks{db: ctx.GetDb()},
+	}
+	issuer.saved.save(issuer.externalJwtSigner, raw)
+	require.True(t, issuer.useSaved())
+	return issuer
+}
+
+// waits starts a routine resolve and requires that it does not return yet.
+func waits(t *testing.T, issuer *TokenIssuerExtJwt) chan error {
+	done := make(chan error, 1)
+	go func() { done <- issuer.Resolve(false) }()
+	select {
+	case <-done:
+		t.Fatal("the caller did not wait for the fetch in progress")
+	case <-time.After(50 * time.Millisecond):
+	}
+	return done
+}
+
+// While the first fetch runs, no caller goes on with the saved keys: the fetch
+// may be about to withdraw them.
+func TestJwksFirstFetchIsWaitedFor(t *testing.T) {
+	ctx := NewTestContext(t)
+	defer ctx.Cleanup()
+	key, raw := jwksWith(t)
+	_, replaced := jwksWith(t)
+	resolver := newGatedResolver()
+	issuer := onSavedKeys(t, ctx, raw, resolver)
+
+	first := make(chan error, 1)
+	go func() { first <- issuer.Resolve(false) }()
+	<-resolver.entered
+	second := waits(t, issuer)
+
+	resolver.answer <- replaced
+	require.NoError(t, <-first)
+	require.NoError(t, <-second)
+	_, ok := issuer.PubKeyByKid(key.KeyId)
+	require.False(t, ok)
+	require.Eventually(t, func() bool {
+		set, _, err := issuer.saved.load(issuer.externalJwtSigner)
+		return err == nil && set != nil && set.Keys[0].KeyId != key.KeyId
+	}, 5*time.Second, 10*time.Millisecond)
+}
+
+// Saved keys end JwksSavedFor after they were saved, also in a controller that
+// loaded them in time. A fetch that succeeds ends that.
+func TestJwksSavedKeysEndAfterLoad(t *testing.T) {
+	ctx := NewTestContext(t)
+	defer ctx.Cleanup()
+	shortJwksTimes(t, time.Millisecond)
+	savedFor := JwksSavedFor
+	// Wide enough that saving, loading and one failed fetch fit well inside it.
+	JwksSavedFor = 5 * time.Second
+	t.Cleanup(func() { JwksSavedFor = savedFor })
+
+	key, raw := jwksWith(t)
+	resolver := newGatedResolver()
+	issuer := onSavedKeys(t, ctx, raw, resolver)
+	has := func() bool {
+		_, ok := issuer.PubKeyByKid(key.KeyId)
+		return ok
+	}
+
+	first := make(chan error, 1)
+	go func() { first <- issuer.Resolve(false) }()
+	<-resolver.entered
+	resolver.answer <- nil
+	require.Error(t, <-first)
+	require.True(t, has(), "the saved keys serve until their end")
+
+	time.Sleep(JwksSavedFor)
+	require.False(t, has(), "no key from a saved set past its end")
+
+	next := make(chan error, 1)
+	go func() { next <- issuer.Resolve(false) }()
+	<-resolver.entered
+	other := waits(t, issuer)
+
+	resolver.answer <- raw
+	require.NoError(t, <-next)
+	require.NoError(t, <-other)
+	require.True(t, has(), "a fetched set has no end")
+}
+
+// failOnce is a database whose first write fails.
+type failOnce struct {
+	storage.Db
+	failed atomic.Bool
+}
+
+func (d *failOnce) Update(ctx storage.MutateContext, fn func(storage.MutateContext) error) error {
+	if d.failed.CompareAndSwap(false, true) {
+		return errors.New("the write failed")
+	}
+	return d.Db.Update(ctx, fn)
+}
+
+func TestJwksFailedSaveIsMadeByTheNextFetch(t *testing.T) {
+	ctx := NewTestContext(t)
+	defer ctx.Cleanup()
+	shortJwksTimes(t, time.Millisecond)
+	key, raw := jwksWith(t)
+	newer, replaced := jwksWith(t)
+	signer := jwksSigner("https://hanzo.id/keys")
+	(&savedJwks{db: ctx.GetDb()}).save(signer, raw)
+
+	database := &failOnce{Db: ctx.GetDb()}
+	issuer := &TokenIssuerExtJwt{
+		externalJwtSigner: signer,
+		kidToPubKey:       map[string]IssuerPublicKey{},
+		saved:             &savedJwks{db: database},
+		jwksResolver: jwksFunc(func(string) (*jwks.Response, []byte, error) {
+			set := &jwks.Response{}
+			err := json.Unmarshal(replaced, set)
+			return set, replaced, err
+		}),
+	}
+	savedKid := func() string {
+		set, _, err := (&savedJwks{db: ctx.GetDb()}).load(signer)
+		if err != nil || set == nil || len(set.Keys) == 0 {
+			return ""
+		}
+		return set.Keys[0].KeyId
+	}
+
+	require.NoError(t, issuer.Resolve(false))
+	require.Eventually(t, database.failed.Load, 5*time.Second, 10*time.Millisecond)
+	require.Equal(t, key.KeyId, savedKid())
+
+	time.Sleep(2 * JwksRefetchAfter)
+	require.NoError(t, issuer.Resolve(true))
+	require.Eventually(t, func() bool { return savedKid() == newer.KeyId }, 5*time.Second, 10*time.Millisecond)
+}
+
+// An issuer that answers an empty set has withdrawn every key, here and after a
+// restart with the issuer down.
+func TestJwksEmptySetWithdrawsEveryKey(t *testing.T) {
+	ctx := NewTestContext(t)
+	defer ctx.Cleanup()
+	shortJwksTimes(t, time.Millisecond)
+	key, raw := jwksWith(t)
+	empty := []byte(`{"keys":[]}`)
+	answer, srv := jwksServer(t)
+	signer := jwksSigner(srv.URL)
+	(&savedJwks{db: ctx.GetDb()}).save(signer, raw)
+
+	boot := func() *TokenIssuerExtJwt {
+		cache := &TokenIssuerCache{env: ctx, issuers: cmap.New[TokenIssuer](), saved: &savedJwks{db: ctx.GetDb()}}
+		cache.onExtJwtCreate(signer)
+		return cache.GetByIssuerString(*signer.Issuer).(*TokenIssuerExtJwt)
+	}
+	has := func(issuer *TokenIssuerExtJwt) bool {
+		_ = issuer.Resolve(false)
+		_, ok := issuer.PubKeyByKid(key.KeyId)
+		return ok
+	}
+
+	running := boot()
+	_, ok := running.PubKeyByKid(key.KeyId)
+	require.True(t, ok)
+
+	answer.Store(&empty)
+	require.False(t, has(running))
+	require.Eventually(t, func() bool {
+		set, _, err := running.saved.load(signer)
+		return err == nil && set != nil && len(set.Keys) == 0
+	}, 5*time.Second, 10*time.Millisecond)
+
+	answer.Store(nil)
+	require.False(t, has(boot()))
+}
+
 // The whole path of a sign-in: a real token against a controller that has just
 // restarted, with the issuer down, back up, and after it withdrew the key.
 func TestJwksSignInAcrossARestart(t *testing.T) {
@@ -319,7 +521,7 @@ func TestJwksSignInAcrossARestart(t *testing.T) {
 		return err
 	}
 	savedKid := func() string {
-		set, err := (&savedJwks{db: ctx.GetDb()}).load(signer)
+		set, _, err := (&savedJwks{db: ctx.GetDb()}).load(signer)
 		require.NoError(t, err)
 		if set == nil || len(set.Keys) == 0 {
 			return ""

@@ -455,6 +455,7 @@ type TokenIssuerExtJwt struct {
 	jwksResolver jwks.Resolver
 	fetch        *jwksFetch // the fetch in progress, if any
 	saved        *savedJwks // nil keeps the keys in memory only
+	savedUntil   time.Time  // when loaded keys stop verifying; zero for fetched ones
 }
 
 // EnrollToCertEnabled returns true if this issuer allows enrollment to certificate.
@@ -683,6 +684,9 @@ func (r *TokenIssuerExtJwt) PubKeyByKid(kid string) (IssuerPublicKey, bool) {
 	r.Mutex.Lock()
 	defer r.Mutex.Unlock()
 
+	if r.ended() {
+		return IssuerPublicKey{}, false
+	}
 	key, ok := r.kidToPubKey[kid]
 
 	return key, ok

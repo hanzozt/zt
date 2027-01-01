@@ -18,9 +18,10 @@ import (
 )
 
 var (
-	// JwksSavedFor is how old a saved key set may be and still verify a token
-	// after a restart. A key withdrawn while the issuer cannot be reached goes
-	// on working for as long; past it such a controller admits nobody.
+	// JwksSavedFor is how long after it was saved a key set may verify a token
+	// where it was read back, after a restart or a signer update, and none has
+	// been fetched since. A key withdrawn while the issuer cannot be reached goes
+	// on working for as long; past it nobody is admitted until a fetch succeeds.
 	JwksSavedFor = 24 * time.Hour
 
 	// jwksSaveAgain is how old an unchanged saved set gets before a fetch
@@ -38,20 +39,23 @@ const (
 
 // jwksFetch is one fetch in progress. err is readable once done is closed.
 type jwksFetch struct {
-	done chan struct{}
-	err  error
+	first bool // the first this process makes for the signer
+	done  chan struct{}
+	err   error
 }
 
 // resolveJwks brings the key set up to date. One caller fetches, without the
 // lock, so that a slow issuer holds up nobody who already has the key: a
 // caller with keys goes on with them, a caller that needs a new one waits for
-// the fetch in progress. A fetch that fails keeps the last good set.
+// the fetch in progress. Every caller waits for the first fetch, so that saved
+// keys are used only once it has failed. A fetch that fails keeps the last good
+// set.
 func (r *TokenIssuerExtJwt) resolveJwks(force bool) error {
 	r.Lock()
 	if fetch := r.fetch; fetch != nil {
-		known := len(r.kidToPubKey) != 0
+		known := len(r.kidToPubKey) != 0 && !r.ended()
 		r.Unlock()
-		if known && !force {
+		if known && !force && !fetch.first {
 			return nil
 		}
 		<-fetch.done
@@ -64,7 +68,11 @@ func (r *TokenIssuerExtJwt) resolveJwks(force bool) error {
 			return nil
 		}
 	}
-	fetch := &jwksFetch{done: make(chan struct{}), err: errors.New("the JWKS fetch did not finish")}
+	fetch := &jwksFetch{
+		first: r.jwksLastRequest.IsZero(),
+		done:  make(chan struct{}),
+		err:   errors.New("the JWKS fetch did not finish"),
+	}
 	r.fetch = fetch
 	r.jwksLastRequest = time.Now()
 	r.Unlock()
@@ -76,9 +84,10 @@ func (r *TokenIssuerExtJwt) resolveJwks(force bool) error {
 		r.Lock()
 		if fetch.err == nil {
 			// The fetched set replaces the cached one, so a key the issuer
-			// withdraws stops verifying.
+			// withdraws stops verifying. An empty set withdraws every key.
 			r.kidToPubKey = keys
 			r.jwksResponse = set
+			r.savedUntil = time.Time{}
 		}
 		r.fetch = nil
 		r.Unlock()
@@ -99,12 +108,13 @@ func (r *TokenIssuerExtJwt) resolveJwks(force bool) error {
 
 // useSaved starts the signer on the key set saved before the last restart, if
 // one is still good. The first token to verify fetches a fresh set all the
-// same; the saved one serves only when that fetch fails.
+// same; the saved one serves only when that fetch fails, and no longer than
+// JwksSavedFor after it was saved.
 func (r *TokenIssuerExtJwt) useSaved() bool {
 	if r.saved == nil || r.externalJwtSigner.CertPem != nil || r.externalJwtSigner.JwksEndpoint == nil {
 		return false
 	}
-	set, err := r.saved.load(r.externalJwtSigner)
+	set, until, err := r.saved.load(r.externalJwtSigner)
 	if err != nil {
 		pfxlog.Logger().WithError(err).WithField("name", r.externalJwtSigner.Name).Warn("could not use the saved signer keys")
 		return false
@@ -120,7 +130,14 @@ func (r *TokenIssuerExtJwt) useSaved() bool {
 	defer r.Unlock()
 	r.kidToPubKey = keys
 	r.jwksResponse = set
+	r.savedUntil = until
 	return true
+}
+
+// ended reports that the keys held are a saved set past its end. The caller
+// holds the lock.
+func (r *TokenIssuerExtJwt) ended() bool {
+	return !r.savedUntil.IsZero() && time.Now().After(r.savedUntil)
 }
 
 // jwksPublicKeys reads the usable keys of a set by key id. Keys of a kind not
@@ -187,10 +204,12 @@ type savedJwks struct {
 	db storage.Db
 }
 
-// load returns the signer's saved set, or nil when there is none it may use:
-// the set must come from the same issuer and address and be recent enough.
-func (s *savedJwks) load(signer *db.ExternalJwtSigner) (*jwks.Response, error) {
+// load returns the signer's saved set and when it ends, or nil when there is
+// none it may use: the set must come from the same issuer and address and be
+// recent enough.
+func (s *savedJwks) load(signer *db.ExternalJwtSigner) (*jwks.Response, time.Time, error) {
 	var set *jwks.Response
+	var until time.Time
 	err := s.db.View(func(tx storage.Tx) error {
 		b := storage.Path(tx, db.RootBucket, jwksSavedBucket, signer.Id)
 		if b == nil || !savedFor(b, signer) {
@@ -208,14 +227,17 @@ func (s *savedJwks) load(signer *db.ExternalJwtSigner) (*jwks.Response, error) {
 		if err := json.Unmarshal([]byte(*raw), parsed); err != nil {
 			return err
 		}
-		set = parsed
+		set, until = parsed, at.Add(JwksSavedFor)
 		return nil
 	})
-	return set, err
+	return set, until, err
 }
 
 // save stores a set that was just fetched. An unchanged set is written again
-// only once its date is jwksSaveAgain old.
+// only once its date is jwksSaveAgain old. A save that fails leaves the set
+// saved before, and the next successful fetch saves again. Until one does, a key
+// withdrawn since may work for up to JwksSavedFor after that last save, if the
+// issuer cannot be reached after a restart or a signer update.
 func (s *savedJwks) save(signer *db.ExternalJwtSigner, raw []byte) {
 	if signer.Id == "" || signer.Issuer == nil || signer.JwksEndpoint == nil {
 		return
