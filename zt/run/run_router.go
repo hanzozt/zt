@@ -19,10 +19,7 @@ package run
 import (
 	"context"
 	"fmt"
-	"os"
-	"os/signal"
 	"sync"
-	"syscall"
 
 	"github.com/hanzozt/xweb/v3"
 	"github.com/hanzozt/zt/v2/common/bindpoints"
@@ -85,7 +82,7 @@ type RouterAction struct {
 }
 
 func (self *RouterAction) Run(cmd *cobra.Command, args []string) {
-	sigCtx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
+	sigCtx, stop := self.lifecycleContext(cmd.Context())
 	defer stop()
 	if err := self.RunWithContext(sigCtx, args[0]); err != nil {
 		logrus.WithError(err).Fatal("error starting")

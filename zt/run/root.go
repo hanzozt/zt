@@ -19,6 +19,9 @@ package run
 import (
 	"context"
 	"io"
+	"os"
+	"os/signal"
+	"syscall"
 
 	"github.com/hanzozt/zt/v2/zt/tunnel"
 	"github.com/hanzozt/zt/v2/zt/util"
@@ -31,12 +34,27 @@ type Options struct {
 	// SDKDrain is an optional embedded-router preStop signal. It does not stop the controller.
 	SDKDrain <-chan struct{}
 
+	// DisableSignalHandler disables the built-in SIGINT/SIGTERM signal handler
+	// in Controller, Router, ControllerAction.Run, and RouterAction.Run so an
+	// embedding process can drive shutdown strictly through cmd.Context().
+	DisableSignalHandler bool
+
 	Verbose      bool
 	LogFormatter string
 
 	CliAgentEnabled bool
 	CliAgentAddr    string
 	CliAgentAlias   string
+}
+
+func (self *Options) lifecycleContext(parent context.Context) (context.Context, context.CancelFunc) {
+	if parent == nil {
+		parent = context.Background()
+	}
+	if self.DisableSignalHandler {
+		return context.WithCancel(parent)
+	}
+	return signal.NotifyContext(parent, os.Interrupt, syscall.SIGTERM)
 }
 
 func (self *Options) BindFlags(cmd *cobra.Command) {

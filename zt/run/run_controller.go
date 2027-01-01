@@ -22,9 +22,7 @@ import (
 	"fmt"
 	"net"
 	"os"
-	"os/signal"
 	"strconv"
-	"syscall"
 	"time"
 
 	"github.com/hanzozt/zt/v2/controller/config"
@@ -113,7 +111,7 @@ func (self *ControllerAction) Run(cmd *cobra.Command, args []string) {
 			logrus.WithError(err).Error("unable to initialize hanzod Quasar HA supervisor")
 			os.Exit(1)
 		}
-		sigCtx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
+		sigCtx, stop := self.lifecycleContext(cmd.Context())
 		defer stop()
 		if err := sup.Run(sigCtx, func(leaderCtx context.Context, onDBReady func(db storage.Db)) error {
 			return (&ControllerAction{Options: self.Options}).RunWithContext(leaderCtx, args[0], onDBReady)
@@ -124,7 +122,7 @@ func (self *ControllerAction) Run(cmd *cobra.Command, args []string) {
 		return
 	}
 
-	sigCtx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
+	sigCtx, stop := self.lifecycleContext(cmd.Context())
 	defer stop()
 	if err := self.RunWithContext(sigCtx, args[0], nil); err != nil {
 		os.Exit(1)

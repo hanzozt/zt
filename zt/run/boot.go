@@ -9,11 +9,9 @@ import (
 	"io/fs"
 	"net"
 	"os"
-	"os/signal"
 	"path/filepath"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/hanzozt/sdk-golang/zt"
@@ -130,7 +128,7 @@ func Controller(cmd *cobra.Command, opts Options) error {
 		if err != nil {
 			return err
 		}
-		sigCtx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
+		sigCtx, stop := opts.lifecycleContext(cmd.Context())
 		defer stop()
 
 		ctrlOpts := opts
@@ -157,7 +155,7 @@ func Controller(cmd *cobra.Command, opts Options) error {
 	}
 
 	if edgeCfg != "" {
-		sigCtx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
+		sigCtx, stop := opts.lifecycleContext(cmd.Context())
 		defer stop()
 		ctrlOpts := opts
 		ctrlOpts.CliAgentEnabled = false
