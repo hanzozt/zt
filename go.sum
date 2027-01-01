@@ -376,8 +376,8 @@ github.com/hanzozt/cobra-to-md v1.0.3 h1:FJRyrBPAHfWOPxTKttyuS1zDX3rKC5JTEzDiICI
 github.com/hanzozt/cobra-to-md v1.0.3/go.mod h1:UqK5CXW+z9UnKgckQ3RV9pNNEDusE2iaOWSDibb2jHA=
 github.com/hanzozt/dilithium v0.3.7 h1:iRU7k5pv0yPD9Hgv2BRHZ0cQKh2AsuzxI4IRmqbC97w=
 github.com/hanzozt/dilithium v0.3.7/go.mod h1:m0UXZebAZLOBfY6nD22vvXzorGam0L7jL5EKhj1xGoI=
-github.com/hanzozt/edge-api v0.27.7 h1:pdciGlUv6LZW0xMn63uO7Xv5Wlf5sJXqUIQGplvaj7I=
-github.com/hanzozt/edge-api v0.27.7/go.mod h1:/w/yHtKFy13WYWIyL/la2EcluwYDcI7Iw0iUokG/7is=
+github.com/hanzozt/edge-api v0.27.8-0.20270101015726-f9ba3889ee46 h1:8D6ubNnmxyez9HCsa5rXTKGdoIzuLoE5K3sRRGRAU00=
+github.com/hanzozt/edge-api v0.27.8-0.20270101015726-f9ba3889ee46/go.mod h1:wIFR4RJXcowiELN18r/avgBKMkHq92bLz0iUy01m/JU=
 github.com/hanzozt/foundation/v2 v2.0.92 h1:pbUCWGlUY/ji9dVda5Ou8NhLL3wdnvO96ftEounGgiM=
 github.com/hanzozt/foundation/v2 v2.0.92/go.mod h1:M/KQkJI6s8Vbter8SPhOSiNae3ugat5huQqQqIrSOdM=
 github.com/hanzozt/go-term-markdown v1.0.3 h1:fyRO6cC9dMd1O4BRDEJqAHaLpKynQxsiZCX/Dpu9r6k=

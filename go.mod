@@ -47,7 +47,7 @@ require (
 	github.com/hanzozt/agent v1.0.35
 	github.com/hanzozt/channel/v4 v4.3.12
 	github.com/hanzozt/cobra-to-md v1.0.3
-	github.com/hanzozt/edge-api v0.27.7
+	github.com/hanzozt/edge-api v0.27.8-0.20270101015726-f9ba3889ee46
 	github.com/hanzozt/foundation/v2 v2.0.92
 	github.com/hanzozt/identity v1.0.130
 	github.com/hanzozt/jwks v1.0.8
