@@ -1,20 +1,56 @@
+# Canonical test workflow for hanzozt/zt — runs on Hanzo Factory (git.zt).
 name: test
 on:
   pull_request:
   push:
     branches: [main]
   workflow_dispatch:
+
+concurrency:
+  group: zt-test-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
-    runs-on: [linux-amd64]
-    timeout-minutes: 90
+    runs-on: [linux-amd64, cpu=4, mem=4Gi, disk-req=4Gi]
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1]
     env:
-      # Our modules come from the Factory.
+      # Modules resolve from Hanzo Factory (git.zt).
+      GOPRIVATE: github.com/hanzozt/*,github.com/hanzoai/*,hanzo.ai/*,zap-proto.io/*
+      GONOSUMDB: github.com/hanzozt/*,github.com/hanzoai/*,hanzo.ai/*,zap-proto.io/*
       GIT_CONFIG_COUNT: 1
       GIT_CONFIG_KEY_0: url.https://factory.hanzo.ai/hanzozt/.insteadOf
       GIT_CONFIG_VALUE_0: https://github.com/hanzozt/
     steps:
       - uses: actions/checkout@v4
-      - run: go test -count=1 ./controller/quasarha
-      - run: go vet ./...
-      - run: go test -count=1 ./...
+        with:
+          fetch-depth: 1
+      - name: Cache Go build and modules
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: zt-go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.sum') }}
+          restore-keys: |
+            zt-go-${{ runner.os }}-${{ runner.arch }}-
+      - name: Vet and quasarha smoke
+        if: matrix.shard == 0
+        shell: bash
+        run: |
+          set -euo pipefail
+          go vet ./...
+          go test -count=1 ./controller/quasarha
+      - name: Unit tests (shard ${{ matrix.shard }}/2)
+        shell: bash
+        run: |
+          set -euo pipefail
+          all_pkgs="$(go list ./...)"
+          mapfile -t pkgs < <(printf '%s\n' "$all_pkgs" | awk -v s='${{ matrix.shard }}' '$0 != "github.com/hanzozt/zt/v2/controller/quasarha" { if ((++n) % 2 == s) print }')
+          if [ "${#pkgs[@]}" -gt 0 ]; then
+            go test -count=1 -p 4 "${pkgs[@]}"
+          fi

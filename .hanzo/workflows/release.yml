@@ -1,8 +1,8 @@
-# Release: the zt tarballs hanzo.sh and `hanzo link` install, built on Hanzo Git.
+# Release: the zt tarballs hanzo.sh and `hanzo link` install, built on Hanzo Factory (git.zt).
 #
 # A v* tag builds zt for five targets, tests the tree first, and uploads
 # zt-<os>-<arch>.tar.gz with a .sha256 sidecar each to the GitHub release of the
-# same tag. BUILD is Hanzo Git's; DISTRIBUTION is GitHub Releases, because
+# same tag. BUILD is Hanzo Factory's (git.zt); DISTRIBUTION is GitHub Releases, because
 # installers resolve github.com/hanzozt/zt/releases. The GitHub token is read
 # from Hanzo KMS (GH_PAT) at the step that crosses that boundary, nowhere else.
 #
@@ -15,17 +15,21 @@ name: release
 on:
   push:
     tags: ['v[0-9]+.[0-9]+.[0-9]+']
-  # A dispatch on a branch runs Test and Build and publishes nothing: Hanzo Git
+  # A dispatch on a branch runs Test and Build and publishes nothing: Hanzo Factory (git.zt)
   # reads .hanzo/workflows in place of .github/workflows, so this is also how a
   # change to zt is checked here before it merges.
   workflow_dispatch:
 
+concurrency:
+  group: zt-release-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
 jobs:
   release:
-    runs-on: [linux-amd64]
+    runs-on: [linux-amd64, cpu=4, mem=4Gi, disk-req=4Gi]
     timeout-minutes: 90
     env:
-      # Our modules come from the Factory.
+      # Modules resolve from Hanzo Factory (git.zt).
       GOPRIVATE: github.com/hanzozt/*,github.com/hanzoai/*,hanzo.ai/*,zap-proto.io/*
       GONOSUMDB: github.com/hanzozt/*,github.com/hanzoai/*,hanzo.ai/*,zap-proto.io/*
       GIT_CONFIG_COUNT: 1
@@ -33,15 +37,26 @@ jobs:
       GIT_CONFIG_VALUE_0: https://github.com/hanzozt/
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
           cache: false
+      - name: Cache Go build and modules
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: zt-go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('go.sum') }}
+          restore-keys: |
+            zt-go-${{ runner.os }}-${{ runner.arch }}-
       - name: Test
         run: |
           set -euo pipefail
           go vet ./zt/...
-          go test -count=1 ./zt/tunnel/... ./tunnel/...
+          go test -count=1 -p 4 ./zt/tunnel/... ./tunnel/...
       - name: Build
         env:
           TAG: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || 'v0.0.0-dev' }}
