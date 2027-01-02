@@ -108,15 +108,20 @@ func (p *interceptor) serveSocks(ln net.Listener) {
 	log := pfxlog.Logger().WithField("addr", ln.Addr().String())
 	defer log.Info("socks5 proxy stopped")
 
+	var delay time.Duration
 	for {
 		conn, err := ln.Accept()
 		if err != nil {
 			if errors.Is(err, net.ErrClosed) {
 				return
 			}
-			log.WithError(err).Error("socks5 accept failed")
-			return
+			// transient (e.g. EMFILE): keep the listener, back off briefly
+			delay = min(max(2*delay, 5*time.Millisecond), time.Second)
+			log.WithError(err).Errorf("socks5 accept failed, retrying in %v", delay)
+			time.Sleep(delay)
+			continue
 		}
+		delay = 0
 		go p.handleSocksConn(conn)
 	}
 }
@@ -141,7 +146,7 @@ func (p *interceptor) handleSocksConn(conn net.Conn) {
 		return
 	}
 
-	svc := p.resolveService(host, port)
+	svc, conns := p.resolveAndTrackSocks(host, port, conn)
 	if svc == nil {
 		log.WithField("host", host).WithField("port", port).Debug("socks5 target did not match any dialable service")
 		_ = writeSocks5Reply(conn, socks5RepHostUnreachable)
@@ -152,6 +157,7 @@ func (p *interceptor) handleSocksConn(conn net.Conn) {
 		_ = writeSocks5Reply(conn, socks5RepGeneralFailure)
 		return
 	}
+	defer conns.remove(conn)
 
 	if err := writeSocks5Reply(conn, socks5RepSucceeded); err != nil {
 		log.WithError(err).WithField("service", svc.GetName()).Debug("failed to write socks5 reply")
@@ -259,14 +265,40 @@ func writeSocks5Reply(conn net.Conn, rep byte) error {
 	return err
 }
 
+func (p *interceptor) resolveAndTrackSocks(host string, port uint16, conn net.Conn) (*entities.Service, *connSet) {
+	p.lock.Lock()
+	defer p.lock.Unlock()
+
+	svc := p.resolveServiceLocked(host, port)
+	if svc == nil || svc.FabricProvider == nil {
+		return svc, nil
+	}
+	key := strings.ToLower(svc.GetName())
+	if p.socksConns == nil {
+		p.socksConns = map[string]*connSet{}
+	}
+	cs := p.socksConns[key]
+	if cs == nil {
+		cs = newConnSet()
+		p.socksConns[key] = cs
+	}
+	if !cs.add(conn) {
+		return nil, nil
+	}
+	return svc, cs
+}
+
 func (p *interceptor) resolveService(host string, port uint16) *entities.Service {
+	p.lock.Lock()
+	defer p.lock.Unlock()
+	return p.resolveServiceLocked(host, port)
+}
+
+func (p *interceptor) resolveServiceLocked(host string, port uint16) *entities.Service {
 	h := strings.TrimSuffix(strings.ToLower(strings.TrimSpace(host)), ".")
 	if h == "" {
 		return nil
 	}
-
-	p.lock.Lock()
-	defer p.lock.Unlock()
 
 	// 1. Exact lowercase service name match.
 	if svc, ok := p.dialable[h]; ok {

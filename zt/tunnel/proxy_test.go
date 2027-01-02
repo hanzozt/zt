@@ -57,3 +57,37 @@ func TestProxySocksFlagDefaultsEmptyAndRequiresLoopback(t *testing.T) {
 		}
 	}
 }
+
+func TestProxyKeepsServicePollingEnabled(t *testing.T) {
+	root := NewTunnelCmd(false)
+	proxyCmd, _, err := root.Find([]string{"proxy"})
+	if err != nil {
+		t.Fatalf("find proxy cmd: %v", err)
+	}
+	if err := proxyCmd.ParseFlags([]string{"--bind", "127.0.0.1"}); err != nil {
+		t.Fatalf("ParseFlags: %v", err)
+	}
+
+	prev := interceptor
+	t.Cleanup(func() {
+		if interceptor != nil && interceptor != prev {
+			interceptor.Stop()
+		}
+		interceptor = prev
+	})
+
+	if err := runProxy(proxyCmd, nil); err != nil {
+		t.Fatalf("runProxy: %v", err)
+	}
+
+	got, err := proxyCmd.Flags().GetUint(svcPollRateFlag)
+	if err != nil {
+		t.Fatalf("get --%s: %v", svcPollRateFlag, err)
+	}
+	if got != 15 {
+		t.Fatalf("--%s after runProxy = %d, want 15", svcPollRateFlag, got)
+	}
+	if resolver := proxyCmd.Flag(resolverCfgFlag).Value.String(); resolver != "" {
+		t.Fatalf("--%s after runProxy = %q, want empty", resolverCfgFlag, resolver)
+	}
+}

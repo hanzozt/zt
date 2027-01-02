@@ -63,7 +63,7 @@ func NewTunnelCmd(legacy bool) *cobra.Command {
 	root.PersistentFlags().String("token-command", "", "Command, run without a shell, that prints a Hanzo IAM access token to log in with instead of an identity file")
 	root.MarkFlagsRequiredTogether("controller", "token-command")
 	root.MarkFlagsMutuallyExclusive("token-command", "identity", "identity-dir")
-	root.PersistentFlags().Uint(svcPollRateFlag, 15, "Set poll rate for service updates (seconds). Polling in proxy mode is disabled unless this value is explicitly set")
+	root.PersistentFlags().Uint(svcPollRateFlag, 15, "Set poll rate for service updates (seconds)")
 	root.PersistentFlags().StringP(resolverCfgFlag, "r", "udp://127.0.0.1:53", "Resolver configuration")
 	root.PersistentFlags().String(dnsUpstreamFlag, "", "Upstream DNS server for recursive queries (e.g., udp://10.96.0.10:53 or tcp://8.8.8.8:53)")
 	root.PersistentFlags().String(dnsUnanswerableFlag, "", "Disposition for unanswerable DNS queries (timeout|servfail|refused, default: refused)")

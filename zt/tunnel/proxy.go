@@ -17,9 +17,7 @@
 package tunnel
 
 import (
-	"math"
 	"net"
-	"strconv"
 
 	"github.com/hanzozt/zt/v2/tunnel/intercept/proxy"
 	"github.com/pkg/errors"
@@ -67,10 +65,9 @@ func proxySocks(s string) (string, error) {
 }
 
 func runProxy(cmd *cobra.Command, args []string) error {
-	// Fiddle with the poll rate and resolver settings if the user didn't want anything special.
-	if flag := cmd.Flag(svcPollRateFlag); !flag.Changed {
-		_ = flag.Value.Set(strconv.FormatUint(math.MaxUint32, 10))
-	}
+	// Proxy mode needs no DNS resolver unless the user asked for one. Service
+	// polling stays on so a service that drops out of the list (and takes its
+	// listener with it) comes back on the same port once it is available again.
 	if flag := cmd.Flag(resolverCfgFlag); !flag.Changed {
 		_ = flag.Value.Set("")
 	}

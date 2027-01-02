@@ -20,6 +20,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"io"
 	"net"
 	"sync"
@@ -423,4 +424,100 @@ func TestSocks5HandshakeAndRouting(t *testing.T) {
 			t.Fatalf("reply code = %d, want %d", reply[1], socks5RepAddrTypeNotSupported)
 		}
 	})
+}
+
+type socksFailProvider struct {
+	err error
+}
+
+func (f *socksFailProvider) PrepForUse(string) {}
+func (f *socksFailProvider) GetCurrentIdentity() (*rest_model.IdentityDetail, error) {
+	return nil, f.err
+}
+func (f *socksFailProvider) GetCurrentIdentityWithBackoff() (*rest_model.IdentityDetail, error) {
+	return nil, f.err
+}
+func (f *socksFailProvider) HostService(tunnel.HostingContext) (tunnel.HostControl, error) {
+	return nil, f.err
+}
+func (f *socksFailProvider) TunnelService(tunnel.Service, string, net.Conn, bool, []byte) error {
+	return f.err
+}
+
+func TestSocks5DialFailureClosesClient(t *testing.T) {
+	ic, err := NewWithSocks(DefaultAlerter{}, net.IPv4(127, 0, 0, 1), nil, "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("NewWithSocks failed: %v", err)
+	}
+	defer ic.Stop()
+	p := ic.(*interceptor)
+
+	provider := &socksFailProvider{err: errors.New("dial failed")}
+	if err := p.Intercept(newTestService(provider, "git.hanzo", nil), nil, nil); err != nil {
+		t.Fatalf("Intercept: %v", err)
+	}
+
+	conn, reply := dialSocksDomain(t, p.SocksAddr().String(), "git.zt", 22)
+	defer func() { _ = conn.Close() }()
+	if reply[1] != socks5RepSucceeded {
+		t.Fatalf("reply code = %d, want %d", reply[1], socks5RepSucceeded)
+	}
+	requireClosed(t, conn)
+}
+
+func TestSocks5ServiceUnavailableClosesConnsAndReturns(t *testing.T) {
+	ic, err := NewWithSocks(DefaultAlerter{}, net.IPv4(127, 0, 0, 1), nil, "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("NewWithSocks failed: %v", err)
+	}
+	defer ic.Stop()
+	p := ic.(*interceptor)
+
+	provider := &silentProvider{conns: make(chan net.Conn, 4)}
+	if err := p.Intercept(newTestService(provider, "git.hanzo", nil), nil, nil); err != nil {
+		t.Fatalf("Intercept: %v", err)
+	}
+
+	addr := p.SocksAddr().String()
+	conn, reply := dialSocksDomain(t, addr, "git.zt", 22)
+	defer func() { _ = conn.Close() }()
+	if reply[1] != socks5RepSucceeded {
+		t.Fatalf("reply code = %d, want %d", reply[1], socks5RepSucceeded)
+	}
+	select {
+	case <-provider.conns:
+	case <-time.After(time.Second):
+		t.Fatal("socks5 did not hand the conn to the fabric")
+	}
+
+	// Service drops out: active SOCKS5 client conn gets EOF right away.
+	if err := p.StopIntercepting("git.hanzo", nil); err != nil {
+		t.Fatalf("StopIntercepting: %v", err)
+	}
+	requireClosed(t, conn)
+
+	// New dials while unavailable get host unreachable.
+	c2, r2 := dialSocksDomain(t, addr, "git.zt", 22)
+	_ = c2.Close()
+	if r2[1] != socks5RepHostUnreachable {
+		t.Fatalf("reply code while unavailable = %d, want %d", r2[1], socks5RepHostUnreachable)
+	}
+
+	// Service returns: SOCKS5 dials work again, and Stop() closes active conns.
+	if err := p.Intercept(newTestService(provider, "git.hanzo", nil), nil, nil); err != nil {
+		t.Fatalf("re-Intercept: %v", err)
+	}
+	c3, r3 := dialSocksDomain(t, addr, "git.zt", 22)
+	defer func() { _ = c3.Close() }()
+	if r3[1] != socks5RepSucceeded {
+		t.Fatalf("reply code after return = %d, want %d", r3[1], socks5RepSucceeded)
+	}
+	select {
+	case <-provider.conns:
+	case <-time.After(time.Second):
+		t.Fatal("socks5 did not hand the conn to the fabric after service return")
+	}
+
+	ic.Stop()
+	requireClosed(t, c3)
 }

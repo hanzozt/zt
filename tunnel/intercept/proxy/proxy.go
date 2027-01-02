@@ -24,6 +24,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/hanzozt/foundation/v2/info"
 	"github.com/hanzozt/foundation/v2/mempool"
@@ -75,6 +76,7 @@ type interceptor struct {
 	services      map[string]*Service
 	dialable      map[string]*entities.Service
 	socksListener net.Listener
+	socksConns    map[string]*connSet
 	lock          sync.Mutex
 	alerter       Alerter
 }
@@ -94,6 +96,7 @@ func NewDelegate(alerter Alerter) intercept.Interceptor {
 		interceptIP: net.IPv4(127, 0, 0, 1),
 		services:    map[string]*Service{},
 		dialable:    map[string]*entities.Service{},
+		socksConns:  map[string]*connSet{},
 		alerter:     alerter,
 	}
 }
@@ -153,6 +156,7 @@ func New(alerter Alerter, ip net.IP, serviceList []string) (intercept.Intercepto
 		interceptIP: ip,
 		services:    services,
 		dialable:    map[string]*entities.Service{},
+		socksConns:  map[string]*connSet{},
 		alerter:     alerter,
 	}
 	return &p, nil
@@ -273,28 +277,89 @@ func (p *interceptor) handleTCP(service *Service) error {
 	if err != nil {
 		return err
 	}
+	conns := newConnSet()
 	service.addCloser("tcp", server)
+	service.addCloser("tcp-conns", conns)
 
 	log = log.WithField("addr", server.Addr().String())
 
 	log.Info("service is listening")
 
+	tunnelService := service.TunnelService
+	interceptIP := p.interceptIP.String()
+	port := strconv.Itoa(service.Port)
+
 	go func() {
 		defer log.Info("service stopped")
 
+		var delay time.Duration
 		for {
 			conn, err := server.Accept()
 			if err != nil {
-				log.WithError(err).Error("accept failed")
-				return
+				if errors.Is(err, net.ErrClosed) {
+					return
+				}
+				// transient (e.g. EMFILE): keep the listener, back off briefly
+				delay = min(max(2*delay, 5*time.Millisecond), time.Second)
+				log.WithError(err).Errorf("accept failed, retrying in %v", delay)
+				time.Sleep(delay)
+				continue
 			}
-			sourceAddr := service.TunnelService.GetSourceAddr(conn.RemoteAddr(), conn.LocalAddr())
-			appInfo := tunnel.GetAppInfo("tcp", "", p.interceptIP.String(), strconv.Itoa(service.Port), sourceAddr)
-			identity := service.TunnelService.GetDialIdentity(conn.RemoteAddr(), conn.LocalAddr())
-			go tunnel.DialAndRun(service.TunnelService.FabricProvider, service.TunnelService, identity, conn, appInfo, true)
+			delay = 0
+			if !conns.add(conn) {
+				_ = conn.Close()
+				continue
+			}
+			sourceAddr := tunnelService.GetSourceAddr(conn.RemoteAddr(), conn.LocalAddr())
+			appInfo := tunnel.GetAppInfo("tcp", "", interceptIP, port, sourceAddr)
+			identity := tunnelService.GetDialIdentity(conn.RemoteAddr(), conn.LocalAddr())
+			go func() {
+				defer conns.remove(conn)
+				tunnel.DialAndRun(tunnelService.FabricProvider, tunnelService, identity, conn, appInfo, true)
+			}()
 		}
 	}()
 
+	return nil
+}
+
+// connSet tracks the client connections accepted by one service listener so
+// that stopping the service (service unavailable, config change, shutdown)
+// closes them at once: clients see EOF instead of hanging on a dead circuit.
+type connSet struct {
+	sync.Mutex
+	conns  map[net.Conn]struct{}
+	closed bool
+}
+
+func newConnSet() *connSet {
+	return &connSet{conns: map[net.Conn]struct{}{}}
+}
+
+func (self *connSet) add(conn net.Conn) bool {
+	self.Lock()
+	defer self.Unlock()
+	if self.closed {
+		return false
+	}
+	self.conns[conn] = struct{}{}
+	return true
+}
+
+func (self *connSet) remove(conn net.Conn) {
+	self.Lock()
+	defer self.Unlock()
+	delete(self.conns, conn)
+}
+
+func (self *connSet) Close() error {
+	self.Lock()
+	defer self.Unlock()
+	self.closed = true
+	for conn := range self.conns {
+		_ = conn.Close()
+	}
+	clear(self.conns)
 	return nil
 }
 
@@ -348,6 +413,11 @@ func (p *interceptor) Stop() {
 	socksLn := p.socksListener
 	p.socksListener = nil
 	clear(p.dialable)
+	socksSets := make([]*connSet, 0, len(p.socksConns))
+	for _, cs := range p.socksConns {
+		socksSets = append(socksSets, cs)
+	}
+	clear(p.socksConns)
 	services := make([]*Service, 0, len(p.services))
 	for _, service := range p.services {
 		services = append(services, service)
@@ -358,6 +428,10 @@ func (p *interceptor) Stop() {
 		_ = socksLn.Close()
 	}
 
+	for _, cs := range socksSets {
+		_ = cs.Close()
+	}
+
 	for _, service := range services {
 		_ = service.Stop()
 	}
@@ -365,11 +439,18 @@ func (p *interceptor) Stop() {
 
 func (p *interceptor) StopIntercepting(serviceName string, _ intercept.AddressTracker) error {
 	p.lock.Lock()
-	defer p.lock.Unlock()
-
 	pfxlog.Logger().WithField("service", serviceName).Info("stopping proxy interceptor for service")
-	delete(p.dialable, strings.ToLower(serviceName))
-	if service, ok := p.services[serviceName]; ok {
+	key := strings.ToLower(serviceName)
+	delete(p.dialable, key)
+	socksSet := p.socksConns[key]
+	delete(p.socksConns, key)
+	service, hasService := p.services[serviceName]
+	p.lock.Unlock()
+
+	if socksSet != nil {
+		_ = socksSet.Close()
+	}
+	if hasService {
 		return service.Stop()
 	}
 	return nil
